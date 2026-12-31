@@ -2,7 +2,7 @@ import '@fontsource/anton/latin-400.css'
 import '@fontsource/ibm-plex-mono/latin-400.css'
 import './style.css'
 import {World,type WorldState} from './world'
-import {Gate,Tracker,type Hand} from './tracking'
+import {Gate,Tracker,type Hand,type Startup} from './tracking'
 import {Sound} from './audio'
 import {resolve,ledger,people,epilogue,callback,type Verdict,type Answer} from './story'
 import {needle,music} from './cues.json'
@@ -27,8 +27,18 @@ let phase:WorldState['phase']='entry',world:World
 let time=0,age=0,last=0,quality=mobile?.75:1,paused=false,stitches=0,lastCard=-1
 let stableWindows=0,measured=0,frames=0,stage=0,active=false,hands:Hand[]=[],history:Verdict[]=[]
 let data=ledger(history),ending:ReturnType<typeof epilogue>|null=null
-let resume:WorldState['phase']|null=null, resumeAge=0, waiting=true
-const tracker=new Tracker(frame,failed)
+let resume:WorldState['phase']|null=null, resumeAge=0
+const waiting:Record<Startup,string>={
+  permission:'Consenti la videocamera nel browser',
+  stream:'Webcam autorizzata · attendo il video',
+  model:'Video attivo · carico il modello locale',
+  frames:'Modello pronto · cerco le mani'
+}
+let startup:Startup|undefined
+const tracker=new Tracker(frame,failed,step=>{
+  startup=step
+  if(!paused&&phase==='calibration')meter(0,waiting[step])
+})
 calm.checked=matchMedia('(prefers-reduced-motion: reduce)').matches
 if(!document.fullscreenEnabled||!document.documentElement.requestFullscreen)full.parentElement!.hidden=true
 
@@ -61,7 +71,7 @@ function change(next:WorldState['phase'],restore=false){
   const p=people[stage]
   switch(phase){
     case 'calibration':
-      waiting=true
+      startup=undefined
       gate.reset()
       scene.innerHTML=over('Calibrazione  /  2 mani')+title('Mostra i palmi')+lines('Dita aperte verso la webcam, una mano per lato. Appoggia il dispositivo in orizzontale su un supporto.')
       break
@@ -131,7 +141,7 @@ function frame(found:Hand[],now:number){
     if(el(id).textContent!==text)el(id).textContent=text
   }
   if(phase==='calibration'){
-    waiting=false
+    startup=undefined
     const r=gate.calibrate(hands,now)
     meter(r.progress,r.hint)
     if(r.ready){
@@ -153,7 +163,7 @@ function sync(){
     paused=stop;hands=[];last=0
     gate.reset(phase!=='calibration')
     tracker.pause(paused);sound.pause(paused)
-    meter(0,'Riapri i palmi')
+    meter(0,phase==='calibration'&&startup?waiting[startup]:'Riapri i palmi')
   }
   world?.resize()
 }
@@ -205,7 +215,7 @@ function tick(now:number){
   }else if(phase==='ending'){
     if(age>=24)change('replay')
     else{progress=age/24;memory()}
-  }else if(phase==='calibration'&&waiting&&age>4)meter(0,'Consenti la webcam · preparo il modello locale…')
+  }else if(phase==='calibration'&&startup==='permission'&&age>8)meter(0,'Verifica i permessi di sistema e browser')
   const lvl=sound.levels()
   const accent=music.markers.some(b=>Math.abs(lvl.beat%64-b)<.12)
   world.render({...data,...lvl,kick:Math.min(1,lvl.kick*(accent?1.12:1)),stage,phase,progress,hands,time,dt,quality,reduced:calm.checked})

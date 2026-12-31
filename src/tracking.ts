@@ -12,8 +12,11 @@ export function cameraError(error: unknown) {
 const unavailable = 'Lettura delle mani non disponibile. Riprova in un browser aggiornato con WebGL attivo.'
 const disconnected = 'Webcam interrotta. Verifica il collegamento e riprova.'
 
+export type Startup = 'permission' | 'stream' | 'model' | 'frames'
+
 export class Tracker {
   private onFrame: (hands: Hand[], time: number) => void
+  private onStartup?: (step: Startup) => void
   private onError: (error: string) => void
   private video = document.createElement('video')
   private worker?: Worker
@@ -23,9 +26,10 @@ export class Tracker {
   private paused = false
   private stopLoop?: () => void
 
-  constructor(onFrame: (hands: Hand[], time: number) => void, onError: (error: string) => void) {
+  constructor(onFrame: (hands: Hand[], time: number) => void, onError: (error: string) => void, onStartup?: (step: Startup) => void) {
     this.onFrame = onFrame
     this.onError = onError
+    this.onStartup = onStartup
     this.video.playsInline = this.video.muted = this.video.autoplay = true
   }
 
@@ -40,6 +44,7 @@ export class Tracker {
     if (!navigator.mediaDevices?.getUserMedia) return fail('La webcam richiede HTTPS o localhost e un browser compatibile.')
     if (!globalThis.Worker || !globalThis.createImageBitmap || !globalThis.OffscreenCanvas) return fail(unavailable)
     const v = this.video
+    this.onStartup?.('permission')
     // A macOS or browser permission prompt can remain pending indefinitely.
     const pending = window.setTimeout(
       () => fail('La webcam non ha risposto. Verifica i permessi del sistema e del browser, poi riprova.'), 45_000)
@@ -53,6 +58,7 @@ export class Tracker {
         return
       }
       this.stream = stream
+      this.onStartup?.('stream')
       const track = stream.getVideoTracks()[0]
       track.onended = () => fail(disconnected)
       track.onmute = () => {
@@ -67,6 +73,7 @@ export class Tracker {
     if (session !== this.session) return
 
     try {
+      this.onStartup?.('model')
       const worker = this.worker = new Worker(new URL('./vision.worker.ts', import.meta.url), { type: 'module' })
       let callback = 0, lastVideo = -1, sent = -Infinity, last = performance.now()
       let busy = false, started = false, lost = false
@@ -101,6 +108,7 @@ export class Tracker {
         if (data.failed) return fail(unavailable)
         if (data.ready) {
           started = true
+          this.onStartup?.('frames')
           last = performance.now()
           request()
           return

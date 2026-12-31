@@ -108,6 +108,12 @@ export class World {
     cam.projectionMatrix.elements[8]=poster ? -.35 : 0
     cam.projectionMatrix.elements[9]=poster ? -.08 : -.334+zoom*.284+final*.114
     this.mask.draw(s)
+    if (s.phase==='play' && cam.aspect>1 && this.height<=590) {
+      // Preserve the forehead margin while lifting the jaw above the question.
+      const shrink=.16+.09*clamp((390-this.height)/40)
+      cam.projectionMatrix.elements[9]-=.49*shrink
+      this.mask.scale.multiplyScalar(1-shrink)
+    }
     this.tunnel.draw(s,this.target.height)
     this.gloves.draw(s,cam.aspect)
     this.uniforms.time.value=s.reduced?0:s.time

@@ -10,7 +10,34 @@ type Transport = {
 }
 
 const levelsOff = {kick:0, bass:0, high:0, beat:0}
-const file = (track: number) => import.meta.env.BASE_URL + 'sound/v1/' + String(track).padStart(2,'0') + '.flac'
+const file = (track: number) => (import.meta.env?.BASE_URL ?? './') + 'sound/v1/' + String(track).padStart(2,'0') + '.flac'
+
+const retryAfter = [800, 2200]
+
+// Measure network inactivity, not total time. A slow stream that makes progress
+// keeps its original request and does not compete with its own retry.
+async function download(track: number, request: AbortController) {
+  let timeout: ReturnType<typeof setTimeout>
+  const renew = () => {
+    clearTimeout(timeout)
+    timeout = setTimeout(() => request.abort(), 12000)
+  }
+  renew()
+  try {
+    const {signal} = request
+    const response = await fetch(file(track), {credentials:'omit',signal})
+    if (!response.ok) throw Object.assign(new Error('HTTP '+response.status), {status:response.status})
+    renew()
+    if (!response.body || typeof TransformStream==='undefined') return await response.arrayBuffer()
+    const progress = new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        if (chunk.length) renew()
+        controller.enqueue(chunk)
+      }
+    })
+    return await new Response(response.body.pipeThrough(progress,{signal})).arrayBuffer()
+  } finally { clearTimeout(timeout!) }
+}
 
 export class Sound {
   private ctx?: AudioContext
@@ -18,6 +45,9 @@ export class Sound {
   private fft!: AnalyserNode
   private spectrum = new Uint8Array(512)
   private buffers = new Map<number, Promise<AudioBuffer>>()
+  private downloads = new Map<number, AbortController>()
+  private retry?: ReturnType<typeof setTimeout>
+  private deferred?: () => void
   private sfx = new Map<string, AudioBuffer>()
   private lost = new Set<number>()
   private voices = new Set<AudioBufferSourceNode>()
@@ -59,14 +89,17 @@ export class Sound {
     let promise = this.buffers.get(track)
     if (!promise) {
       const ctx = this.ctx!
-      promise = fetch(file(track), {credentials:'omit'})
-        .then(response => {
-          if (!response.ok) throw new Error('HTTP '+response.status)
-          return response.arrayBuffer()
+      const request = new AbortController()
+      this.downloads.set(track,request)
+      promise = download(track,request)
+        .finally(() => {
+          if (this.downloads.get(track)===request) this.downloads.delete(track)
         })
         .then(data => ctx.decodeAudioData(data))
       this.buffers.set(track, promise)
-      void promise.catch(() => this.buffers.delete(track))
+      void promise.catch(() => {
+        if (this.buffers.get(track)===promise) this.buffers.delete(track)
+      })
     }
     return promise
   }
@@ -75,25 +108,52 @@ export class Sound {
     if (!score[track]) throw new RangeError('Brano sconosciuto')
     if (track===0) this.reset()
     this.wanted = track
+    clearTimeout(this.retry)
+    this.deferred = undefined
     const revision = ++this.revision
-    const ctx = this.ctx
-    if (!ctx) return
+    if (!this.ctx) return
+    this.advance(this.ctx.currentTime)
+    // Cancel a queued switch immediately, even if the new choice is slow to load.
+    if (this.pending && this.pending.track!==track) {
+      this.pending.source.stop()
+      this.current?.gain.gain.cancelScheduledValues(this.pending.start)
+      this.pending = undefined
+    }
+    this.queue(track,revision,0)
+  }
+
+  private queue(track: number, revision: number, attempt: number) {
+    if (!this.ctx || revision!==this.revision) return
+    if (this.paused) {
+      this.deferred = () => this.queue(track,revision,attempt)
+      return
+    }
     // Keep the current loop playing while the next file is fetched and decoded.
     void this.read(track).then(buffer => {
       if (revision !== this.revision) return
       this.schedule(track, buffer)
       const next = track===15 ? [16,17,18] : track>=16 ? [0] : [track+1]
       for (const key of this.buffers.keys()) {
-        if (key !== track && !next.includes(key)) this.buffers.delete(key)
+        if (key !== track && !next.includes(key)) {
+          this.downloads.get(key)?.abort()
+          this.buffers.delete(key)
+        }
       }
       for (const key of next) void this.read(key)
-    }).catch(error => {
-      console.warn('Audio locale non disponibile', track, error)
+    }, error => {
+      if (revision !== this.revision) return
+      const transient = error.name==='AbortError' || error.name==='TypeError' ||
+        error.name==='NetworkError' || error.status>=500 || [408,425,429].includes(error.status)
+      if (transient && attempt<retryAfter.length) {
+        this.retry = setTimeout(() => this.queue(track,revision,attempt+1),retryAfter[attempt])
+      } else console.warn('Audio locale non disponibile', track, error)
     })
   }
 
   private advance(now: number) {
     if (this.pending && now >= this.pending.start) {
+      // Commit the old stop only once the next loop has actually started.
+      this.current?.source.stop(this.pending.start+.06)
       this.current = this.pending
       this.pending = undefined
       this.lastTick = -1
@@ -105,14 +165,11 @@ export class Sound {
     const ctx = this.ctx!
     const now = ctx.currentTime
     const old = this.advance(now)
-    if (this.pending?.track === track || (!this.pending && old?.track===track)) return
-    // A faster choice may replace a queued transition before it has sounded.
-    const start = this.pending?.start ?? (old ? downbeat(now,old.start,old.seconds) : now+.036)
-    if (this.pending) this.pending.source.stop()
-    else if (old) {
+    if (this.pending || old?.track===track) return
+    const start = old ? downbeat(now,old.start,old.seconds) : now+.036
+    if (old) {
       old.gain.gain.setValueAtTime(.77,start)
       old.gain.gain.linearRampToValueAtTime(0,start+.055)
-      old.source.stop(start+.06)
     }
     const gain = ctx.createGain()
     gain.gain.setValueAtTime(0,start)
@@ -202,6 +259,11 @@ export class Sound {
     this.paused = value
     const ctx = this.ctx
     if (ctx) void (value ? ctx.suspend() : ctx.resume()).catch(() => {})
+    if (!value && this.deferred) {
+      const resume = this.deferred
+      this.deferred = undefined
+      resume()
+    }
   }
 
   reset() {
@@ -214,6 +276,10 @@ export class Sound {
 
   dispose() {
     clearInterval(this.clock)
+    clearTimeout(this.retry)
+    this.deferred = undefined
+    for (const request of this.downloads.values()) request.abort()
+    this.downloads.clear()
     ++this.revision
     this.reset()
     this.buffers.clear()

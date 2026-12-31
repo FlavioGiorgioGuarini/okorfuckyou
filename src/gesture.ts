@@ -96,7 +96,9 @@ export class Gate {
     if (this.locked) {
       const released = hands.every(h => h.gesture === 'open') &&
         [...this.need].every(s => hands.some(h => h.side === s))
-      const cue = this.need.size > 1 ? 'Riapri entrambi i palmi' : 'Riapri il palmo'
+      const cue = this.need.size===2 ? 'Riapri entrambi i palmi'
+        : this.need.has('left') ? 'Riapri il palmo a sinistra'
+        : this.need.has('right') ? 'Riapri il palmo a destra' : 'Riapri il palmo'
       if (!released) return invalid(cue)
       if (this.hold('release',time,130) === 1) this.reset(false)
       return idle(this.locked ? cue : 'Pronto')

@@ -119,3 +119,12 @@ test('messaggi permessi e indisponibilità senza esporre diagnostica privata',()
   assert.match(cameraError({name:'NotReadableError'}),/occupata/)
   assert.doesNotMatch(cameraError(new Error('private data')),/private data/)
 })
+
+test('il segnale di rilascio indica il lato corretto e richiede il palmo che ha votato',()=>{
+  for (const [vote,wrong,correct,side] of [[yes,right,left,'sinistra'],[no2,left,right,'destra']] as const){
+    const gate=new Gate()
+    assert.ok(until(gate,[vote],0,450).choice)
+    assert.ok(until(gate,[wrong],500,200).hint.endsWith(side))
+    assert.equal(until(gate,[correct],750,150).hint,'Pronto')
+  }
+})

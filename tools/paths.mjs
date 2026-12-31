@@ -17,13 +17,20 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    const canvas=document.createElement('canvas')
    canvas.width=640;canvas.height=480
    const c=canvas.getContext('2d')
-   const source=canvas.captureStream(25)
-   const refresh=setInterval(()=>c.fillRect(0,0,1,1),35)
-   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async config=>{
+   setInterval(()=>c.fillRect(0,0,1,1),35)
+   const delay=window.setTimeout.bind(window)
+   // Speed up only the explicit permission watchdog. Give its late result a real video track.
+   window.setTimeout=(fn,n,...args)=>delay(fn,n===45000?700:n,...args)
+   window.tracks=[]
+   Object.defineProperty(MediaDevices.prototype,'getUserMedia',{value:async config=>{
      if(config.audio!==false)throw Error('audio requested')
+     const source=canvas.captureStream(25)
+     window.tracks.push(source.getVideoTracks()[0])
+     if(window.tracks.length===1)await new Promise(r=>delay(r,1000))
      return source
    }})
    window.mode=['open','open']
+   window.workers=0
    function pose(gesture,side){
      const x=side==='left'?.22:.78
      const p=(dx,y)=>({x:x+dx*(side==='left'?1:-1),y,z:0})
@@ -38,17 +45,24 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
      return {gesture,side,points}
    }
    window.Worker=class {
+     constructor(){window.workers++}
      postMessage({base,frame,time,epoch}) {
        frame?.close()
        const data=base?{ready:true}:{time,epoch,hands:window.mode.map((g,i)=>pose(g,i?'right':'left'))}
        setTimeout(()=>this.onmessage?.({data}),2)
      }
-     terminate(){clearInterval(refresh)}
+     terminate(){window.workers--}
    }
  })
  await load(page)
+ const captureState=()=>page.evaluate(()=>[window.workers,...window.tracks.map(t=>t.readyState)])
+ await page.click('#enter')
+ await page.getByText('RIPROVA',{exact:true}).waitFor()
+ await page.waitForFunction(()=>window.tracks[0]?.readyState==='ended')
+ assert.deepEqual(await captureState(),[0,'ended'])
  await page.click('#enter')
  await phase(page,'menu')
+ assert.deepEqual(await captureState(),[1,'ended','live'])
  const show=gestures=>page.evaluate(list=>window.mode=list,gestures)
  const release=async()=>{
    await show(['open','open'])
@@ -80,6 +94,22 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
         await release()
         await shot(page,'first')
        }
+       if(!round&&i===1){
+         // Interrupt a partial vote. Keep the last confirmed fate and discard this vote.
+         const tally=await page.textContent('#counter')
+         await show(['yes','open'])
+         await page.waitForFunction(()=>document.querySelector('#hint').textContent.includes('mantieni'))
+         await page.evaluate(()=>window.tracks.at(-1).dispatchEvent(new Event('ended')))
+         await phase(page,'entry')
+         assert.deepEqual(await captureState(),[0,'ended','ended'])
+         await show(['open','open'])
+         await page.click('#enter')
+         await phase(page,'play')
+         assert.deepEqual(await captureState(),[1,'ended','ended','live'])
+         assert.equal(await page.textContent('#counter'),tally)
+         assert.ok((await page.textContent('#scene')).includes(p.ask))
+         await release()
+       }
        if(!round&&i===3){
         await show(['yes']);await page.waitForTimeout(850)
         await phase(page,'play')
@@ -88,11 +118,19 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
         await show(['yes','yes'])
         await page.waitForTimeout(950)
         await phase(page,'play')
-        await page.setViewportSize({width:568,height:320})
+        await page.setViewportSize({width:568,height:260})
         await release()
         await shot(page,'pair-mobile')
        }
        if(!round&&i===8)await page.setViewportSize({width:844,height:390})
+       if(i===13 && win==='Genocide'){
+         for(const [width,height] of [[568,260],[568,320],[667,375],[844,390]]){
+           await page.setViewportSize({width,height})
+           await page.waitForTimeout(130)
+           await check('Gola '+width+'x'+height)
+           await shot(page,'gola-'+width+'x'+height)
+         }
+       }
        await check(win+' '+i)
        const kill=win==='Genocide'||(win==='Neutral'&&i%2===0)
        const v=p.yesSaves!==kill?'yes':'no'
@@ -116,6 +154,7 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    await release()
    await show(['no','open'])
    await phase(page,'entry')
+   assert.deepEqual(await captureState(),[0,'ended','ended','ended'])
  }catch(e){
    await shot(page,'failed')
    console.error(await page.evaluate(()=>[document.body.dataset.phase,...['hint','scene','error'].map(id=>document.getElementById(id).textContent)]))

@@ -105,3 +105,37 @@ li.lost b{text-decoration:line-through;text-decoration-thickness:1px}
  .description{line-height:1.14}
  #enter{margin-top:3%}
 }
+/* Le barre di navigazione possono lasciare meno di 300 px di altezza in orizzontale. */
+@media(orientation:landscape) and (max-height:590px){
+ #door{left:max(6.5vw,calc(env(safe-area-inset-left) + 10px))}
+ #options{flex-wrap:nowrap;white-space:nowrap;justify-content:space-between;max-width:29em}
+ #guide{bottom:max(calc(var(--inset) + 1.7%),env(safe-area-inset-bottom))}
+ #guide .feedback{grid-template-columns:4em 1fr 4em}
+}
+@media(orientation:landscape) and (max-height:350px){
+ #door{width:min(44vw,94vh)}
+ #guide{width:min(80vw,155vh)}
+ #scene{width:min(76vw,152vh)}
+ #scene strong,#scene p{line-height:1.16}
+ #door:has(#error:not(:empty)) .description{display:none}
+}
+@media(orientation:landscape) and (max-height:310px){
+ #door{top:55%;width:min(44vw,105vh)}
+ .logo{width:36%;margin:0 auto 1%}
+ h1{font-size:min(7vw,12.5vh);text-align:center}
+ #warning{margin:1% 0}
+ .description{line-height:1.12}
+ #enter{margin-top:2%}
+ #options{gap:.5em}
+ #scene{bottom:26%;width:77vw;line-height:1.14}
+ [data-phase=play] #scene{left:11.5vw;transform:none}
+ [data-phase=play] #scene small{position:fixed;top:31px;left:calc(var(--edge) + 20px);width:25vw;text-align:left;letter-spacing:0;line-height:1.3}
+ #guide{bottom:max(7px,env(safe-area-inset-bottom));width:80vw}
+ #guide .feedback{font-size:10px}
+ #action .sign{height:20px;width:16px}
+ #bar{margin:2px auto}
+ #scene h2{margin:.5vh 0 .8vh}
+ [data-phase=replay] #guide,[data-phase=replay] #scene{padding:.35em}
+ [data-phase=calibration] #scene{bottom:20%}
+ [data-phase=ending] #scene{bottom:4%}
+}

@@ -14,13 +14,15 @@ La musica è costruita su 19 partiture originali di 16 battute in 4/4. Il menu a
 clang++ -O2 -std=c++17 -dynamiclib -I"$BUNDLE/Infinite/src" tools/sound/instrument.cpp -o "$BUNDLE/instrument.dylib"
 python3 -B tools/sound/render.py "$BUNDLE"
 python3 -B tools/sound/measure.py
-node --import tsx --test tests/sound.test.ts
+node --import tsx --test tests/sound*.ts
 node tools/sound/check-browser.mjs
 ```
 
 ## Esecuzione e controlli
 
 Il [motore Web Audio](../src/audio.ts) segue BPM e quattro marker esportati da ossia in [cues.json](../src/cues.json). I colpi includono swing e variazioni di ogni battuta. Il battito comprime il tunnel, lo spettro basso controlla il volto e la banda da 4,4 a 11,5 kHz muove la cenere. La traccia successiva viene precaricata. Quando è decodificata, il passaggio avviene al primo inizio di battuta disponibile con un breve incrocio dei livelli. L'audio si sospende insieme al gioco. L'avvio automatico dipende dal browser.
+
+In caso di errore di rete transitorio il brano richiesto ha due tentativi aggiuntivi, dopo 0,8 e 2,2 secondi. Una richiesta ferma per 12 secondi viene interrotta. Il timer si rinnova quando arrivano dati. Finché il nuovo master non è pronto resta in loop il precedente. Una nuova scelta annulla il passaggio superato. I test di recupero includono pausa, chiusura, risposte lente, interruzione e cambio di scena. Su entrambi i browser un errore simulato HTTP 503 al precaricamento e al primo avvio dell’intro è stato recuperato automaticamente.
 
 Le 14 firme sonore sono [sintetizzate nel browser](../src/sound/foley.ts), dal mazzo di chiavi di Lea alla voce rovesciata di Alma. Dopo ogni morte si sente subito il suo oggetto. Una voce alla volta continua a tornare ogni due beat fino al replay.
 

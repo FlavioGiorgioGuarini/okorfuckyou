@@ -34,7 +34,7 @@ const shot=async(page,id)=>page.screenshot({path:output+'/'+id+'.png',timeout:80
 async function ui(){
  const page=await pageFor({hasTouch:true})
  await load(page)
- for(const [width,height] of [[1280,720],[844,390],[667,375],[568,320],[320,568],[375,667],[390,844],[430,932],[1024,768]]){
+ for(const [width,height] of [[1280,720],[844,390],[667,375],[568,320],[568,260],[667,280],[780,316],[320,568],[375,667],[390,844],[430,932],[1024,768]]){
   await page.setViewportSize({width,height})
   await page.waitForTimeout(140)
   const layout=await page.evaluate(()=>{
@@ -43,7 +43,7 @@ async function ui(){
    left:box('#door').left,top:box('#door').top,end:box('#door').bottom,head:box('header').bottom,logo:box('.logo').width,overflow:document.documentElement.scrollWidth>innerWidth}
   })
   console.log(width,height,layout)
-  await shot(page,'entry-'+width)
+  await shot(page,'entry-'+width+'x'+height)
   if(layout.rotate!==(height>width)||layout.overflow||(!layout.rotate&&(layout.button<44||layout.top<layout.head||layout.end>height)))errors.push('layout '+width)
  }
  await page.evaluate(()=>Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{throw new DOMException('Denied','NotAllowedError')}}))
