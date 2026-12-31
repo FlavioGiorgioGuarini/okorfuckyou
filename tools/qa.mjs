@@ -1,0 +1,61 @@
+import { chromium,webkit,firefox } from 'playwright'
+import { preview } from 'vite'
+import { readFile,mkdir } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+const engine=process.argv[2]||'chrome'
+const browserType=({chrome:chromium,webkit,firefox})[engine]
+const target=process.argv[3]||'ui'
+const output='test-results/'+engine
+await mkdir(output,{recursive:true})
+const online=process.env.QA_BASE
+const server=online?null:await preview({preview:{port:4488,host:'127.0.0.1',strictPort:true}})
+const url=online||'http://127.0.0.1:4488/okorfuckyou/'
+const browser=await browserType.launch({headless:true,...(engine==='chrome'?{channel:'chrome'}:{executablePath:process.env.QA_ENGINE})})
+const errors=[]
+async function pageFor(opts={}){
+ const page=await browser.newPage({viewport:{width:1280,height:720},...opts})
+ page.on('pageerror',e=>errors.push(e.message))
+ page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,200))})
+ page.on('request',req=>{
+  if(req.method()!=='GET'||(!req.url().startsWith(url)&&!req.url().startsWith('blob:')&&!req.url().startsWith('data:')))errors.push('Richiesta inattesa '+req.method()+' '+req.url().slice(0,100))
+ })
+ page.on('response',r=>{if(r.status()>=400)errors.push([r.status(),r.url()])})
+ page.setDefaultTimeout(15000)
+ return page
+}
+const load=async page=>{
+ await page.goto(url)
+ await page.locator('#enter:enabled').waitFor({state:'attached'})
+ await page.evaluate(()=>document.fonts.ready)
+ await page.waitForTimeout(380)
+}
+const phase=(page,p)=>page.locator('body[data-phase='+p+']').waitFor()
+const shot=async(page,id)=>page.screenshot({path:output+'/'+id+'.png',timeout:8000})
+async function ui(){
+ const page=await pageFor({hasTouch:true})
+ await load(page)
+ for(const [width,height] of [[1280,720],[844,390],[667,375],[568,320],[320,568],[375,667],[390,844],[430,932],[1024,768]]){
+  await page.setViewportSize({width,height})
+  await page.waitForTimeout(140)
+  const layout=await page.evaluate(()=>{
+   const box=id=>document.querySelector(id).getBoundingClientRect()
+   return {rotate:!document.querySelector('#rotate').hidden,button:box('#enter').height,
+   left:box('#door').left,top:box('#door').top,end:box('#door').bottom,head:box('header').bottom,logo:box('.logo').width,overflow:document.documentElement.scrollWidth>innerWidth}
+  })
+  console.log(width,height,layout)
+  await shot(page,'entry-'+width)
+  if(layout.rotate!==(height>width)||layout.overflow||(!layout.rotate&&(layout.button<44||layout.top<layout.head||layout.end>height)))errors.push('layout '+width)
+ }
+ await page.evaluate(()=>Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{throw new DOMException('Denied','NotAllowedError')}}))
+ await page.click('#enter')
+ await page.getByText('RIPROVA',{exact:true}).waitFor()
+ assert.match(await page.textContent('#error'),/Consenti/)
+ await shot(page,'denied')
+ await page.close()
+}
+try{
+ console.log(engine,browser.version(),target)
+ if(target==='ui') await ui()
+ else await (await import('./paths.mjs')).paths({pageFor,phase,shot,load},target==='all'?undefined:[target])
+ if(errors.length)throw Error(JSON.stringify(errors.slice(0,8)))
+}finally{await browser.close();await server?.httpServer.close()}

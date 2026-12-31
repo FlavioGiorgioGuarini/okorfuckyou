@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 430 175">
+<defs>
+ <g id="cuff" stroke="#0a0a0a" stroke-linejoin="round" stroke-width="3">
+  <path fill="#f3f3ef" d="M32 130Q67 120 102 130L106 145L94 160Q54 169 30 151L25 139Z"/>
+  <path fill="#040404" d="M30 136Q56 150 102 133L92 145Q64 156 36 144Z"/>
+  <path d="M36 147L41 152M44 150L46 155M85 150L80 157M92 148L88 155" fill="none" stroke-width="2"/>
+ </g>
+ <g id="ok" stroke="#090909" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" fill="#fafaf8" transform="rotate(-12 68 90)">
+  <use href="#cuff"/>
+  <path fill-rule="evenodd" d="M35 128 Q19 117 18 98L7 55Q5 40 14 39Q22 38 25 48L36 74L26 30Q24 16 34 15Q42 14 45 26L56 65L52 17Q52 4 63 4Q71 4 73 18L77 70Q83 48 101 45Q123 40 132 55Q136 66 125 71Q138 90 114 101L100 112L95 130Q65 144 35 128Z M78 87Q81 78 90 69Q103 57 115 73Q102 77 99 84L92 91Q84 98 78 87Z"/>
+  <path d="M127 70L116 72M99 84Q66 76 60 105Q58 119 74 124M36 74L40 82M56 65L58 76M77 70L73 82M33 87Q51 72 67 83" fill="none"/>
+  <path d="M19 93Q34 116 49 116L39 108L64 130Q31 127 19 93M76 128L94 111L88 127M76 69L74 43L68 75M53 74L38 41L45 74M30 79L17 58L26 81M94 61L116 54L120 65L108 60Z" stroke="none" fill="#171717"/>
+  <path d="M61 94Q54 105 59 113M26 94L30 101M99 102L112 96M48 120L53 125M83 56L94 51" fill="none" stroke-width="2"/>
+ </g>
+ <g id="no" stroke="#090909" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" fill="#fafaf8" transform="rotate(10 68 90)">
+  <use href="#cuff"/>
+  <path d="M31 124L15 100Q8 80 20 74L30 73Q35 58 51 65L52 17Q52 3 65 3Q77 3 77 17L76 63Q92 54 100 72Q115 65 120 84Q125 112 100 127Q83 147 31 130Z"/>
+  <path d="M51 65L51 89Q47 103 34 95L30 73M76 63L77 89Q82 102 98 90L100 72M98 90Q104 102 116 93" fill="none"/>
+  <path d="M23 92Q10 87 8 103Q13 129 38 125L76 105Q88 98 80 89Q68 80 54 89L40 97Z"/>
+  <path d="M20 110L40 114L68 104L34 123L22 118L32 119ZM62 84L72 33L73 86ZM88 99L103 97L95 110L96 104L72 127L87 122L70 135L45 132ZM34 79L46 91L37 91ZM101 91L114 79L112 92Z" stroke="none" fill="#131313"/>
+  <path d="M57 35Q63 30 71 33M56 39L65 37M57 60L67 59M40 107L48 105M85 75L92 74M54 123L64 114M60 124L68 117" fill="none" stroke-width="2"/>
+ </g>
+ <g id="spike" fill="#f7f7f5">
+  <path d="M1 2L38 29L76 41L66 48L101 61L88 63L120 79L68 67L71 60L41 50L60 42L24 25ZM11 26L56 48L29 41L53 66L18 48L28 50ZM3 53L40 63L61 80L40 69L46 77L20 65L25 64ZM71 2L82 26L92 23L108 52L83 31L82 39L60 17L74 24Z"/>
+ </g>
+</defs>
+<g id="emblem">
+  <use href="#spike" transform="translate(95 0)"/>
+  <use href="#spike" transform="translate(335 0) scale(-1 1)"/>
+  <use href="#spike" transform="translate(95 175) scale(1 -1)"/>
+  <use href="#spike" transform="translate(335 175) scale(-1 -1)"/>
+  <g stroke="#060606" stroke-width="12" stroke-linejoin="miter" paint-order="stroke" fill="#f8f8f5">
+   <path fill-rule="evenodd" d="M117 88L159 78L178 56L217 60L209 103L219 114L175 124L143 97L174 104L166 89L125 90ZM181 98L188 73L201 67L194 102L182 111Z"/>
+   <path fill-rule="evenodd" d="M205 50L253 59L263 78L316 89L260 90L244 95L269 118L286 119L278 125L241 115L225 93L221 122L204 134L216 101L224 63ZM235 70L231 87L245 80L245 72Z"/>
+  </g>
+  <use href="#ok" transform="translate(3 5)"/>
+  <use href="#no" transform="translate(294 5)"/>
+</g>
+</svg>

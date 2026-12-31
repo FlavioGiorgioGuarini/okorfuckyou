@@ -1,0 +1,114 @@
+[
+  {
+    "place":"Tornelli","name":"Lea","role":"la custode","pair":false,"cruelty":1,"yesSaves":true,
+    "lead":"L'acqua sale. Il tornello stringe la gola di Lea. La manovella è dalla tua parte.",
+    "ask":"Giri la manovella per liberarla?",
+    "alive":"Lea tossisce. Ti passa la chiave del reparto sommerso.",
+    "dead":"Le sbarre si chiudono. La chiave cade in una pozza nera.",
+    "echo":"un mazzo di chiavi","return":"Lea batte tre volte sul vetro. Ti indica la leva."
+  },
+  {
+    "place":"Condotta","name":"Dario","role":"il saldatore","pair":false,"cruelty":3,"yesSaves":false,
+    "lead":"Con la chiave apri lo scarico. Dario ci lavora ancora dentro. La deviazione ti lascia nell'acqua.",
+    "ask":"Scarichi su Dario la piena che ti insegue?",
+    "alive":"Dario risale dal pozzo. Sblocca il montacarichi.",
+    "dead":"Il getto lo schiaccia sul filtro. Il montacarichi torna su vuoto.",
+    "echo":"un gorgoglio","return":"Dario ha forato la lamiera. Attraverso il taglio vedi tutto."
+  },
+  {
+    "place":"Ascensore","name":"Nora","role":"la barelliera","pair":false,"cruelty":2,"yesSaves":false,
+    "lead":"Nora pende da un cavo nel vano. Se lo tagli la cabina sale subito. Sotto di lei girano le pale.",
+    "ask":"Tagli il cavo per salire prima?",
+    "alive":"Nora si issa sulla soglia e trascina fuori una barella.",
+    "dead":"Le pale spruzzano i muri. La barella si ferma ai tuoi piedi.",
+    "echo":"un cavo che vibra","return":"Nora torna spingendo una barella. Ti copre le spalle."
+  },
+  {
+    "place":"Corsia","name":"Ivo","role":"il paziente zero","pair":true,"cruelty":2,"yesSaves":true,
+    "lead":"Sulla barella Ivo respira attraverso un tubo. Due pinze stanno per serrarlo. Sul polso ha il tuo numero.",
+    "ask":"Tieni aperte entrambe le pinze per farlo respirare?",
+    "alive":"Ivo disegna un volto sul vapore. La bocca ha quattordici croci.",
+    "dead":"Il tubo si riempie di rosso. Sul vetro compaiono quattordici croci.",
+    "echo":"un respiro meccanico","return":"Ivo conta le croci. Anche lui vede il volto."
+  },
+  {
+    "place":"Caldaia","name":"Ada","role":"la fuochista","pair":false,"cruelty":3,"yesSaves":false,
+    "lead":"Dietro il vetro Ada soffoca nel vapore. Puoi usarlo per bruciare una croce sul volto. Cuocerai anche lei.",
+    "ask":"Apri il getto bollente nella cabina di Ada?",
+    "alive":"Ada spegne la caldaia. Dal ghiaccio arriva un lamento.",
+    "dead":"La pelle resta sul vetro. Il vapore scioglie un lucchetto di ghiaccio.",
+    "echo":"un fischio di vapore","return":"Ada ti stringe il braccio con le sue mani bruciate."
+  },
+  {
+    "place":"Ghiacciaia","name":"Rami","role":"il corriere","pair":false,"cruelty":1,"yesSaves":true,
+    "lead":"Rami è congelato al muro insieme a un plico. Rimane una sola coperta termica. Se la tieni muore.",
+    "ask":"Dai a Rami la tua coperta?",
+    "alive":"Rami ti porge il plico. Dentro c'è una lista di donatori.",
+    "dead":"Le dita si spezzano sul plico. Dentro c'è una lista di donatori.",
+    "echo":"denti che battono","return":"Rami ha imparato i nomi a memoria. Li ripete piano."
+  },
+  {
+    "place":"Archivio","name":"Elia","role":"l'archivista","pair":true,"cruelty":3,"yesSaves":false,
+    "lead":"Elia ha firmato la lista per tutti voi. È inchiodato ai registri. La pressa può cancellare ogni prova insieme a lui.",
+    "ask":"Azioni con entrambe le mani la pressa?",
+    "alive":"Elia confessa. Ogni nome nutre una bocca sotto la cappella.",
+    "dead":"Sulla pagina di carne resta una parola leggibile. Cappella.",
+    "echo":"un timbro a secco","return":"Elia ammette di aver firmato anche per te."
+  },
+  {
+    "place":"Cappella","name":"Mina","role":"la corista","pair":false,"cruelty":2,"yesSaves":true,
+    "lead":"Mina canta per tenere chiusa la bocca sotto l'altare. Il filo le sega la lingua. Tacerà solo se canti al suo posto.",
+    "ask":"Prendi il suo posto prima che il filo la sgozzi?",
+    "alive":"Canti senza fiato. Mina ti guida oltre l'altare.",
+    "dead":"Il filo esce dalla nuca. La bocca ingoia l'altare.",
+    "echo":"una nota spezzata","return":"Mina riprende la seconda voce. Non sei più solo."
+  },
+  {
+    "place":"Sala operatoria","name":"Vera","role":"la chirurga","pair":false,"cruelty":3,"yesSaves":true,
+    "lead":"Vera ha cucito il primo donatore. Adesso un ago le attraversa il petto a ogni battito. Il prossimo le perfora il cuore.",
+    "ask":"Fermi l'ago che lei stessa ha costruito?",
+    "alive":"Vera sfila l'ago. Il filo conduce al quadro elettrico.",
+    "dead":"Il cuore è cucito al tavolo. Il filo porta ancora corrente.",
+    "echo":"un ago sul metallo","return":"Vera riconosce la sutura. È la sua firma."
+  },
+  {
+    "place":"Cavi","name":"Teo","role":"il tecnico","pair":true,"cruelty":3,"yesSaves":false,
+    "lead":"Teo regge due cavi scoperti nell'acqua. Puoi riaccendere le luci passando attraverso il suo corpo. L'alternativa è il buio.",
+    "ask":"Chiudi entrambi i circuiti sul corpo di Teo?",
+    "alive":"Teo trova un interruttore al tatto. Le pompe ripartono.",
+    "dead":"Le orbite si accendono. Le pompe gli rubano l'ultimo impulso.",
+    "echo":"un relè che scatta","return":"Teo accende un fiammifero. Vedi un altro paio di guanti."
+  },
+  {
+    "place":"Pompe","name":"Lia","role":"la sommozzatrice","pair":false,"cruelty":1,"yesSaves":true,
+    "lead":"Una pompa aspira Lia verso la griglia. Per tirarla su devi lasciar risalire l'acqua fino al mento.",
+    "ask":"Spegni la pompa e la tiri fuori?",
+    "alive":"Lia emerge stringendo un cartellino dell'obitorio.",
+    "dead":"Dalle maglie cola una polpa densa. Galleggia un cartellino dell'obitorio.",
+    "echo":"un colpo di pinna","return":"Lia ti raggiunge nuotando. Legge il nome sul cartellino."
+  },
+  {
+    "place":"Obitorio","name":"Bruno","role":"il custode dei corpi","pair":false,"cruelty":2,"yesSaves":false,
+    "lead":"Il cartellino porta il tuo nome. Bruno lo ha falsificato. È vivo in un cassetto a tenuta stagna. Se lo chiudi finirà l'aria.",
+    "ask":"Sigilli il cassetto per seppellire la menzogna?",
+    "alive":"Bruno ti mostra la gabbia dove tenevano il vero donatore.",
+    "dead":"Le unghie incidono il fondo. Il cassetto scivola dentro una gabbia.",
+    "echo":"unghie sulla lamiera","return":"Bruno indica il tuo nome. Era sul primo corpo."
+  },
+  {
+    "place":"Gabbia","name":"Siro","role":"il donatore","pair":true,"cruelty":3,"yesSaves":false,
+    "lead":"Siro ha dato la faccia a quella cosa. Puoi gettarlo vivo fra i denti per distrarla mentre passi.",
+    "ask":"Rovesci la gabbia nelle fauci?",
+    "alive":"Siro ti prende per mano. Sotto la maschera senti una voce familiare.",
+    "dead":"La mascella macina le sbarre e le costole. Qualcuno ti chiama da dentro.",
+    "echo":"un morso sul ferro","return":"Siro si sfila la maschera. Sotto ha la tua faccia."
+  },
+  {
+    "place":"Gola","name":"Alma","role":"tua sorella","pair":true,"cruelty":3,"yesSaves":true,
+    "lead":"Alma è l'ultima corda vocale. Ha chiamato te per fermare l'esperimento. Se la lasci qui la bocca la digerirà e ti restituirà la voce.",
+    "ask":"La strappi alla gola, anche se resterai muto?",
+    "alive":"Alma inspira. La voce che perdi pronuncia il suo nome.",
+    "dead":"Parli con la sua voce. Il primo suono è il tuo stesso nome.",
+    "echo":"una voce rovesciata","return":"Alma ti chiama."
+  }
+]

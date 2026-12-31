@@ -1,0 +1,25 @@
+{
+  "stargate": {
+    "repository": "https://github.com/stargatedaw/stargate-sample-pack",
+    "commit": "dbfd6ec52d4ed53b60bdbea5fc6adf295127c027",
+    "license": "CC0-1.0",
+    "files": {
+      "stargate-sample-pack/fugue-state-audio/drums/claps/distkit-clap.wav": "cce0b2d65bcde1c0444408cb7e6a4d34b3a42583d5dce24141e62671fb0cbba4",
+      "stargate-sample-pack/fugue-state-audio/drums/hihats/distkit-hatclsd.wav": "74077a134eb66bc4367f4b8a716956b16d724c5c21030c1d49fdabf0726b0895",
+      "stargate-sample-pack/fugue-state-audio/drums/cymbals/distkit-ride.wav": "adca149b2efe52c44355c979bd3fd444ef3ab33664a6c2515fafb9665be57121",
+      "stargate-sample-pack/fugue-state-audio/drums/hihats/sdbkit-hatclsd.wav": "f85a1a670067253f86bcd33a190242a95b474a9973f716d031e8a704cd40744a",
+      "stargate-sample-pack/fugue-state-audio/drums/hihats/synthkit-hatopen.wav": "8a0c8019c88fab848bfab5370331414b9372e3127e2867246ea756a42700cc5e",
+      "stargate-sample-pack/fugue-state-audio/drums/toms/synthkit-midtom.wav": "aac853f578e39e45ef440ba13db76c40dc57bafc104fce208a79bb5753cb28b5",
+      "stargate-sample-pack/fugue-state-audio/drums/snares/x0xproc1-snare.wav": "5c5b35d9565e53500a6bc5524ab1d4f249fe3d91878b1d1c103d95c87acdfe6b",
+      "stargate-sample-pack/fugue-state-audio/drums/hihats/x0xproc2-hatopen.wav": "2d60e6765c607af31a6e246c248f446cbefead8610be88a20bb61630584b8aa6"
+    }
+  },
+  "infinite": {
+    "repository": "https://github.com/n1m21n/Infinite",
+    "commit": "79f095d09019e8675baedb2ef5440b884115df53",
+    "license": "MIT",
+    "files": {
+      "src/audio/dsp/BlepOscillator.h": "aa6bb45383551a67b1517b6d1900e9dac2fc2a86fef7341f5703b98304eebd38"
+    }
+  }
+}

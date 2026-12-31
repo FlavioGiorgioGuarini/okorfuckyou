@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.flac binary
+*.task binary
+*.glb binary
+*.wasm binary
+public/vision/v1/NOTICE binary
+public/vision/v1/vision_wasm_module_internal.js binary
+public/licenses/*.txt -text -whitespace

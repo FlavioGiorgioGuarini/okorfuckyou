@@ -1,0 +1,48 @@
+// Congela la build collaudata e conserva gli asset richiesti dalle sessioni già aperte.
+import {createHash} from 'node:crypto'
+import {readFile,readdir,writeFile,lstat,mkdir} from 'node:fs/promises'
+import {dirname} from 'node:path'
+import assert from 'node:assert/strict'
+const home='https://flaviogiorgioguarini.github.io/okorfuckyou/'
+const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
+const allowed=/^(?:index\.html|mark\.svg|(?:art|sound|vision|assets|licenses)\/(?:v[0-9]+\/)?(?:[\w.-]+\.(?:glb|js|css|flac|woff2?|task|wasm|txt)|LICENSE|NOTICE))$/
+const version=JSON.parse(await readFile('package.json')).version
+const current={}
+for(const path of (await readdir('dist',{recursive:true})).sort()){
+ const stat=await lstat('dist/'+path)
+ if(stat.isDirectory())continue
+ assert(stat.isFile()&&allowed.test(path),'File inatteso '+path)
+ current[path]=digest(await readFile('dist/'+path))
+}
+assert.equal(Object.keys(current).filter(path=>path.endsWith('.flac')).length,19)
+assert.ok(current['vision/v1/hand_landmarker.task']&&current['art/maschera.glb'])
+const index=await readFile('dist/index.html','utf8')
+assert.ok(index.includes('src="/okorfuckyou/assets/'))
+assert.doesNotMatch(index,/https?:\/\/|localhost|\/Users\//)
+const lock='releases/'+version+'.json'
+if(process.argv.includes('--freeze')){
+ assert(!process.env.CI)
+ await writeFile(lock,JSON.stringify(current,null,2)+'\n',{flag:'wx'})
+}
+assert.deepEqual(current,JSON.parse(await readFile(lock)),'La build differisce dalla versione collaudata')
+for(const file of await readdir('releases')){
+ if(file===version+'.json'||!file.endsWith('.json'))continue
+ const past=JSON.parse(await readFile('releases/'+file))
+ for(const [path,sha] of Object.entries(past)){
+   if(path==='index.html')continue
+   assert(allowed.test(path))
+   if(!current[path]){
+     // Only fetch content-addressed bundles from our own last deploy, never arbitrary URLs.
+     assert(path.startsWith('assets/'),'Manca una risorsa permanente '+path)
+     const response=await fetch(home+path,{redirect:'error',signal:AbortSignal.timeout(20000)})
+     assert(response.ok)
+     const bytes=new Uint8Array(await response.arrayBuffer())
+     assert.equal(digest(bytes),sha)
+     await mkdir(dirname('dist/'+path),{recursive:true})
+     await writeFile('dist/'+path,bytes,{flag:'wx'})
+     current[path]=sha
+   }
+   assert.equal(current[path],sha,'Usa un nuovo percorso per '+path)
+ }
+}
+console.log('Versione',version,'·',Object.keys(current).length,'file verificati')

@@ -1,0 +1,109 @@
+export type Cue = 'stitch' | 'save' | 'death' | 'confirm' | 'echo'
+
+// Each lost person leaves a different pitch, timbre and call rhythm, in order of appearance.
+const voices = [185, 294, 123, 370, 220, 311, 139, 247, 415, 165, 330, 208, 277, 156]
+const tau = Math.PI * 2
+
+const ring = (t: number, hz: number) => Math.sin(tau*hz*t)
+const strike = (t: number, at: number, damping: number) => t<at ? 0 : Math.exp((at-t)*damping)
+const burst = (t: number, at: number, tight: number) => Math.exp(-Math.abs(t-at)*tight)
+
+export function foley(name: Cue, index: number, rate: number) {
+  const f = voices[index % 14]
+  const duration = {stitch:.29, save:1.08, death:1.08, confirm:.19, echo:1.3}[name]
+  const pcm = new Float32Array(Math.round(duration * rate))
+  let seed = 1931 + index * 941, lp = 0, prev = 0, phase = 0
+  for (let i=0; i<pcm.length; ++i) {
+    const t = i/rate
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    const noise = seed / 2147483648 - 1
+    lp += .12 * (noise - lp)
+    const scrape = noise - prev
+    prev = noise
+    let x = 0
+    switch (name) {
+      case 'confirm':
+        x = Math.sin(tau*(f*2 + 830*t)*t) * Math.exp(-t*24)
+        break
+      case 'stitch': {
+        const bite = Math.exp(-t*150) + .64*Math.exp(-Math.abs(t-.106)*171)
+        const wire = Math.sin(tau*(1710 + f*2.7 + 580*t)*t)
+        x = wire * Math.exp(-t*24)*.53 + scrape*(.52*bite + .12*Math.sin(t*82)*Math.exp(-t*8))
+        break
+      }
+      case 'save': {
+        const rise = f*(t + .05*Math.exp(-13*t))
+        x = (.52*Math.sin(tau*rise) + .28*Math.sin(tau*1.498*rise) + .24*lp) * Math.exp(-t*3)
+        break
+      }
+      case 'death': {
+        // A low thud with an irregular string of wet transients and a snapping wire.
+        const tear = .8 * Math.max(0, Math.sin(61*t + Math.sin(96*t)*2))**4
+        const thud = Math.sin(tau*(46*t - .82*Math.exp(-t*46)))
+        x = Math.tanh(3*lp*(.46 + tear) + thud*1.5*Math.exp(-t*11) + scrape*Math.exp(-t*74)) * Math.exp(-3.9*t)
+        break
+      }
+      case 'echo': {
+        // Props from the story, recorded here only as mathematical envelopes.
+        phase += tau*f*(.94 + .1*Math.exp(-t*7) + .022*Math.sin((16+index)*t))/rate
+        switch (index) {
+          case 0: // Lea, keys
+            x = (ring(t,1923)+.48*ring(t,3890)+scrape*.23)*(strike(t,.02,17)+strike(t,.135,11)+strike(t,.204,23))
+            break
+          case 1: { // Dario, bubbles
+            const u = (t + .02*Math.sin(27*t))%.168
+            x = (Math.sin(tau*(184+1540*u)*u)*.69 + lp*.95) * Math.exp(-12*u-1.6*t)
+            break
+          }
+          case 2: // Nora, steel cable
+            x = (Math.sin(phase)+.44*Math.sin(phase*3.13)+.18*Math.sin(phase*7.7))*Math.exp(-2.6*t)
+            break
+          case 3: // Ivo, respirator
+            x = (1.7*lp+.14*ring(t,282))*(burst(t,.29,7)+.5*burst(t,.82,6)) + .66*noise*strike(t,.61,70)
+            break
+          case 4: // Ada, pressure valve
+            x = (.57*Math.sin(tau*(1810+t*260)*t)+lp+.29*scrape)*burst(t,.34,5)
+            break
+          case 5: // Rami, teeth
+            x = (.72*ring(t,906)+.51*scrape)*(strike(t,.02,94)+strike(t,.125,130)+strike(t,.22,90)+strike(t,.393,120)+strike(t,.48,110))
+            break
+          case 6: // Elia, dry stamp
+            x = (noise*.56+ring(t,141))*(strike(t,.06,38)+.47*strike(t,.245,57)) + lp*burst(t,.14,21)
+            break
+          case 7: // Mina, broken organ note
+            x = (Math.sin(phase)+.34*Math.sin(phase*2.997))*(burst(t,.13,11)+.69*burst(t,.61,7))
+            break
+          case 8: // Vera, needle on metal
+            x = (.85*ring(t,2897)+.43*ring(t,4371)+.12*scrape)*(strike(t,.06,12)+.43*strike(t,.23,25)+.27*strike(t,.31,29))
+            break
+          case 9: // Teo, relay
+            x = (ring(t,510)+noise)*(strike(t,.08,76)+.73*strike(t,.147,101)+.57*strike(t,.51,107)) + .15*ring(t,99)*burst(t,.295,5)
+            break
+          case 10: // Lia, slap of water
+            x = (.78*ring(t,97)+1.85*lp)*strike(t,.08,10)+.91*lp*burst(t,.32,8)
+            break
+          case 11: // Bruno, fingernails
+            x = (.48*Math.sin(tau*(1010+t*310)*t)+.56*noise)*Math.sin(86*t)**2*burst(t,.49,3)
+            break
+          case 12: // Siro, teeth on a bar
+            x = (ring(t,757)+.58*ring(t,2880))*strike(t,.095,6)+scrape*(strike(t,.036,63)+strike(t,.157,41))
+            break
+          case 13: // Alma, reversed formant
+            x = (Math.sin(phase)+.53*Math.sin(phase*3.88)+.38*Math.sin(phase*7.9)+.25*lp)*Math.exp(-Math.abs(.84-t)*(t>.84?23:3))
+            break
+        }
+        x = Math.tanh(x*1.6)
+        break
+      }
+    }
+    pcm[i] = Math.min(1, t*900, (duration-t)*42)*x
+  }
+  if (name==='echo') {
+    // Two short, unequal reflections imply the tunnel without loading a reverb IR.
+    const a = Math.round(.119*rate), b = Math.round(.207*rate)
+    for (let k=b; k<pcm.length; k++) {
+      pcm[k] += (.25*pcm[k-a]-.19*pcm[k-b])*Math.min(1,(pcm.length-1-k)/(.04*rate))
+    }
+  }
+  return pcm
+}

@@ -1,0 +1,144 @@
+import {
+  Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene,
+  ShaderMaterial, Vector2, WebGLRenderer, WebGLRenderTarget,
+} from 'three'
+import type { Hand } from './tracking'
+import printFrame from './print.glsl?raw'
+import { Corridor } from './art/corridor'
+import { Gloves } from './art/gloves'
+import { clamp, grainTexture, smooth } from './art/ink'
+import { Mask } from './art/mask'
+
+export type WorldState = {
+  time:number, dt:number,
+  phase:'entry'|'calibration'|'menu'|'intro'|'play'|'result'|'ending'|'replay',
+  stage:number, progress:number, deaths:number, saves:number, cruelty:number, torn:number[],
+  hands:Hand[], kick:number, bass:number, high:number, beat:number, quality:number, reduced:boolean
+}
+
+export class World {
+  readonly ready:Promise<void>
+  private renderer:WebGLRenderer
+  private target = new WebGLRenderTarget(1,1,{ minFilter:NearestFilter,magFilter:NearestFilter })
+  private scene = new Scene()
+  private foreground = new Scene()
+  private post = new Scene()
+  private camera = new PerspectiveCamera(65,1,.055,41)
+  private near = new OrthographicCamera(-1,1,.5,-.5,.1,10)
+  private quad = new OrthographicCamera(-1,1,1,-1,.1,10)
+  private noise = grainTexture()
+  private mask = new Mask(this.noise)
+  private gloves = new Gloves(this.noise)
+  private tunnel = new Corridor(this.noise)
+  private width = 0
+  private height = 0
+  private scale = 1
+  private canvas:HTMLCanvasElement
+  private uniforms={
+    tDiffuse:{value:this.target.texture},resolution:{value:new Vector2(1,1)},
+    kick:{value:0},bass:{value:0},high:{value:0},time:{value:0},fade:{value:0},
+  }
+
+  constructor(canvas:HTMLCanvasElement) {
+    this.canvas=canvas
+    this.renderer = new WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'})
+    this.renderer.autoClear=false
+    this.renderer.setClearColor(0x000000,1)
+    this.scene.add(this.tunnel,this.mask)
+    this.foreground.add(this.gloves)
+    this.near.position.z=this.quad.position.z=2
+    const material=new ShaderMaterial({
+      uniforms:this.uniforms,
+      depthTest:false,depthWrite:false,
+      vertexShader:`
+        varying vec2 v;
+        void main(){
+          v=uv;
+          gl_Position=vec4(position.xy,0.,1.);
+        }
+      `,
+      fragmentShader:`
+        varying vec2 v;
+        uniform sampler2D tDiffuse;
+        uniform vec2 resolution;
+        uniform float time, kick, bass, high, fade;
+        ${printFrame}
+        void main(){
+          vec3 rgb=printFrame(texture2D(tDiffuse,v).rgb,v,time);
+          gl_FragColor=vec4(mix(rgb,vec3(step(0.,fade)),abs(fade)),1.);
+        }
+      `,
+    })
+    this.post.add(new Mesh(new PlaneGeometry(2,2),material))
+    this.resize()
+    this.ready=this.mask.ready
+  }
+
+  resize() {
+    this.width=Math.max(2,this.canvas.clientWidth||window.innerWidth)
+    this.height=Math.max(2,this.canvas.clientHeight||window.innerHeight)
+    const aspect=this.width/this.height
+    const ratio=Math.min(1.5,devicePixelRatio||1,900/this.height,1664/this.width)*this.scale
+    const w=Math.max(2,Math.round(this.width*ratio)), h=Math.max(2,Math.round(this.height*ratio))
+    this.renderer.setSize(w,h,false)
+    this.target.setSize(w,h)
+    this.uniforms.resolution.value.set(w,h)
+    this.camera.aspect=aspect
+    this.camera.updateProjectionMatrix()
+    this.near.right=aspect/2
+    this.near.left=-aspect/2
+    this.near.updateProjectionMatrix()
+  }
+
+  render(s:WorldState) {
+    const scale=clamp(s.quality,.5,1)
+    if(Math.abs(scale-this.scale)>.009) {
+      this.scale=scale
+      this.resize()
+    }
+    const calm=s.reduced?.12:1
+    const running=s.phase==='play'||s.phase==='result'
+    const step=s.time*(running?10.7:1.55)
+    const cam=this.camera
+    cam.position.set(Math.sin(step*.5)*.084*calm,Math.sin(step)*.061*calm,0)
+    cam.rotation.z=.008*Math.sin(step*.5)*calm
+    const zoom=s.phase==='intro'?Math.sin(Math.PI*s.progress):0
+    const final=s.phase==='ending'?smooth(s.progress):s.phase==='replay'?1:0
+    const poster=s.phase==='entry' && cam.aspect>=1.22
+    cam.projectionMatrix.elements[8]=poster ? -.35 : 0
+    cam.projectionMatrix.elements[9]=poster ? -.08 : -.334+zoom*.284+final*.114
+    this.mask.draw(s)
+    this.tunnel.draw(s,this.target.height)
+    this.gloves.draw(s,cam.aspect)
+    this.uniforms.time.value=s.reduced?0:s.time
+    this.uniforms.kick.value=s.kick*calm
+    this.uniforms.bass.value=s.bass*calm
+    this.uniforms.high.value=s.high*calm
+    this.uniforms.fade.value=final**4*(s.deaths===0?.73:s.deaths===14?-.61:-.24)
+    const renderer=this.renderer
+    renderer.setRenderTarget(this.target)
+    renderer.clear()
+    renderer.render(this.scene,this.camera)
+    if(this.gloves.visible) {
+      renderer.clearDepth()
+      renderer.render(this.foreground,this.near)
+    }
+    renderer.setRenderTarget(null)
+    renderer.render(this.post,this.quad)
+  }
+
+  dispose() {
+    this.mask.release()
+    this.tunnel.release()
+    for (const scene of [this.scene,this.foreground,this.post]) scene.traverse(node=>{
+      if('geometry' in node && 'material' in node) {
+        const mesh=node as Mesh
+        mesh.geometry.dispose()
+        for (const material of Array.isArray(mesh.material)?mesh.material:[mesh.material]) material.dispose()
+      }
+    })
+    this.noise.dispose()
+    this.target.dispose()
+    this.renderer.dispose()
+  }
+}

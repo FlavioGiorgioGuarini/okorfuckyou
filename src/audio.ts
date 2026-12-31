@@ -1,0 +1,224 @@
+import { downbeat, LOOP_BEATS, markerPulse, score, secondsPerBeat } from './sound/timing'
+import { foley, type Cue } from './sound/foley'
+
+type Transport = {
+  source: AudioBufferSourceNode
+  gain: GainNode
+  start: number
+  seconds: number
+  track: number
+}
+
+const levelsOff = {kick:0, bass:0, high:0, beat:0}
+const file = (track: number) => import.meta.env.BASE_URL + 'sound/v1/' + String(track).padStart(2,'0') + '.flac'
+
+export class Sound {
+  private ctx?: AudioContext
+  private bus!: DynamicsCompressorNode
+  private fft!: AnalyserNode
+  private spectrum = new Uint8Array(512)
+  private buffers = new Map<number, Promise<AudioBuffer>>()
+  private sfx = new Map<string, AudioBuffer>()
+  private lost = new Set<number>()
+  private voices = new Set<AudioBufferSourceNode>()
+  private current?: Transport
+  private pending?: Transport
+  private wanted = 0
+  private revision = 0
+  private paused = false
+  private lastTick = -1
+  private nextVoice = 0
+  private clock?: ReturnType<typeof setInterval>
+
+  /** Safe for an autoplay attempt. Call again synchronously in the ENTRA handler. */
+  async unlock() {
+    if (!this.ctx) {
+      const ctx = this.ctx = new AudioContext({latencyHint:'interactive'})
+      this.bus = ctx.createDynamicsCompressor()
+      this.bus.threshold.value = -6
+      this.bus.knee.value = 6
+      this.bus.ratio.value = 12
+      this.bus.attack.value = .002
+      this.bus.release.value = .11
+      this.fft = ctx.createAnalyser()
+      this.fft.fftSize = 1024
+      this.fft.smoothingTimeConstant = .39
+      this.fft.minDecibels = -85
+      this.fft.maxDecibels = -15
+      this.bus.connect(this.fft).connect(ctx.destination)
+      this.clock = setInterval(() => this.remember(), 66)
+    }
+    if (this.paused) return
+    const resumed = this.ctx.resume()
+    if (!this.current && !this.pending) this.play(this.wanted)
+    // An autoplay-blocked resume can remain pending indefinitely.
+    void resumed.catch(() => {})
+  }
+
+  private read(track: number) {
+    let promise = this.buffers.get(track)
+    if (!promise) {
+      const ctx = this.ctx!
+      promise = fetch(file(track), {credentials:'omit'})
+        .then(response => {
+          if (!response.ok) throw new Error('HTTP '+response.status)
+          return response.arrayBuffer()
+        })
+        .then(data => ctx.decodeAudioData(data))
+      this.buffers.set(track, promise)
+      void promise.catch(() => this.buffers.delete(track))
+    }
+    return promise
+  }
+
+  play(track: number) {
+    if (!score[track]) throw new RangeError('Brano sconosciuto')
+    if (track===0) this.reset()
+    this.wanted = track
+    const revision = ++this.revision
+    const ctx = this.ctx
+    if (!ctx) return
+    // Keep the current loop playing while the next file is fetched and decoded.
+    void this.read(track).then(buffer => {
+      if (revision !== this.revision) return
+      this.schedule(track, buffer)
+      const next = track===15 ? [16,17,18] : track>=16 ? [0] : [track+1]
+      for (const key of this.buffers.keys()) {
+        if (key !== track && !next.includes(key)) this.buffers.delete(key)
+      }
+      for (const key of next) void this.read(key)
+    }).catch(error => {
+      console.warn('Audio locale non disponibile', track, error)
+    })
+  }
+
+  private advance(now: number) {
+    if (this.pending && now >= this.pending.start) {
+      this.current = this.pending
+      this.pending = undefined
+      this.lastTick = -1
+    }
+    return this.current
+  }
+
+  private schedule(track: number, buffer: AudioBuffer) {
+    const ctx = this.ctx!
+    const now = ctx.currentTime
+    const old = this.advance(now)
+    if (this.pending?.track === track || (!this.pending && old?.track===track)) return
+    // A faster choice may replace a queued transition before it has sounded.
+    const start = this.pending?.start ?? (old ? downbeat(now,old.start,old.seconds) : now+.036)
+    if (this.pending) this.pending.source.stop()
+    else if (old) {
+      old.gain.gain.setValueAtTime(.77,start)
+      old.gain.gain.linearRampToValueAtTime(0,start+.055)
+      old.source.stop(start+.06)
+    }
+    const gain = ctx.createGain()
+    gain.gain.setValueAtTime(0,start)
+    gain.gain.linearRampToValueAtTime(.77,start+.006)
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    source.loop = true
+    // Compensate for fractional-sample rounding so the OSSIA beat grid stays exact.
+    const seconds = secondsPerBeat(track)
+    source.playbackRate.value = buffer.duration / (LOOP_BEATS*seconds)
+    source.connect(gain).connect(this.bus)
+    source.start(start)
+    // Native looping continues even when JS stalls.
+    this.pending = {start, source, gain, seconds, track}
+  }
+
+  private oneShot(name: Cue, index: number, at: number, volume: number, pan: number) {
+    const ctx = this.ctx!
+    const key = name+index
+    let buffer = this.sfx.get(key)
+    if (!buffer) {
+      const rate = name==='echo' ? 24000 : ctx.sampleRate
+      const samples = foley(name,index,rate)
+      buffer = ctx.createBuffer(1,samples.length,rate)
+      buffer.copyToChannel(samples,0)
+      this.sfx.set(key,buffer)
+    }
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    const gain = ctx.createGain()
+    gain.gain.value = volume
+    const panner = ctx.createStereoPanner()
+    panner.pan.value = pan
+    source.connect(gain).connect(panner).connect(this.bus)
+    source.start(at)
+    this.voices.add(source)
+    source.onended = () => this.voices.delete(source)
+  }
+
+  effect(name: Exclude<Cue,'echo'>, index: number) {
+    index = Math.max(0,Math.min(13,index|0))
+    if (name==='death') this.lost.add(index)
+    if (!this.ctx || this.paused) return
+    const volume = {stitch:.21, save:.29, death:.39, confirm:.13}[name]
+    this.oneShot(name,index,this.ctx.currentTime,volume,name==='stitch' ? (index-6.5)/12 : 0)
+    if (name==='death') this.oneShot('echo',index,this.ctx.currentTime+.34,.23,index%2 ? .52 : -.52)
+  }
+
+  private remember() {
+    if (this.paused || !this.ctx || this.ctx.state!=='running') return
+    const now = this.ctx.currentTime
+    const current = this.advance(now)
+    if (!current || !this.lost.size) return
+    const tick = Math.floor((now+.13-current.start)/current.seconds)
+    if (tick===this.lastTick) return
+    this.lastTick = tick
+    if (tick%2===0) {
+      // Rotate across scene changes. Short decisions must not starve any victim.
+      const person = [...this.lost][this.nextVoice++%this.lost.size]
+      this.oneShot('echo',person,Math.max(now,current.start+tick*current.seconds),.115,person%2 ? .77 : -.77)
+    }
+  }
+
+  levels() {
+    if (this.paused || !this.ctx || this.ctx.state!=='running') return levelsOff
+    const now = this.ctx.currentTime
+    const current = this.advance(now)
+    if (!current) return levelsOff
+    const beat = (now-current.start)/current.seconds
+    this.fft.getByteFrequencyData(this.spectrum)
+    const scale = this.fft.fftSize / this.ctx.sampleRate
+    const band = (low: number, high: number) => {
+      let total = 0
+      const first = Math.max(1,Math.round(low*scale)), end = Math.min(this.spectrum.length, Math.ceil(high*scale))
+      for (let k=first; k<end; k++) total += this.spectrum[k]**2
+      return Math.sqrt(total/Math.max(1,end-first))/255
+    }
+    return {
+      kick:markerPulse(current.track,beat),
+      bass:band(30,170)**2,
+      high:Math.min(1,band(4400,11500)*2.1),
+      beat
+    }
+  }
+
+  pause(value: boolean) {
+    this.paused = value
+    const ctx = this.ctx
+    if (ctx) void (value ? ctx.suspend() : ctx.resume()).catch(() => {})
+  }
+
+  reset() {
+    this.lost.clear()
+    this.nextVoice = 0
+    this.lastTick = -1
+    for (const v of this.voices) v.stop()
+    this.voices.clear()
+  }
+
+  dispose() {
+    clearInterval(this.clock)
+    ++this.revision
+    this.reset()
+    this.buffers.clear()
+    this.sfx.clear()
+    void this.ctx?.close()
+    this.ctx = this.pending = this.current = undefined
+  }
+}

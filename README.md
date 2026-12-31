@@ -1,0 +1,37 @@
+# OK OR FUCK YOU
+
+[Entra nel tunnel](https://flaviogiorgioguarini.github.io/okorfuckyou/)
+
+Un horror in prima persona, in italiano. Quattordici persone sotto un ospedale allagato. Un ago ricuce una bocca e a ogni scelta il filo cambia tensione. Contiene gore stilizzato, lampi e suoni intensi.
+
+## Come giocare
+
+Appoggia il telefono in orizzontale o usa una webcam frontale. Inquadra entrambe le mani e illuminale di fronte. Se vuoi, seleziona gli effetti ridotti o lo schermo intero prima di premere **ENTRA**. Consenti la sola videocamera, poi mostra i palmi aperti e separati. Il modello lavora sul dispositivo. Nessun microfono, registrazione o invio di video.
+
+- **Sì** — chiudi il cerchio con pollice e indice, con le altre tre dita in alto.
+- **No** — alza soltanto il medio.
+- Mantieni il gesto per 450 ms. Quando vedi due sagome servono due gesti uguali per 700 ms. Riapri i palmi nello stesso punto prima di rispondere di nuovo.
+- Leggi l'esito accanto al gesto. Un sì può uccidere. Puoi aspettare quanto vuoi.
+- Alla fine usa OK per ripartire o il medio per uscire e spegnere la webcam.
+
+## Sviluppo
+
+Usa Node 24, una webcam e un browser con WebGL 2, Web Audio, WebAssembly e OffscreenCanvas. Il browser richiede un contesto sicuro per la videocamera. In sviluppo usa localhost.
+
+```sh
+npm ci --ignore-scripts
+npm test
+npm run build
+npm run preview
+```
+
+La base di Vite è `/okorfuckyou/`. La consegna è statica. I dati della partita rimangono in memoria fino al ricaricamento. I controlli sintetici vivono negli strumenti di QA e sono esclusi da `dist`.
+
+- [Scena, GLB e maschere del sangue](docs/art.md)
+- [Webcam, modello e casi di prova](docs/vision.md)
+- [Musica, licenze e importazione di future cover](docs/sound.md)
+- [Regia, esportazione e distribuzione](docs/production.md)
+
+## Dipendenze distribuite
+
+[Three.js](public/licenses/three.txt) con licenza MIT. [Anton](public/licenses/anton.txt) e [IBM Plex Mono](public/licenses/ibm-plex-mono.txt) con SIL Open Font License. MediaPipe e il modello di riconoscimento sono accompagnati da [licenza](public/vision/v1/LICENSE) e [avvisi](public/vision/v1/NOTICE). Le fonti dei campioni CC0 sono elencate nella documentazione audio.

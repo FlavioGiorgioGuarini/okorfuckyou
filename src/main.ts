@@ -1,0 +1,247 @@
+import '@fontsource/anton/latin-400.css'
+import '@fontsource/ibm-plex-mono/latin-400.css'
+import './style.css'
+import {World,type WorldState} from './world'
+import {Gate,Tracker,type Hand} from './tracking'
+import {Sound} from './audio'
+import {resolve,ledger,people,epilogue,callback,type Verdict,type Answer} from './story'
+import {needle,music} from './cues.json'
+
+const el=(id:string)=>document.getElementById(id)!
+const enter=el('enter') as HTMLButtonElement,full=el('full') as HTMLInputElement
+const calm=el('calm') as HTMLInputElement
+const canvas=el('world') as HTMLCanvasElement
+const scene=el('scene'),guide=el('guide'),hint=el('hint'),error=el('error')
+const bar=el('bar').firstElementChild as HTMLElement
+const pad=(n:number)=>String(n).padStart(2,'0')
+const sound=new Sound(),gate=new Gate()
+const bounds=matchMedia('(orientation: portrait)')
+const mobile=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1||/Android|iPhone|iPad/i.test(navigator.userAgent)
+const handsLabel={yes:'OK',no:'MEDIO',open:'APERTO',none:'?'}
+const mark=(hand:'ok'|'no')=>'<svg class="sign" viewBox="0 0 135 170" aria-hidden="true"><use href="./mark.svg#'+hand+'"/></svg>'
+const escape=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const lines=(s:string)=>'<p>'+escape(s)+'</p>'
+const title=(s:string)=>'<h2>'+escape(s)+'</h2>'
+const over=(s:string)=>'<small>'+escape(s)+'</small>'
+let phase:WorldState['phase']='entry',world:World
+let time=0,age=0,last=0,quality=mobile?.75:1,paused=false,stitches=0,lastCard=-1
+let stableWindows=0,measured=0,frames=0,stage=0,active=false,hands:Hand[]=[],history:Verdict[]=[]
+let data=ledger(history),ending:ReturnType<typeof epilogue>|null=null
+let resume:WorldState['phase']|null=null, resumeAge=0, waiting=true
+const tracker=new Tracker(frame,failed)
+calm.checked=matchMedia('(prefers-reduced-motion: reduce)').matches
+if(!document.fullscreenEnabled||!document.documentElement.requestFullscreen)full.parentElement!.hidden=true
+
+function meter(value:number,text:string){
+  bar.style.transform='scaleX('+Math.min(1,Math.max(0,value))+')'
+  if(hint.textContent!==text) hint.textContent=text
+}
+function action(yes:string,no:string,pair=false){
+  const sign=(t:'ok'|'no')=>mark(t).repeat(pair?2:1)
+  el('action').innerHTML='<span>'+sign('ok')+'<b>OK'+(pair?' ×2':'')+'</b> '+escape(yes)+'</span><span>'+sign('no')+'<b>MEDIO'+(pair?' ×2':'')+'</b> '+escape(no)+'</span>'
+}
+function heading(){
+  const p=people[stage]
+  const playing=phase==='play'||phase==='result'
+  el('chapter').textContent=playing?pad(stage+1)+' / 14  ·  '+p.place:phase==='intro'?'SUTURA  /  '+pad(stitches):phase==='entry'?'SOTTOSUOLO  /  00':'OK OR FUCK YOU'
+  el('counter').textContent=playing||phase==='ending'||phase==='replay'?pad(data.saves)+' SALVI  /  '+pad(data.deaths)+' MORTI':phase==='intro'?'14 PUNTI':phase==='entry'?'14 PUNTI':'VIDEO LOCALE'
+  el('seams').innerHTML=people.map((_,i)=>'<i class="'+(data.torn.includes(i)?'torn':i<(phase==='intro'?stitches:history.length)?'tied':'')+'"></i>').join('')
+}
+function change(next:WorldState['phase'],restore=false){
+  phase=next;age=restore?resumeAge:0
+  document.body.dataset.phase=phase
+  el('door').hidden=phase!=='entry'
+  scene.hidden=phase==='entry'
+  guide.hidden=!['calibration','menu','play','replay'].includes(phase)
+  scene.innerHTML=''
+  el('action').replaceChildren()
+  meter(0,phase==='calibration'?'Avvio della videocamera…':'Riapri i palmi')
+  if(phase==='calibration')el('handL').textContent=el('handR').textContent='—'
+  heading()
+  const p=people[stage]
+  switch(phase){
+    case 'calibration':
+      waiting=true
+      gate.reset()
+      scene.innerHTML=over('Calibrazione  /  2 mani')+title('Mostra i palmi')+lines('Dita aperte verso la webcam, una mano per lato. Appoggia il dispositivo in orizzontale su un supporto.')
+      break
+    case 'menu':
+      scene.innerHTML=over('Le mani sono i comandi')+title('Entri nel tunnel?')+lines('Sì con pollice e indice a cerchio. No con il solo medio alzato. Mantieni il gesto, poi riapri la mano.')
+      action('Entra','Esci')
+      break
+    case 'intro':
+      if(!restore){stitches=0;sound.play(1)}
+      scene.innerHTML=over('Reparto sommerso')+title('Una vita per punto')
+      break
+    case 'play':
+      if(!restore)sound.play(stage+2)
+      scene.innerHTML=over(callback(history))+title(p.name+' · '+p.role)+lines(p.lead)+'<strong>'+escape(p.ask)+'</strong>'
+      action(p.yesSaves?'Sì · vive':'Sì · muore',p.yesSaves?'No · muore':'No · vive',p.pair)
+      break
+    case 'result': {
+      const dead=history[stage].dead
+      scene.innerHTML=over((history[stage].answer==='yes'?'SÌ':'NO')+' / '+(dead?'Punto strappato':'Filo teso'))+title(p.name+(dead?' muore':' vive'))+lines(dead?p.dead:p.alive)
+      break
+    }
+    case 'ending': {
+      ending=epilogue(history)
+      if(!restore)sound.play(16+['Pacifist','Neutral','Genocide'].indexOf(ending.win))
+      lastCard=-1
+      break
+    }
+    case 'replay':
+      scene.innerHTML=over('Vittoria  /  '+ending!.win)+title('Ancora una corsa?')+lines('Ogni mano torna bianca. Ogni nome torna in fondo al tunnel.')
+      action('Rigioca','Esci')
+      break
+  }
+}
+function leave(){
+  active=false;tracker.stop();hands=[];gate.reset();history=[];data=ledger(history)
+  ending=null;resume=null;stage=0;stitches=0;sound.play(0)
+  enter.disabled=false;enter.firstElementChild!.textContent='ENTRA'
+  change('entry')
+}
+function failed(reason:string){
+  if(!active)return
+  if(!['entry','calibration','menu'].includes(phase)){resume=phase;resumeAge=age}
+  active=false;hands=[];tracker.stop();change('entry')
+  enter.disabled=false;enter.firstElementChild!.textContent='RIPROVA'
+  error.textContent=reason
+}
+function choose(v:Answer){
+  if(phase==='menu'||phase==='replay'){
+    if(v==='no')return leave()
+    history=[];stage=0;data=ledger(history);ending=null
+    if(phase==='replay')sound.play(0)
+    sound.effect('confirm',0)
+    change('intro')
+  }else if(phase==='play'){
+    const verdict=resolve(stage,v)
+    history.push(verdict);data=ledger(history)
+    sound.effect(verdict.dead?'death':'save',stage)
+    change('result')
+  }
+}
+function frame(found:Hand[],now:number){
+  if(paused||!active)return
+  hands=found
+  for(const [side,id] of [['left','handL'],['right','handR']] as const){
+    const gesture=hands.find(h=>h.side===side)?.gesture
+    const text=gesture?handsLabel[gesture]:'—'
+    if(el(id).textContent!==text)el(id).textContent=text
+  }
+  if(phase==='calibration'){
+    waiting=false
+    const r=gate.calibrate(hands,now)
+    meter(r.progress,r.hint)
+    if(r.ready){
+      gate.reset()
+      if(resume){const next=resume;resume=null;change(next,true)}
+      else change('menu')
+    }
+  }else if(phase==='play'||phase==='menu'||phase==='replay'){
+    const r=gate.update(hands,now,phase==='play'&&people[stage].pair)
+    meter(r.progress,r.hint)
+    if(r.choice)choose(r.choice)
+  }
+}
+function sync(){
+  const vertical=mobile&&bounds.matches
+  el('rotate').hidden=!vertical
+  const stop=vertical||document.hidden
+  if(stop!==paused){
+    paused=stop;hands=[];last=0
+    gate.reset(phase!=='calibration')
+    tracker.pause(paused);sound.pause(paused)
+    meter(0,'Riapri i palmi')
+  }
+  world?.resize()
+}
+function runIntro(){
+  const times=needle.seconds
+  while(stitches<14&&age>=times[stitches]){
+    sound.effect('stitch',stitches++)
+    heading()
+    if(stitches===5)scene.innerHTML=over('Il volto non distoglie gli occhi')+title('La morte lo fa sorridere')
+    if(stitches===10)scene.innerHTML=over('Quando vedi due sagome')+title('Usa entrambe le mani')
+  }
+  if(age>=14){change('play');return 0}
+  const i=stitches
+  const start=times[i-1]??0,end=times[i]??14
+  const a=i?i-.30:0,b=i===14?14:i+.70
+  return (a+(b-a)*Math.min(1,(age-start)/(end-start)))/14
+}
+function memory(){
+  if(!ending)return
+  const card=Math.min(3,Math.floor(age/6))
+  if(card===lastCard)return
+  lastCard=card
+  const rows=ending.memories.slice([0,4,7,11][card],[4,7,11,14][card])
+  scene.innerHTML=over('Vittoria · '+ending.win+' / '+(card+1)+' di 4')+title(ending.book[0])+lines(ending.book[card+1])+
+    '<ol>'+rows.map(v=>'<li class="'+(v.dead?'lost':'')+'"><b>'+v.word+' · '+escape(v.name)+'</b> '+escape(v.memory)+'</li>').join('')+'</ol>'
+}
+function tick(now:number){
+  requestAnimationFrame(tick)
+  if(paused)return
+  const raw=last?(now-last)*.001:0
+  // Il limite di 30 fps si applica al minimo solo quando serve.
+  if(quality<=.51&&raw>0&&raw<.028)return
+  last=now
+  const dt=Math.min(.12,raw)
+  age+=dt;time+=dt;measured+=raw;frames++
+  if(measured>2){
+    const fps=frames/measured
+    const next=quality+(fps<42 ? -.125 : fps>56 ? .0625 : 0)
+    if(quality===.5 && fps>=29) stableWindows++
+    else stableWindows=0
+    quality=stableWindows>=5 ? .625 : Math.max(.5,Math.min(next,1))
+    measured=0;frames=0
+  }
+  let progress=0
+  if(phase==='intro') progress=runIntro()
+  else if(phase==='result'){
+    if(age>=3.5){if(stage===13)change('ending');else{stage++;change('play')}}
+    else progress=age/3.5
+  }else if(phase==='ending'){
+    if(age>=24)change('replay')
+    else{progress=age/24;memory()}
+  }else if(phase==='calibration'&&waiting&&age>4)meter(0,'Consenti la webcam · preparo il modello locale…')
+  const lvl=sound.levels()
+  const accent=music.markers.some(b=>Math.abs(lvl.beat%64-b)<.12)
+  world.render({...data,...lvl,kick:Math.min(1,lvl.kick*(accent?1.12:1)),stage,phase,progress,hands,time,dt,quality,reduced:calm.checked})
+}
+enter.onclick=()=>{
+  if(active||paused)return
+  active=true;error.textContent='';enter.disabled=true
+  void sound.unlock().catch(()=>{})
+  if(full.checked&&!document.fullscreenElement)void document.documentElement.requestFullscreen().catch(()=>{full.checked=false})
+  change('calibration')
+  void tracker.start()
+}
+document.addEventListener('visibilitychange',sync)
+window.addEventListener('resize',sync)
+bounds.addEventListener('change',sync)
+window.addEventListener('pagehide',()=>{if(active)failed('Videocamera spenta. Rientra per riprendere.');sound.pause(true)})
+window.addEventListener('pageshow',()=>{sync();if(!paused)sound.pause(false)})
+canvas.addEventListener('webglcontextlost',event=>{
+  event.preventDefault()
+  failed('Grafica sospesa. Attendi il ripristino.')
+})
+canvas.addEventListener('webglcontextrestored',()=>{quality=.5})
+async function boot(){
+  heading()
+  try{
+    world=new World(canvas)
+    sync()
+    if(!paused)void sound.unlock().catch(()=>{})
+    await world.ready
+    requestAnimationFrame(tick)
+    enter.disabled=false
+    enter.firstElementChild!.textContent='ENTRA'
+  }catch(e){
+    console.error(e)
+    enter.firstElementChild!.textContent='NON DISPONIBILE'
+    error.textContent='Grafica 3D non disponibile. Attiva WebGL 2 e ricarica la pagina.'
+  }
+}
+void boot()
