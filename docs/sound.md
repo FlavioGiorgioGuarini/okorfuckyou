@@ -24,7 +24,11 @@ Il [motore Web Audio](../src/audio.ts) segue BPM e quattro marker esportati da o
 
 In caso di errore di rete transitorio il brano richiesto ha due tentativi aggiuntivi, dopo 0,8 e 2,2 secondi. Una richiesta ferma per 12 secondi viene interrotta. Il timer si rinnova quando arrivano dati. Finché il nuovo master non è pronto resta in loop il precedente. Una nuova scelta annulla il passaggio superato. I test di recupero includono pausa, chiusura, risposte lente, interruzione e cambio di scena. Su entrambi i browser un errore simulato HTTP 503 al precaricamento e al primo avvio dell’intro è stato recuperato automaticamente.
 
-Le 14 firme sonore sono [sintetizzate nel browser](../src/sound/foley.ts), dal mazzo di chiavi di Lea alla voce rovesciata di Alma. Dopo ogni morte si sente subito il suo oggetto. Una voce alla volta continua a tornare ogni due beat fino al replay.
+Le 14 firme sonore sono [sintetizzate nel browser](../src/sound/foley.ts), dal mazzo di chiavi di Lea alla voce rovesciata di Alma. Dopo ogni morte si sente subito il suo oggetto. Durante la corsa le persone scomparse tornano a rotazione, con un nuovo richiamo ogni due beat.
+
+Nel finale la rotazione si spegne e ciascuna delle 14 scelte ha un richiamo associato al suo nome. Per chi è sopravvissuto si sente il suono del salvataggio, per chi è morto torna l’oggetto personale. Le quattro schede durano sei secondi ciascuna. Gli [attacchi](../src/sound/recall.ts) cadono sui sedicesimi del brano e distano almeno 1,45 secondi, così un’eco di 1,30 secondi termina prima della successiva. Nella schermata di replay resta la musica.
+
+L’intro e il finale seguono l’inizio effettivo del brano, attendendo al massimo 1,8 secondi. Se il brano tarda, manca l’audio o il clock si arresta, la scena prosegue sul tempo grafico senza saltare indietro quando l’audio torna. I richiami già trascorsi vengono saltati. I test su Node simulano i tre esiti, i ritardi, la pausa, l’interruzione del clock e il replay.
 
 Su macOS, WebKit 27.2 e Chrome 158 hanno decodificato i 19 master. Il test locale a uscita silenziata ha renderizzato ogni giuntura in OfflineAudioContext. La finestra meno intensa di 512 campioni intorno al loop ha RMS 0,01766. L'errore massimo di durata prima della compensazione è inferiore a 0,015 ms. Verificati anche passaggio menu/intro alla prima battuta, attività FFT, arresto del clock, ripresa e azzeramento dei 14 ricordi.
 

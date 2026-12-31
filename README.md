@@ -14,6 +14,8 @@ Appoggia il telefono in orizzontale o usa una webcam frontale. Inquadra entrambe
 - Leggi l'esito accanto al gesto. Un sì può uccidere. Puoi aspettare quanto vuoi.
 - Alla fine usa OK per ripartire o il medio per uscire e spegnere la webcam.
 
+Se la grafica si interrompe, attendi il ripristino tenendo le mani aperte. La scelta in corso viene annullata. Se la videocamera si scollega, **RIPROVA** riattiva la calibrazione e conserva le scelte già confermate finché la pagina rimane aperta.
+
 ## Sviluppo
 
 Usa Node 24, una webcam e un browser con WebGL 2, Web Audio, WebAssembly e OffscreenCanvas. Il browser richiede un contesto sicuro per la videocamera. In sviluppo usa localhost.

@@ -29,7 +29,7 @@ const load=async page=>{
  await page.evaluate(()=>document.fonts.ready)
  await page.waitForTimeout(380)
 }
-const phase=(page,p)=>page.locator('body[data-phase='+p+']').waitFor()
+const phase=(page,p)=>page.locator('body[data-phase='+p+']').waitFor({timeout:p==='replay'?34000:p==='play'?24000:15000})
 const shot=async(page,id)=>page.screenshot({path:output+'/'+id+'.png',timeout:8000})
 async function ui(){
  const page=await pageFor({hasTouch:true})
@@ -56,6 +56,6 @@ async function ui(){
 try{
  console.log(engine,browser.version(),target)
  if(target==='ui') await ui()
- else await (await import('./paths.mjs')).paths({pageFor,phase,shot,load},target==='all'?undefined:[target])
+ else await (await import('./paths.mjs')).paths({pageFor,phase,shot,load},target==='all'?undefined:target==='menu'?[]:[target])
  if(errors.length)throw Error(JSON.stringify(errors.slice(0,8)))
 }finally{await browser.close();await server?.httpServer.close()}

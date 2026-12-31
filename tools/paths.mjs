@@ -1,19 +1,22 @@
 import {readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import {probe,verifyCues} from './cutscene-qa.mjs'
 
 // Input e orologio sostituiti esclusivamente nel browser di collaudo.
 export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide','Pacifist']){
  const people=JSON.parse(await readFile('src/people.json','utf8'))
  const page=await pageFor({hasTouch:true,viewport:{width:1100,height:620}})
- await page.addInitScript(()=>{
-   const real=window.requestAnimationFrame.bind(window)
-   let epoch=0
-   window.requestAnimationFrame=cb=>real(time=>{
-     if(cb.name==='capture')return cb(time)
-     if(time>epoch)epoch=time
-     epoch+=95
-     cb(epoch)
-   })
+ await page.addInitScript(probe)
+ await page.addInitScript(realtime=>{
+   if(!realtime){
+     const real=window.requestAnimationFrame.bind(window)
+     let offset=0
+     window.requestAnimationFrame=cb=>real(time=>{
+       // Only speed up the result panels. Keep intro, ending and capture in real time.
+       if(document.body?.dataset.phase==='result')offset+=75
+       cb(time+offset)
+     })
+   }
    const canvas=document.createElement('canvas')
    canvas.width=640;canvas.height=480
    const c=canvas.getContext('2d')
@@ -53,7 +56,7 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
      }
      terminate(){window.workers--}
    }
- })
+ },process.env.QA_REALTIME==='1')
  await load(page)
  const captureState=()=>page.evaluate(()=>[window.workers,...window.tracks.map(t=>t.readyState)])
  await page.click('#enter')
@@ -76,11 +79,26 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    if(layout.gap<-.5||layout.top<0||!layout.inside)throw Error(name+JSON.stringify(layout))
  }
  try{
+   if(!wins.length){
+     await show(['yes','no'])
+     await page.getByText('Gesti discordanti',{exact:true}).waitFor()
+     await page.waitForTimeout(900)
+     assert.equal(await page.getAttribute('body','data-phase'),'menu')
+     await show([])
+     await page.getByText('Mani fuori campo',{exact:true}).waitFor()
+     await release()
+     await show(['no','open'])
+     await phase(page,'entry')
+     assert.deepEqual(await captureState(),[0,'ended','ended'])
+     console.log('Menu con input simulato. Consenso tardivo, calibrazione, discordanza, perdita del segnale e uscita con stream chiuso.')
+     return
+   }
    for(const [round,win] of wins.entries()){
      let dead=0
      if(round)await release()
      await show(['yes','open'])
      await phase(page,'intro')
+     assert.match(await page.textContent('#chapter'),/SUTURA\s*\/\s*00/)
      await show(['open','open'])
      if(!round){await page.waitForTimeout(1000);await shot(page,'intro')}
      for(const [i,p] of people.entries()){
@@ -108,6 +126,37 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
          assert.deepEqual(await captureState(),[1,'ended','ended','live'])
          assert.equal(await page.textContent('#counter'),tally)
          assert.ok((await page.textContent('#scene')).includes(p.ask))
+         await release()
+       }
+       if(!round&&i===2){
+         const tally=await page.textContent('#counter')
+         await show(['yes','open'])
+         await page.waitForFunction(()=>document.querySelector('#hint').textContent.includes('mantieni'))
+         const supported=await page.evaluate(()=>{
+           const gl=document.querySelector('#world').getContext('webgl2')
+           window.loss=gl.getExtension('WEBGL_lose_context')
+           window.loss?.loseContext()
+           return Boolean(window.loss)
+         })
+         if(supported){
+           await page.locator('#graphics').waitFor()
+           await page.waitForTimeout(730)
+           await phase(page,'play')
+           await page.setViewportSize({width:390,height:844})
+           await page.locator('#rotate').waitFor()
+           await page.evaluate(()=>window.loss.restoreContext())
+           await page.locator('#graphics').waitFor({state:'hidden'})
+           await page.waitForTimeout(540)
+           await page.setViewportSize({width:1100,height:620})
+           await page.locator('#rotate').waitFor({state:'hidden'})
+           await page.waitForTimeout(730)
+           await phase(page,'play')
+           assert.equal(await page.textContent('#counter'),tally)
+           assert.match(await page.textContent('#hint'),/Riapri/)
+           assert.deepEqual(await captureState(),[1,'ended','ended','live'])
+           await shot(page,'restored')
+           console.log('WebGL ripristinato in verticale. Conferma interrotta, richiesta riapertura, stessa webcam e stesso conteggio.')
+         }else console.log('Estensione WEBGL_lose_context assente')
          await release()
        }
        if(!round&&i===3){
@@ -143,8 +192,13 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
      }
      await phase(page,'ending')
      await page.getByText('Vittoria · '+win,{exact:false}).first().waitFor()
-     await shot(page,'ending-'+win)
+     for(const [i,j] of [1,2,3,4].entries()){
+       await page.locator('#scene small').filter({hasText:j+' di 4'}).waitFor()
+       await page.waitForTimeout(1400)
+       await shot(page,'ending-'+win+(i?'-'+j:''))
+     }
      await phase(page,'replay')
+     await verifyCues(page,win,people)
      await page.waitForTimeout(800)
      await phase(page,'replay')
      await check('replay')

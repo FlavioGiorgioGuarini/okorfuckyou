@@ -37,7 +37,7 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
   return new ShaderMaterial({
     side: DoubleSide,
     uniforms: {
-      grain: { value: noise }, gore: { value: 0 }, time: { value: 0 },
+      grain: { value: noise }, echo: { value: 0 }, gore: { value: 0 }, time: { value: 0 },
       kick: { value: 0 }, bass: { value: 0 }, stage: { value: 0 },
     },
     defines: { [mode]: 1 },
@@ -73,7 +73,7 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
         varying vec2 cloth;
       #endif
       uniform sampler2D grain;
-      uniform float gore, time, kick, bass, stage;
+      uniform float gore, time, kick, bass, stage, echo;
       float n(vec2 p){return texture2D(grain,(floor(p)+.5)/256.).r;}
       vec3 blood(float l) {return vec3(l,l*.026,l*.046);}
       void main(){
@@ -124,8 +124,8 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
           vec2 uv = floor(cloth*270.);
           float wet = n(uv)*.13+n(uv*.31)*.22+n(uv*.11)*.28 + .37*(1.-mark.y);
           float v = tone * (.53+key*.42+spec*.19+rim*.18-.05*n(uv));
-          color = (gore>=1. || (gore>0. && wet<gore))
-            ? blood(min(.96,v*.81+.18*spec)) : vec3(v);
+          bool wetGlove = gore>=1. || (gore>0. && wet<gore);
+          color = wetGlove ? blood(min(.96,v*.81+.18*spec+echo*.24)) : vec3(v*(1.-echo*.97));
         #else
           float v = tone>1. ? tone-1. : tone*(.68+key*.39+spec*.27);
           color = mark.x<0. ? blood(v) : vec3(v);

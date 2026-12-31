@@ -3,6 +3,7 @@ import {
   PlaneGeometry, Points, ShaderMaterial,
 } from 'three'
 import { Ink, pigment, rng, smooth, type P } from './ink'
+import type { Shot } from './cinema'
 import type { WorldState } from '../world'
 
 const { PI, sin, cos } = Math
@@ -247,7 +248,7 @@ export class Corridor extends Group {
     this.row.frustumCulled=false
     this.add(this.row,this.ash,this.light)
   }
-  draw(s:WorldState,height:number) {
+  draw(s:WorldState,height:number,cut?:Shot) {
     const k= Math.min(13,Math.max(0,s.stage))
     if (k!==this.stage) {
       this.stage=k
@@ -257,10 +258,13 @@ export class Corridor extends Group {
     const end=s.phase==='ending' ? smooth(s.progress) : s.phase==='replay' ? 1 : 0
     const r=s.phase==='play' || s.phase==='result' || s.phase==='ending' ? 5.86+k*.24 : 1.63
     this.distance+=s.dt*r*(1-end*.96)*calm
-    const compression=1-s.kick*.052*calm
+    const expand=(cut?.breath??0)*(.23+.046*calm*sin(s.time*2))
+    const fold=cut?.narrow??0
+    const compression=1-s.kick*.052*calm+expand-fold*.23
+    const length=1-.30*fold
     for(let i=0;i<4;i++) {
-      this.transform.makeScale(compression,compression,1)
-      this.transform.setPosition(0,0,this.distance%8 - 8*i)
+      this.transform.makeScale(compression,compression,length)
+      this.transform.setPosition(0,0,(this.distance%8 - 8*i)*length)
       this.row.setMatrixAt(i,this.transform)
     }
     this.row.instanceMatrix.needsUpdate=true

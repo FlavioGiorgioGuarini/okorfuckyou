@@ -4,6 +4,7 @@ import type { Hand } from '../tracking'
 import type { WorldState } from '../world'
 
 import { gloveMask } from './verdict'
+import type { Shot } from './cinema'
 
 const rest: P[] = [
   [0,0,0],
@@ -28,6 +29,25 @@ function place(hand:Hand|undefined,aspect:number,sign:number,t:number):P[] {
   const x = clamp((lm[9].x-.5)*aspect*1.04,-edge,edge)
   const y = clamp((.5-lm[9].y)*.73-.109,-.287,.165)
   return rel.map(q=>plus([x,y,0],q,scale))
+}
+
+// Only during the cutscene, frame the tracked fingertips around a narrative contact.
+function direct(points:P[],dir:number,c:Shot):P[] {
+  const grip=c.hold, reach=c.reach
+  const out=c.escape || (c.reverse ? 1 : 0)
+  const stage=grip||reach||out||c.echo
+  if(!stage) return points
+  const script=place(undefined,1.77,dir,0)
+  const goal:P=c.echo ? [dir*.61,-.218,.004]
+    : out ? [dir*.65,-.90,0]
+    : grip ? [dir*.19,.027,.004] : [dir*.148,.092+.067*c.bite,.002]
+  return points.map((p,i)=>{
+    const follow=sub(p,points[0]), pose=sub(script[i],script[0])
+    const offset=lerp(pose,follow,.22)
+    if(reach && i>=5) offset[1]+=.024*(i%4)
+    if(c.echo && i>=5) offset[1]+=.012*(i%4)
+    return lerp(p,plus(goal,offset),stage)
+  })
 }
 
 function sketch(p:Ink,points:P[],side:number) {
@@ -95,7 +115,7 @@ export class Gloves extends Ink {
       uv.setXY(i,vertices.getX(i)+.29*vertices.getZ(i),vertices.getY(i)+.63*vertices.getZ(i))
     this.geometry.setAttribute('restUV',uv)
   }
-  draw(s:Pick<WorldState,'deaths'|'phase'|'time'|'dt'|'reduced'|'hands'>,aspect:number) {
+  draw(s:Pick<WorldState,'deaths'|'phase'|'time'|'dt'|'reduced'|'hands'>,aspect:number,cut?:Shot) {
     this.visible=s.phase!=='entry' && s.phase!=='intro'
     if(!this.visible) return
     this.material.uniforms.gore.value=gloveMask(s.deaths)
@@ -109,7 +129,7 @@ export class Gloves extends Ink {
       const points=prev.length===21?target.map((p,i)=>lerp(prev[i],p,ease)):target
       if(first) this.left=points
       else this.right=points
-      sketch(this,points,dir)
+      sketch(this,cut ? direct(points,dir,cut) : points,dir)
     }
     this.finish()
   }

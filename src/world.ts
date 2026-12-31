@@ -8,12 +8,14 @@ import { Corridor } from './art/corridor'
 import { Gloves } from './art/gloves'
 import { clamp, grainTexture, smooth } from './art/ink'
 import { Mask } from './art/mask'
+import { shot } from './art/cinema'
+import { Aftermath } from './art/aftermath'
 
 export type WorldState = {
   time:number, dt:number,
   phase:'entry'|'calibration'|'menu'|'intro'|'play'|'result'|'ending'|'replay',
   stage:number, progress:number, deaths:number, saves:number, cruelty:number, torn:number[],
-  hands:Hand[], kick:number, bass:number, high:number, beat:number, quality:number, reduced:boolean
+  hands:Hand[], recall?:number, kick:number, bass:number, high:number, beat:number, quality:number, reduced:boolean
 }
 
 export class World {
@@ -30,10 +32,14 @@ export class World {
   private mask = new Mask(this.noise)
   private gloves = new Gloves(this.noise)
   private tunnel = new Corridor(this.noise)
+  private aftermath = new Aftermath(this.noise,this.gloves)
   private width = 0
   private height = 0
   private scale = 1
   private canvas:HTMLCanvasElement
+  // Drop the render target's disposal listeners while the old context is still lost.
+  // A later resize must never send its framebuffer, depth or texture to the new context.
+  private invalidateTarget=()=>this.target.dispose()
   private uniforms={
     tDiffuse:{value:this.target.texture},resolution:{value:new Vector2(1,1)},
     kick:{value:0},bass:{value:0},high:{value:0},time:{value:0},fade:{value:0},
@@ -42,10 +48,11 @@ export class World {
   constructor(canvas:HTMLCanvasElement) {
     this.canvas=canvas
     this.renderer = new WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'})
+    canvas.addEventListener('webglcontextlost',this.invalidateTarget)
     this.renderer.autoClear=false
     this.renderer.setClearColor(0x000000,1)
     this.scene.add(this.tunnel,this.mask)
-    this.foreground.add(this.gloves)
+    this.foreground.add(this.gloves,this.aftermath)
     this.near.position.z=this.quad.position.z=2
     const material=new ShaderMaterial({
       uniforms:this.uniforms,
@@ -107,20 +114,29 @@ export class World {
     const poster=s.phase==='entry' && cam.aspect>=1.22
     cam.projectionMatrix.elements[8]=poster ? -.35 : 0
     cam.projectionMatrix.elements[9]=poster ? -.08 : -.334+zoom*.284+final*.114
-    this.mask.draw(s)
+    const cut=shot(s)
+    this.mask.visible=!cut || (!cut.inside && !cut.reverse && cut.escape<.68)
+    if(this.mask.visible)this.mask.draw(s)
+    if(cut) {
+      cam.projectionMatrix.elements[9]-=.102*cut.arrival
+      const zoomOut=cut.live?.12+.25*cut.gate:cut.mixed?.15-.16*cut.narrow:.1
+      this.mask.scale.multiplyScalar(1-zoomOut*cut.arrival)
+      if(cut.reverse) cam.projectionMatrix.elements[9]=-.247
+    }
     if (s.phase==='play' && cam.aspect>1 && this.height<=590) {
       // Preserve the forehead margin while lifting the jaw above the question.
       const shrink=.16+.09*clamp((390-this.height)/40)
       cam.projectionMatrix.elements[9]-=.49*shrink
       this.mask.scale.multiplyScalar(1-shrink)
     }
-    this.tunnel.draw(s,this.target.height)
-    this.gloves.draw(s,cam.aspect)
+    this.tunnel.draw(s,this.target.height,cut)
+    this.gloves.draw(s,cam.aspect,cut)
+    this.aftermath.draw(s,cut,cam.aspect)
     this.uniforms.time.value=s.reduced?0:s.time
     this.uniforms.kick.value=s.kick*calm
     this.uniforms.bass.value=s.bass*calm
     this.uniforms.high.value=s.high*calm
-    this.uniforms.fade.value=final**4*(s.deaths===0?.73:s.deaths===14?-.61:-.24)
+    this.uniforms.fade.value=(cut?.32:1)*final**4*(s.deaths===0?.73:s.deaths===14?-.61:-.24)
     const renderer=this.renderer
     renderer.setRenderTarget(this.target)
     renderer.clear()
@@ -134,6 +150,7 @@ export class World {
   }
 
   dispose() {
+    this.canvas.removeEventListener('webglcontextlost',this.invalidateTarget)
     this.mask.release()
     this.tunnel.release()
     for (const scene of [this.scene,this.foreground,this.post]) scene.traverse(node=>{

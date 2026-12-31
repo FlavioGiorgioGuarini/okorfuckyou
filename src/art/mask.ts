@@ -137,6 +137,17 @@ export class Mask extends Group {
           p=q
         }
       }
+      if(release>0){
+        const x=dir*.338
+        for(let i=0;i<3;i++) {
+          const k=(finale*6+i*.31)%1
+          const y=.12-k*.79
+          const X=x+dir*.089*Math.sin(k*2)
+          const drop:P=[X,y,relief(X,y)+.12]
+          pen.line(plus(drop,[0,.134*release,0]),drop,.002,1.97,.012)
+          pen.disc(drop,.017,.029,1.97,7)
+        }
+      }
       pen.line([dir*.055,-.183,.855],[dir*.128,-.16,.845],.018,.011,.029)
       pen.line([dir*.128,-.16,.845],[dir*.174,-.19,.812],.029,.011,.007)
       // Corrosion and surgical marks on the cranium.
@@ -235,7 +246,8 @@ export class Mask extends Group {
     for(let j=0;j<min(14,Math.ceil(thread));j++) {
       const a=stitch(j,1), b=stitch(j,-1)
       const cut=(cuts&(1<<j))!==0
-      const recall=s.phase==='ending' ? bell((finale*14-order.indexOf(j)-.5)*2.1) : 0
+      const recall=s.phase!=='ending' ? 0 : s.recall===undefined
+        ? bell((finale*14-order.indexOf(j)-.5)*2.1) : Number(order[s.recall]===j)
       const snap = cut && order[s.stage]===j ? hit : 0
       for(const p of [a,b]) {
         pen.disc(p,.023+.019*recall,.023+.019*recall,!cut?.021+recall*.93:-.69-recall*.3,7)

@@ -4,6 +4,8 @@ import './style.css'
 import {World,type WorldState} from './world'
 import {Gate,Tracker,type Hand,type Startup} from './tracking'
 import {Sound} from './audio'
+import {FramePacer} from './pacing'
+import {recallTime} from './sound/recall'
 import {resolve,ledger,people,epilogue,callback,type Verdict,type Answer} from './story'
 import {needle,music} from './cues.json'
 
@@ -14,7 +16,7 @@ const canvas=el('world') as HTMLCanvasElement
 const scene=el('scene'),guide=el('guide'),hint=el('hint'),error=el('error')
 const bar=el('bar').firstElementChild as HTMLElement
 const pad=(n:number)=>String(n).padStart(2,'0')
-const sound=new Sound(),gate=new Gate()
+const sound=new Sound(),gate=new Gate(),pacer=new FramePacer()
 const bounds=matchMedia('(orientation: portrait)')
 const mobile=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1||/Android|iPhone|iPad/i.test(navigator.userAgent)
 const handsLabel={yes:'OK',no:'MEDIO',open:'APERTO',none:'?'}
@@ -28,6 +30,7 @@ let time=0,age=0,last=0,quality=mobile?.75:1,paused=false,stitches=0,lastCard=-1
 let stableWindows=0,measured=0,frames=0,stage=0,active=false,hands:Hand[]=[],history:Verdict[]=[]
 let data=ledger(history),ending:ReturnType<typeof epilogue>|null=null
 let resume:WorldState['phase']|null=null, resumeAge=0
+let graphicsLost=false,rawAge=0,resumeRaw=0,recall=-1,finalTrack=16
 const waiting:Record<Startup,string>={
   permission:'Consenti la videocamera nel browser',
   stream:'Webcam autorizzata · attendo il video',
@@ -59,6 +62,9 @@ function heading(){
 }
 function change(next:WorldState['phase'],restore=false){
   phase=next;age=restore?resumeAge:0
+  rawAge=restore?resumeRaw:0
+  recall=-1
+  if(phase==='intro'&&!restore)stitches=0
   document.body.dataset.phase=phase
   el('door').hidden=phase!=='entry'
   scene.hidden=phase==='entry'
@@ -80,8 +86,8 @@ function change(next:WorldState['phase'],restore=false){
       action('Entra','Esci')
       break
     case 'intro':
-      if(!restore){stitches=0;sound.play(1)}
-      scene.innerHTML=over('Reparto sommerso')+title('Una vita per punto')
+      if(!restore)sound.play(1)
+      introCard()
       break
     case 'play':
       if(!restore)sound.play(stage+2)
@@ -95,7 +101,8 @@ function change(next:WorldState['phase'],restore=false){
     }
     case 'ending': {
       ending=epilogue(history)
-      if(!restore)sound.play(16+['Pacifist','Neutral','Genocide'].indexOf(ending.win))
+      finalTrack=16+['Pacifist','Neutral','Genocide'].indexOf(ending.win)
+      if(!restore)sound.play(finalTrack)
       lastCard=-1
       break
     }
@@ -113,7 +120,10 @@ function leave(){
 }
 function failed(reason:string){
   if(!active)return
-  if(!['entry','calibration','menu'].includes(phase)){resume=phase;resumeAge=age}
+  if(!['entry','calibration','menu'].includes(phase)){
+    resume=phase;resumeAge=age;resumeRaw=rawAge
+  }
+  if(resume)sound.pause(true)
   active=false;hands=[];tracker.stop();change('entry')
   enter.disabled=false;enter.firstElementChild!.textContent='RIPROVA'
   error.textContent=reason
@@ -146,7 +156,7 @@ function frame(found:Hand[],now:number){
     meter(r.progress,r.hint)
     if(r.ready){
       gate.reset()
-      if(resume){const next=resume;resume=null;change(next,true)}
+      if(resume){const next=resume;resume=null;change(next,true);sound.pause(false)}
       else change('menu')
     }
   }else if(phase==='play'||phase==='menu'||phase==='replay'){
@@ -158,22 +168,29 @@ function frame(found:Hand[],now:number){
 function sync(){
   const vertical=mobile&&bounds.matches
   el('rotate').hidden=!vertical
-  const stop=vertical||document.hidden
+  el('graphics').hidden=!graphicsLost
+  const stop=vertical||document.hidden||graphicsLost
   if(stop!==paused){
-    paused=stop;hands=[];last=0
+    paused=stop;hands=[];last=frames=measured=stableWindows=0
+    pacer.reset()
+    el('handL').textContent=el('handR').textContent='—'
     gate.reset(phase!=='calibration')
-    tracker.pause(paused);sound.pause(paused)
+    tracker.pause(paused);sound.pause(paused||resume!==null)
     meter(0,phase==='calibration'&&startup?waiting[startup]:'Riapri i palmi')
   }
-  world?.resize()
+  if(!graphicsLost)world?.resize()
+}
+function introCard(){
+  scene.innerHTML=stitches>=10?over('Quando vedi due sagome')+title('Usa entrambe le mani')
+    :stitches>=5?over('Il volto non distoglie gli occhi')+title('La morte lo fa sorridere')
+    :over('Reparto sommerso')+title('Una vita per punto')
 }
 function runIntro(){
   const times=needle.seconds
   while(stitches<14&&age>=times[stitches]){
     sound.effect('stitch',stitches++)
     heading()
-    if(stitches===5)scene.innerHTML=over('Il volto non distoglie gli occhi')+title('La morte lo fa sorridere')
-    if(stitches===10)scene.innerHTML=over('Quando vedi due sagome')+title('Usa entrambe le mani')
+    if(stitches===5||stitches===10)introCard()
   }
   if(age>=14){change('play');return 0}
   const i=stitches
@@ -184,21 +201,30 @@ function runIntro(){
 function memory(){
   if(!ending)return
   const card=Math.min(3,Math.floor(age/6))
-  if(card===lastCard)return
-  lastCard=card
-  const rows=ending.memories.slice([0,4,7,11][card],[4,7,11,14][card])
-  scene.innerHTML=over('Vittoria · '+ending.win+' / '+(card+1)+' di 4')+title(ending.book[0])+lines(ending.book[card+1])+
-    '<ol>'+rows.map(v=>'<li class="'+(v.dead?'lost':'')+'"><b>'+v.word+' · '+escape(v.name)+'</b> '+escape(v.memory)+'</li>').join('')+'</ol>'
+  const from=[0,4,7,11][card],to=[4,7,11,14][card]
+  if(card!==lastCard){
+    lastCard=card
+    recall=-1
+    const rows=ending.memories.slice(from,to)
+    scene.innerHTML=over('Vittoria · '+ending.win+' / '+(card+1)+' di 4')+title(ending.book[0])+lines(ending.book[card+1])+
+      '<ol>'+rows.map(v=>'<li class="'+(v.dead?'lost':'')+'"><b>'+v.word+' · '+escape(v.name)+'</b> '+escape(v.memory)+'</li>').join('')+'</ol>'
+  }
+  let next=-1
+  for(let i=from;i<to;i++)if(age>=recallTime(finalTrack,i))next=i
+  if(next!==recall){
+    recall=next
+    scene.querySelector('li[aria-current]')?.removeAttribute('aria-current')
+    if(next>=0)scene.querySelectorAll('li')[next-from].setAttribute('aria-current','step')
+  }
 }
 function tick(now:number){
   requestAnimationFrame(tick)
-  if(paused)return
+  if(paused||!pacer.admit(now,quality<=.51))return
   const raw=last?(now-last)*.001:0
-  // Il limite di 30 fps si applica al minimo solo quando serve.
-  if(quality<=.51&&raw>0&&raw<.028)return
   last=now
   const dt=Math.min(.12,raw)
-  age+=dt;time+=dt;measured+=raw;frames++
+  rawAge+=dt;time+=dt;measured+=raw;frames++
+  age=phase==='intro'||phase==='ending'?sound.cinematic(rawAge,data.torn):rawAge
   if(measured>2){
     const fps=frames/measured
     const next=quality+(fps<42 ? -.125 : fps>56 ? .0625 : 0)
@@ -218,7 +244,7 @@ function tick(now:number){
   }else if(phase==='calibration'&&startup==='permission'&&age>8)meter(0,'Verifica i permessi di sistema e browser')
   const lvl=sound.levels()
   const accent=music.markers.some(b=>Math.abs(lvl.beat%64-b)<.12)
-  world.render({...data,...lvl,kick:Math.min(1,lvl.kick*(accent?1.12:1)),stage,phase,progress,hands,time,dt,quality,reduced:calm.checked})
+  world.render({...data,...lvl,kick:Math.min(1,lvl.kick*(accent?1.12:1)),stage,phase,progress,recall,hands,time,dt,quality,reduced:calm.checked})
 }
 enter.onclick=()=>{
   if(active||paused)return
@@ -232,12 +258,21 @@ document.addEventListener('visibilitychange',sync)
 window.addEventListener('resize',sync)
 bounds.addEventListener('change',sync)
 window.addEventListener('pagehide',()=>{if(active)failed('Videocamera spenta. Rientra per riprendere.');sound.pause(true)})
-window.addEventListener('pageshow',()=>{sync();if(!paused)sound.pause(false)})
+window.addEventListener('pageshow',()=>{sync();if(!paused&&!resume)sound.pause(false)})
 canvas.addEventListener('webglcontextlost',event=>{
   event.preventDefault()
-  failed('Grafica sospesa. Attendi il ripristino.')
+  graphicsLost=true
+  sync()
 })
-canvas.addEventListener('webglcontextrestored',()=>{quality=.5})
+canvas.addEventListener('webglcontextrestored',()=>{
+  // Wait for Three.js to restore its buffers before accepting a new gesture.
+  queueMicrotask(()=>{
+    if(canvas.getContext('webgl2')?.isContextLost())return
+    graphicsLost=false
+    quality=.5
+    sync()
+  })
+})
 async function boot(){
   heading()
   try{

@@ -1,5 +1,6 @@
 import { downbeat, LOOP_BEATS, markerPulse, score, secondsPerBeat } from './sound/timing'
 import { foley, type Cue } from './sound/foley'
+import { CutClock, recallTime } from './sound/recall'
 
 type Transport = {
   source: AudioBufferSourceNode
@@ -50,7 +51,9 @@ export class Sound {
   private deferred?: () => void
   private sfx = new Map<string, AudioBuffer>()
   private lost = new Set<number>()
-  private voices = new Set<AudioBufferSourceNode>()
+  private voices = new Map<AudioBufferSourceNode, GainNode>()
+  private cut = new CutClock()
+  private previousClock = -1
   private current?: Transport
   private pending?: Transport
   private wanted = 0
@@ -106,6 +109,11 @@ export class Sound {
 
   play(track: number) {
     if (!score[track]) throw new RangeError('Brano sconosciuto')
+    if (track!==this.wanted) {
+      this.cut = new CutClock()
+      this.previousClock = -1
+      if (track>=16 || this.wanted>=16) this.fadeVoices()
+    }
     if (track===0) this.reset()
     this.wanted = track
     clearTimeout(this.retry)
@@ -205,8 +213,44 @@ export class Sound {
     panner.pan.value = pan
     source.connect(gain).connect(panner).connect(this.bus)
     source.start(at)
-    this.voices.add(source)
+    this.voices.set(source,gain)
     source.onended = () => this.voices.delete(source)
+  }
+
+  private fadeVoices() {
+    const now = this.ctx?.currentTime ?? 0
+    for (const [source,gain] of this.voices) {
+      gain.gain.setValueAtTime(gain.gain.value,now)
+      gain.gain.linearRampToValueAtTime(0,now+.03)
+      source.stop(now+.03)
+    }
+    this.voices.clear()
+  }
+
+  /** age is an independent, pause-aware graphics clock in seconds. */
+  cinematic(age: number, torn: number[]) {
+    if (this.paused) return this.cut.seconds
+    const ctx = this.ctx
+    const running = ctx?.state==='running'
+    const now = ctx?.currentTime ?? 0
+    const current = running ? this.advance(now) : undefined
+    const elapsed = current?.track===this.wanted ? now-current.start : undefined
+    const seconds = this.cut.update(age,running,elapsed)
+    const moving = now>this.previousClock
+    this.previousClock = now
+    if (this.wanted>=16 && running && moving && !this.cut.waiting && seconds<24) {
+      // Only a short lookahead. An interrupted frame never queues a pile of old calls.
+      while (this.cut.nextCue<14) {
+        const index = this.cut.nextCue
+        const delta = recallTime(this.wanted,index)-seconds
+        if (delta>.15) break
+        this.cut.nextCue++
+        if (delta<-.065) continue
+        const lost = torn.includes(index)
+        this.oneShot(lost?'echo':'save',index,now+Math.max(0,delta),lost ? .19 : .24,index%2 ? .38 : -.38)
+      }
+    }
+    return seconds
   }
 
   effect(name: Exclude<Cue,'echo'>, index: number) {
@@ -222,7 +266,7 @@ export class Sound {
     if (this.paused || !this.ctx || this.ctx.state!=='running') return
     const now = this.ctx.currentTime
     const current = this.advance(now)
-    if (!current || !this.lost.size) return
+    if (!current || this.wanted>=16 || !this.lost.size) return
     const tick = Math.floor((now+.13-current.start)/current.seconds)
     if (tick===this.lastTick) return
     this.lastTick = tick
@@ -270,7 +314,7 @@ export class Sound {
     this.lost.clear()
     this.nextVoice = 0
     this.lastTick = -1
-    for (const v of this.voices) v.stop()
+    for (const v of this.voices.keys()) v.stop()
     this.voices.clear()
   }
 

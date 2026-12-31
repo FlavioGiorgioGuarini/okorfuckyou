@@ -16,6 +16,16 @@ L'ago lavora da sinistra a destra. Ogni persona è legata a un [punto preciso](.
 
 I 21 riferimenti di ciascuna mano muovono dita, palmo e polso. Le macchie seguono la superficie articolata. La soglia dello shader compensa la distribuzione irregolare del pigmento affinché il rosso cresca a ogni morte. La porzione realmente visibile cambia quando si piegano le dita o le si sovrappone.
 
+## I quattro tempi dei finali
+
+Ogni finale dura 24 secondi dall'attacco del brano. Il [movimento della scena](../src/art/cinema.ts) segue le quattro pagine di ricordi. Il nome evidenziato, il richiamo del punto e il suono della persona seguono lo stesso ordine. Il dettaglio delle [figure animate](../src/art/aftermath.ts) cambia con l'esito.
+
+- In *La sutura* Lea agisce sul tornello e Alma prende le mani del giocatore. I superstiti raggiungono l'uscita.
+- In *La conta* i vivi e i morti tornano attorno alle sbarre. Il riflesso isola le zone insanguinate dei guanti. Le dita che si chiudono restringono la scena.
+- In *La fame* le mani entrano nelle fauci. Dopo il morso, il giocatore osserva un nuovo corridore dagli occhi della creatura.
+
+Durante le prese la regia guida i polsi e conserva parte del movimento rilevato delle dita. Il controllo libero torna alla schermata di replay.
+
 ## Verifiche locali
 
 ```sh

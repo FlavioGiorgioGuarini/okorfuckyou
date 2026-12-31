@@ -26,6 +26,12 @@ Vedi [guida Google](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_l
 
 `npm test` controlla con punti sintetici la geometria, il tempo minimo, i falsi positivi, l'ambiguità, il rilascio, le interruzioni e i messaggi di errore.
 
+Dopo la build, `node tools/qa.mjs chrome menu` simula un consenso tardivo e verifica che la pagina chiuda il flusso scaduto, ignori gesti discordanti o assenti e spenga la videocamera all'uscita. Il controllo corre anche su Linux e Windows Server con GitHub Actions.
+
+`node tools/qa.mjs chrome all` percorre le tre campagne con pose sintetiche. Accelera solo i pannelli di esito, mantenendo le cutscene sul clock reale. Quando il browser espone `WEBGL_lose_context`, interrompe il rendering durante un voto, ripristina la grafica in verticale e verifica la ripresa in orizzontale. A ogni finale confronta i 14 nomi e gli esiti con i campioni sintetizzati avviati da Web Audio. Il controllo dei campioni riguarda il suono prodotto dal gioco. Non usa ingressi audio.
+
+Con `QA_REALTIME=1 node tools/qa.mjs webkit Neutral` anche gli esiti durano 3,5 secondi. Il test continua a simulare i gesti e il consenso tardivo. Per misurare la cadenza normale del rendering usa questa modalità. Accelerare gli esiti fa intervenire la riduzione dinamica della risoluzione.
+
 Le prove di inferenza usano foto pubbliche come flusso video generato da un canvas. Riproducono la classificazione completa nel browser ma non misurano il comportamento di una webcam fisica, la varietà delle mani o l'effetto di un ambiente buio. I test avvengono in locale e le fotografie non fanno parte del repository. Inserirle in una cartella temporanea esterna con i nomi indicati. Lo script controlla gli hash prima dell'uso.
 
 | Nome | Fonte |
