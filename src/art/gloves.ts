@@ -1,4 +1,4 @@
-import { Mesh, type DataTexture, type ShaderMaterial } from 'three'
+import { Matrix4, Mesh, Quaternion, Vector3, type DataTexture, type ShaderMaterial } from 'three'
 import { GloveSkin } from './gloveSkin'
 import { Ink, clamp, cross, lerp, pigment, plus, smooth, sub, unit, type P } from './ink'
 import { validLandmarks, type Hand } from '../gesture'
@@ -197,6 +197,54 @@ export function rigGlove(p:P[],aspect:number):P[] {
   return q
 }
 
+// Use a wrist frame, not screen coordinates. A palm facing the player can
+// turn by half a revolution during a contact. A Cartesian blend would sweep
+// the four fingers through each other at the halfway point.
+function wristFrame(p:P[]){
+  const up=new Vector3(...unit(sub(p[9],p[0])))
+  const normal=new Vector3(...sub(p[5],p[17])).cross(up).normalize()
+  const across=new Vector3().crossVectors(up,normal)
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(across,up,normal))
+}
+function moveHand(from:P[],to:P[],k:number){
+  if(k<=0)return from
+  if(k>=1)return to
+  const start=wristFrame(from),end=wristFrame(to)
+  const roll=start.clone().slerp(end,k)
+  start.invert();end.invert()
+  const q:P[]=[lerp(from[0],to[0],k)]
+  const a=new Vector3(),b=new Vector3()
+  const openingRing=magnitude(sub(from[4],from[8]))<.055
+  let bendA=0,bendB=0
+  const unfold=(v:Vector3,prior:number)=>{
+    const angle=Math.atan2(v.z,v.y)
+    return angle+Math.PI*2*Math.round((prior-angle)/(Math.PI*2))
+  }
+  for(let i=1;i<=20;i++){
+    const parent=i%4===1?0:i-1
+    a.fromArray(sub(from[i],from[parent])).applyQuaternion(start)
+    b.fromArray(sub(to[i],to[parent])).applyQuaternion(end)
+    const length=a.length()*(1-k)+b.length()*k
+    if(i>5&&parent&&!(i<=8&&openingRing)){
+      // A fingertip folded into the palm can pass 180 degrees. Unwrap
+      // against the preceding bone to open the finger at its own hinge.
+      bendA=unfold(a,bendA)
+      bendB=unfold(b,bendB)
+      const flexion=bendA+(bendB-bendA)*k
+      const lateral=clamp((a.x*(1-k)+b.x*k)/length,-1,1)
+      const radial=Math.sqrt(1-lateral*lateral)
+      a.set(lateral,radial*Math.cos(flexion),radial*Math.sin(flexion))
+    }else{
+      bendA=bendB=0
+      a.lerp(b,k)
+      if(a.lengthSq()<1e-10)a.copy(b)
+    }
+    a.setLength(length).applyQuaternion(roll)
+    q.push(plus(q[parent],a.toArray()))
+  }
+  return q
+}
+
 // Only during the cutscene, frame the tracked fingertips around a narrative contact.
 export function directedGlove(points:P[],dir:number,c:Shot):P[] {
   const grip=c.hold, reach=c.reach
@@ -220,13 +268,13 @@ export function directedGlove(points:P[],dir:number,c:Shot):P[] {
       offset[2]+=flex*j*.014
       offset[0]+=dir*(.024*flex-.013*impact)*j
     }
-    return lerp(p,plus(goal,offset),stage)
+    return plus(goal,offset)
   })
   // Solve the blended directions once more, then pin to the scripted wrist.
   // The return stroke can take the whole rig beyond the edge of the frame.
   const solved=rigGlove(blended,2)
   const shift=sub(blended[0],solved[0])
-  return solved.map(joint=>plus(joint,shift))
+  return moveHand(points,solved.map(joint=>plus(joint,shift)),stage)
 }
 
 // A section is oriented in the moving palm frame. Transport the side
@@ -295,12 +343,15 @@ export function finger(p:Ink,bones:P[],axis:P,width:number,col:number,dye=true){
 // During the last reverse pull the fingers hook over the lip. Solve each
 // phalanx from its metacarpal, with independent lag and opposing thumbs.
 // Projected knuckles can move closer, bone lengths never change.
-export function lipGrip(dir:number,age:number,elapsed:number,soft=false){
+export function contactPose(dir:number,age:number,elapsed:number,soft=false,action:'reverse'|'palms'|'double'='reverse'){
+  const glass=action==='palms'
+  const brace=action==='double'
   const shift=dir<0?.089:0
-  const flex=smooth((age-.45-shift)/1.26)
-  const strain=soft?0:Math.sin(elapsed*13+.8*dir)*.033*smooth((elapsed+.3)/.27)*(1-smooth((elapsed-1.11)/1.08))
+  const flex=action==='reverse'?smooth((age-.45-shift)/1.26):0
+  const spread=glass?smooth((elapsed+.04)/(soft?.54:.29)):0
+  const strain=soft||brace?0:Math.sin(elapsed*13+.8*dir)*.033*smooth((elapsed+.3)/.27)*(1-smooth((elapsed-1.11)/1.08))
   const load=(1-smooth((elapsed-1.39-shift)/1.72))*flex
-  const roll=.219+dir*.083+.056*load+strain
+  const roll=brace?0:glass?.247-.166*spread+.014*dir:.219+dir*.083+.056*load+strain
   const up:P=[-dir*Math.sin(roll),Math.cos(roll),0]
   const across:P=[-dir*Math.cos(roll),-Math.sin(roll),0]
   const depth:P=[0,0,1]
@@ -314,7 +365,7 @@ export function lipGrip(dir:number,age:number,elapsed:number,soft=false){
     for(let i=0;i<3;i++){
       const tilt=[.039,.29,.73][i]+(f-2)*.063+lock*[.53,1.56,2.1][i]+strain
       const axis=f===0 ? point([.97,.28,-.19][i]-[.055,.16,.34][i]*lock,[.39,.76,.62][i],.21+[.16,.52,.57][i]*lock)
-        :point((2.31-f)*.097*(1-.53*lock),Math.cos(tilt),Math.sin(tilt))
+        :point((2.31-f)*(.097+.061*spread)*(1-.53*lock),Math.cos(tilt),Math.sin(tilt))
       hand.push(plus(hand[root+i],unit(axis),bones[f][i]))
     }
   }
@@ -380,24 +431,20 @@ export class Gloves extends Mesh<GloveSkin,ShaderMaterial> {
           })
           rendered=rigGlove(rendered,aspect)
         }
-        const reach=e.kind==='double'?rise*(1-smooth((u-2.31)/1.69)):
+        // Lock the sleeve before the other arm enters. Start to follow
+        // live input again only when the last finger has cleared the cuff.
+        const meet=s.reduced?.66:.211
+        const reach=e.kind==='double'?smooth(1+(u+meet)/(s.reduced?.92:.353))*(1-smooth((u-3.77)/1.37)):
           e.kind==='palms'?rise*(1-smooth((u-.61)/1.75)):
           e.kind==='reverse'?smooth(e.age/1.53)*(1-smooth((u-2.9)/2.59)):0
         if(reach>0){
           const goal:P=[dir*Math.min(aspect*.37,e.kind==='double'?.396:e.kind==='palms'?.498:.227),
             e.kind==='double'?-.158:e.kind==='palms'?-.398+.027*dir:-.184-.41*smooth((u+.15)/.15)*(1-smooth((u-.39)/1.9)),.008]
-          const rest=glovePose(undefined,aspect,dir,0)
-          const hook=e.kind==='reverse'?lipGrip(dir,e.age,u,s.reduced):null
-          if(hook)goal[1]+=.019*dir-.009*smooth((u-.33)/.49)
-          rendered=rendered.map((joint,k)=>{
-            const q=hook?hook[k]:sub(rest[k],rest[0])
-            if(k>=5&&e.kind==='palms'){
-              const j=(k-1)%4
-              q[0]+=dir*(.012*j-.033)*smooth((u+.04)/.28)
-              q[1]-=.012*j*smooth((u+.03)/.32)
-            }
-            return lerp(joint,plus(goal,q),reach)
-          })
+          if(e.kind==='reverse'||e.kind==='palms'||e.kind==='double'){
+            const pose=contactPose(dir,e.age,u,s.reduced,e.kind)
+            if(e.kind==='reverse')goal[1]+=.019*dir-.009*smooth((u-.33)/.49)
+            rendered=moveHand(rendered,pose.map(joint=>plus(goal,joint)),reach)
+          }
         }
       }
       const wrist=this.cuffs[i]

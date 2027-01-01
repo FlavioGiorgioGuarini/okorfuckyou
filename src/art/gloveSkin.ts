@@ -84,7 +84,7 @@ export class GloveSkin extends BufferGeometry {
   hand(p:P[],side:number){
     const wrist=p[0],up=aim(sub(p[9],wrist),[0,1,0])
     const across=orthogonal(sub(p[5],p[17]),up),front=unit(cross(across,up))
-    const elbow:P=[wrist[0]+side*.115,-.79,-.063]
+    const elbow:P=[wrist[0]+side*.115,Math.min(-.79,wrist[1]-.34),-.063]
     const arm=aim(sub(wrist,elbow),up)
     const size=clamp(Math.hypot(...sub(p[5],p[17]))/.115,.81,1.24)
     let last:number[]=[]

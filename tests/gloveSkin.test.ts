@@ -1,7 +1,8 @@
 import test from 'node:test'
 import {Box3,Vector3} from 'three'
 import assert from 'node:assert/strict'
-import {Gloves,glovePose,rigGlove,lipGrip} from '../src/art/gloves'
+import {Gloves,glovePose,rigGlove,contactPose} from '../src/art/gloves'
+import {shot} from '../src/art/cinema'
 import {grainTexture,sub} from '../src/art/ink'
 import type {Hand} from '../src/gesture'
 
@@ -189,6 +190,29 @@ test('Autointersezioni dei due guanti indicizzati, quattro pose, inversione del 
         if(hits.length)failures.push('presa '+t+' lato '+side+' '+hits.length+' '+JSON.stringify(hits.slice(0,3)))
       }
     }
+    // The projected order of the four fingers flips when the tracked
+    // palm turns into the scripted grip. Inspect full triangles on the way
+    // in and out, even when the last input still has a closed fist.
+    for(const [kind,impact,rush,deaths,poses] of [
+      ['palms',2.26,.118,0,[-.07,0,.61,1.3,1.65,2.2,8.9,12.1,18.9,20.2]],
+      ['double',2.42,.145,7,[-.39,-.32,-.21,0,2.6,4.2,4.7,5.2]],
+      ['reverse',2.28,.138,14,[-1.43,-1,-.48,.5,4.2,5.2,7.5,12.1]],
+    ] as const)for(const gesture of ['open','yes','no'] as const){
+      const hands=[pose(gesture,'left'),pose(gesture,'right')]
+      for(const t of poses){
+        const age=t+impact
+        const event=t>=6?undefined:{key:'test',kind,age,impact,duration:impact,final:true,
+          stage:13,deaths,seed:.42,rush,direction:-1,reduced:false}
+        const s={deaths,phase:t<0?'scare':'ending',time:age,dt:.5,reduced:false,hands,introId:0,
+          progress:Math.max(0,t)/24,event} as const
+        gloves.draw(s,16/9,shot(s))
+        for(let j=0;j<points.length;j++)points[j].fromBufferAttribute(pos,j)
+        for(const [side,faces] of sides.entries()){
+          const hits=collisions(faces)
+          if(hits.length)failures.push([kind,t,gesture,side,hits.length].join(' '))
+        }
+      }
+    }
     assert.deepEqual(failures,[])
   }finally{g.dispose();gloves.material.dispose();noise.dispose()}
 })
@@ -196,7 +220,7 @@ test('Autointersezioni dei due guanti indicizzati, quattro pose, inversione del 
 test('Presa sul labbro · lunghezze e svincolo delle falangi su entrambi i lati',()=>{
   for(const soft of [true,false])for(const dir of [-1,1]){
     const measures=(t:number)=>{
-      const p=lipGrip(dir,t+2.28,t,soft)
+      const p=contactPose(dir,t+2.28,t,soft)
       return p.flatMap((v,i)=>i%4===0?[]:[Math.hypot(...sub(v,p[i+1]))])
     }
     const before=measures(-2.28)

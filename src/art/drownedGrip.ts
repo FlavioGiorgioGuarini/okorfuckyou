@@ -6,12 +6,12 @@ const TAU=2*PI
 const bell=(n:number)=>exp(-n*n)
 const ease=(a:number,b:number,q:number)=>smooth((q-a)/(b-a))
 const rings=[.046,.102,.171,.245,.31,.354,.387,.421,.466,.527,.596,.643,.672,.702,.741,.778,.813,.853,.897,.933,.968,.993]
-const indexRow=[.031,-.003,-.035,-.067]
+const indexRow=[.034,-.003,-.035,-.067]
 const radii=[.0156,.0161,.0147,.0127,.0183]
 const endAngle=[1.62,1.891,1.79,1.49,1.194]
-const endY=[.015,-.014,-.044,-.068,-.035]
+const endY=[.019,-.014,-.044,-.068,-.035]
 const depth=[.0585,.061,.0678,.0528,.0477]
-const sideR=[.07,.095,.089,.084,.085]
+const sideR=[.08,.095,.089,.084,.085]
 const palm=38,heel=10,knuckles=21
 const circle=(n:number,offset=0)=>Array.from({length:n},(_,i)=>{
   const a=TAU*(i+offset)/n
@@ -136,13 +136,19 @@ export class DrownedGrip extends Mesh<BufferGeometry,ShaderMaterial>{
     if(this.ready)this.geometry.computeVertexNormals()
   }
   private hand(t:number,wrist:P,dir:number,soft:boolean){
-    const lift=ease(soft?-.61:-.192,0,t)
-    const release=ease(2.27,3.71,t)
-    const outer=1-lift+release
-    const x=wrist[0]+dir*(.078*(1-lift)+.206*release)
-    const y=wrist[1]-.65*outer
-    const z=wrist[2]-.083*outer
-    const shock=soft?0:sin(t*22+dir*.26)*exp(-6*max(0,t))*lift
+    // The wrist is locked on the cue clock. Rise and retreat behind
+    // the sleeve. The fingers spread to either side before travelling
+    // in depth, then close in staggered order after clearing the cuff.
+    const arrival=soft?-.61:-.192
+    const raised=ease(arrival,arrival*.51,t)
+    const seated=ease(arrival*.55,arrival*.078,t)
+    const back=ease(2.84,3.22,t)
+    const sink=ease(3.21,3.73,t)
+    const travel=1-raised+sink
+    const x=wrist[0]+dir*.107*travel
+    const y=wrist[1]-.65*travel
+    const z=wrist[2]-.284*(1-seated+back)
+    const shock=soft?0:sin(t*22+dir*.26)*exp(-9*max(0,t))*seated
     const cap=this.point(x-dir*.213+.028,y-.617,z-.203)
     if(!this.ready)this.tone(cap,.238,0,0)
     const skin=this.map
@@ -209,12 +215,12 @@ export class DrownedGrip extends Mesh<BufferGeometry,ShaderMaterial>{
       const opposed=i===4,sign=opposed?-1:1
       const loop=opposed?thumb:digit
       const n=loop.length
-      const wait=(opposed?1:i)*.023+(dir>0?.019:0)
-      const fold=ease(soft?-.46+wait:-.149+wait,.055+wait,t)
-      const unroll=ease(2.247+.03*(4-i),2.92+.047*(4-i),t)
+      const wait=(opposed?1:i)*.015+(dir>0?.012:0)
+      const fold=ease(arrival*.083+wait,.093+wait,t)
+      const unroll=ease(2.247+.02*(4-i),2.72+.028*(4-i),t)
       const open=1-fold*(1-unroll)
-      const swing=(soft?.46:1)*open
-      const jiggle=.0027*shock*(1-.09*i)
+      const swing=open
+      const jiggle=.00081*shock*(1-.09*i)
       const origin=this.cursor
       const end=origin+rings.length*n
       const root=(j:number)=>opposed?skin[thumbEdge[j]*palm+thumbCol[j]]:this.border[face(i,j)]
@@ -224,15 +230,19 @@ export class DrownedGrip extends Mesh<BufferGeometry,ShaderMaterial>{
         const t0=tip?1:rings[k]
         const v=max(opposed?.346:.2,t0)
         const a=opposed?-1.49:-.441
-        const theta=mix(a,endAngle[i],v)+.077*sin(TAU*v)-.41*swing*v
+        const theta=mix(a,endAngle[i],v)+.077*sin(TAU*v)-1.11*swing*v
         const cx=cos(theta),cz=sin(theta)
         const lower=opposed?.011:indexRow[i]
-        const span=opposed?.024: .041-i*.017
-        const px=sign*((sideR[i]+.063*swing*v+(opposed?.024*bell((v-.347)/.177):0))*cx*(1+.115*cz*cz))+.006*Number(i===3)
+        const span=opposed?.014:.021-i*.011
+        const px=sign*((sideR[i]+.037*swing*v+(opposed?.024*bell((v-.347)/.177):0))*cx*(1+.115*cz*cz))+.006*Number(i===3)
         const py=(opposed?.026*bell((v-.333)/.21):0)+mix(lower,endY[i],v)+.005*sin(PI*v+i*.5)+.003*dir*sin(7*i+.5)*v+span*swing*v+jiggle*v
         const bed=i===1?.0037:i===2?.0017*(1+dir):0
+        // The last eight courses lie tangent to the raised cuff. Their
+        // offsets are measured on triangles, including the rolled lip
+        // between samples, and preserve clearance during the wrist recoil.
+        const seat=opposed?.00829-.00116*dir:i===0?-.00252:i===1?-.0024-.00043*dir:i===2?-.00372+.00049*dir:-.0022
         const pz=cz*(depth[i]*(1+.17*cx*cx)+.031*swing*v)-.013*(1-v)*(1-v)+
-          bed*bell((v-.67)/.116)+(opposed?dir*.001*ease(.62,.85,v):0)
+          bed*bell((v-.67)/.116)+(opposed?dir*.001*ease(.62,.85,v):0)+seat*ease(.691,.822,v)
         if(tip){
           const id=this.point(x+dir*px,y+py,z+pz)
           if(!this.ready){

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import {strict as assert} from 'node:assert'
-import {DataTexture,Mesh,Ray,Vector3} from 'three'
+import {Box3,DataTexture,Mesh,Vector3} from 'three'
 import {Contacts} from '../src/art/contacts'
 import {DrownedGrip} from '../src/art/drownedGrip'
 import {Gloves} from '../src/art/gloves'
@@ -68,50 +68,139 @@ test('Neutral · due mani chiuse e indicizzate, stessa topologia in avvicinament
   }finally{dispose()}
 })
 
-// Shoot orthographic rays from actual pad vertices against the submitted
-// glove triangles. The rendered hand may be tilted and the cuff is rolled.
-test('Neutral · dieci polpastrelli contro il guanto reale nella posa di tenuta',t=>{
+// The pulse of the wet cuff is smaller than the space between neighbouring
+// samples. Compare projected triangle edges as well as both sets of vertices.
+class Patch{
+  readonly n=new Vector3()
+  readonly edges=[new Vector3(),new Vector3(),new Vector3()]
+  readonly box=new Box3()
+  seen=-1
+  constructor(readonly p:Vector3[],readonly pad=-1){}
+  update(){
+    this.box.setFromPoints(this.p)
+    for(let i=0;i<3;i++)this.edges[i].subVectors(this.p[(i+1)%3],this.p[i])
+    this.n.crossVectors(this.edges[0],this.edges[1])
+    if(!(this.n.lengthSq()>0))assert.fail('Faccia degenere')
+  }
+}
+function polygons(m:Mesh,pads=false){
+  const g=m.geometry
+  const p=Array.from({length:g.attributes.position.count},()=>new Vector3())
+  const index=g.index!
+  const tag=new Int8Array(p.length).fill(-1)
+  if(pads){
+    const digits=[14,14,14,14,18],rows=22
+    const base=p.length/2-digits.reduce((n,w)=>n+rows*w+1,0)
+    for(const side of [0,1]){
+      let start=base+side*p.length/2
+      digits.forEach((width,i)=>{
+        const end=start+rows*width+1
+        tag.fill(i+side*5,start+width*14,end)
+        start=end
+      })
+    }
+  }
+  const faces=Array.from({length:index.count/3},(_,i)=>{
+    const a=index.getX(3*i),b=index.getX(3*i+1),c=index.getX(3*i+2)
+    return new Patch([p[a],p[b],p[c]],Math.min(tag[a],tag[b],tag[c]))
+  })
+  return ()=>{
+    for(let i=0;i<p.length;i++)p[i].fromBufferAttribute(g.attributes.position,i)
+    for(const f of faces)f.update()
+    return faces
+  }
+}
+
+// Test all separating axes, including the coplanar case. The meshes have
+// disjoint indices so there is no shared-edge exemption between the two.
+const axis=new Vector3()
+function overlap(a:Patch,b:Patch){
+  const separates=(d:Vector3)=>{
+    const ax=a.p[0].dot(d),ay=a.p[1].dot(d),az=a.p[2].dot(d)
+    const bx=b.p[0].dot(d),by=b.p[1].dot(d),bz=b.p[2].dot(d)
+    return Math.max(ax,ay,az)<Math.min(bx,by,bz)||Math.max(bx,by,bz)<Math.min(ax,ay,az)
+  }
+  if(separates(a.n)||separates(b.n))return false
+  for(const e of a.edges)for(const f of b.edges)if(separates(axis.crossVectors(e,f)))return false
+  for(const e of a.edges)if(separates(axis.crossVectors(e,a.n)))return false
+  for(const e of b.edges)if(separates(axis.crossVectors(e,b.n)))return false
+  return true
+}
+
+function overVertex(p:Vector3,f:Patch,sign:number){
+  const a=f.p[0],u=f.edges[0],v=f.edges[2]
+  const x=p.x-a.x,y=p.y-a.y
+  const det=-f.n.z
+  const s=(x*v.y-y*v.x)/det,t=(y*u.x-x*u.y)/det
+  if(!(s>=0&&t<=0&&s-t<=1))return Infinity
+  return sign*(p.z-a.z-s*u.z-t*v.z)
+}
+// The difference in Z is affine on the intersection polygon, so the
+// minimum is attained at a vertex of either face or an edge crossing.
+function clearance(a:Patch,b:Patch){
+  let low=Infinity
+  for(let i=0;i<3;i++){
+    low=Math.min(low,overVertex(a.p[i],b,1),overVertex(b.p[i],a,-1))
+    const p=a.p[i],u=a.edges[i]
+    for(let j=0;j<3;j++){
+      const q=b.p[j],v=b.edges[j],x=q.x-p.x,y=q.y-p.y
+      const det=u.x*v.y-u.y*v.x
+      if(det===0)continue
+      const s=(x*v.y-y*v.x)/det,t=(x*u.y-y*u.x)/det
+      if(s>=0&&s<=1&&t>=0&&t<=1)low=Math.min(low,p.z+s*u.z-q.z-t*v.z)
+    }
+  }
+  return low
+}
+
+test('Neutral · braccia e guanti separati per tutta la presa e dieci polpastrelli aderenti al tessuto',t=>{
   const {draw,grip,gloves,dispose}=setup()
   try{
-    const g=gloves.geometry
-    draw(.28)
-    const a=g.attributes.position,index=g.index!
-    const point=(j:number)=>new Vector3().fromBufferAttribute(a,index.getX(j))
-    const wrist=[]
-    for(let j=0;j<index.count;j+=3){
-      const p=point(j),q=point(j+1),r=point(j+2)
-      const ymin=Math.min(p.y,q.y,r.y),ymax=Math.max(p.y,q.y,r.y)
-      if(ymax<-.27||ymin>-.096)continue
-      wrist.push({p,q,r,ymin,ymax,xmin:Math.min(p.x,q.x,r.x),xmax:Math.max(p.x,q.x,r.x)})
-    }
-    const ray=new Ray(new Vector3(),new Vector3(0,0,-1)),hit=new Vector3()
-    const hand=grip.geometry.attributes.position
-    const width=[14,14,14,14,18],rows=22
-    const base=hand.count/2-width.reduce((n,w)=>n+rows*w+1,0)
-    let worst=0,poses=0
-    for(const reduced of [false,true])for(const u of [.22,.28,.74,1.4,2.2]){
-      draw(u,reduced)
-      assert.ok(Math.abs(gloves.cuffs[0][0]+.396)<1e-8)
-      for(const side of [0,1]){
-        let start=base+side*hand.count/2
-        for(const n of width){
-          let gap=Infinity
-          for(let j=start+16*n;j<start+rows*n;j++){
-            const x=hand.getX(j),y=hand.getY(j)
-            ray.origin.set(x,y,1)
-            for(const tri of wrist){
-              if(x<tri.xmin||x>tri.xmax||y<tri.ymin||y>tri.ymax)continue
-              if(ray.intersectTriangle(tri.p,tri.q,tri.r,false,hit))gap=Math.min(gap,hand.getZ(j)-hit.z)
+    const hands=polygons(grip,true),sleeve=polygons(gloves)
+    const grid=new Map<number,Patch[]>()
+    const tile=(x:number)=>Math.floor(x*43)
+    let low=Infinity,high=-Infinity,poses=0,touches=0,stamp=0
+    for(const reduced of [false,true]){
+      const lead=reduced?[-.55,-.33,-.18]:[-.14,-.095,-.056]
+      for(const u of [...lead,-.018,0,.07,.12,.17,.22,.28,.74,1.4,2.2,2.35,2.42,2.65,2.91,3.21,3.65]){
+        draw(u,reduced)
+        const hold=u>=.17&&u<=2.2
+        const gaps=new Float64Array(10).fill(Infinity)
+        for(const v of grid.values())v.length=0
+        for(const f of sleeve()){
+          const {min,max}=f.box
+          for(let x=tile(min.x);x<=tile(max.x);x++)for(let y=tile(min.y);y<=tile(max.y);y++){
+            const id=x+256*y
+            if(!grid.has(id))grid.set(id,[])
+            grid.get(id)!.push(f)
+          }
+        }
+        for(const p of hands()){
+          const {min,max}=p.box
+          stamp++
+          for(let x=tile(min.x);x<=tile(max.x);x++)for(let y=tile(min.y);y<=tile(max.y);y++){
+            const candidates=grid.get(x+256*y)
+            if(!candidates)continue
+            for(const q of candidates){
+              if(q.seen===stamp)continue
+              q.seen=stamp
+              const box=q.box
+              if(min.x>box.max.x||max.x<box.min.x||min.y>box.max.y||max.y<box.min.y)continue
+              if(min.z<=box.max.z&&max.z>=box.min.z&&overlap(p,q))
+                assert.fail('Intersezione guanto e braccio a '+u+' s')
+              if(hold&&p.pad>=0&&min.z-box.max.z<gaps[p.pad])
+                gaps[p.pad]=Math.min(gaps[p.pad],clearance(p,q))
             }
           }
-          assert.ok(Math.abs(gap)<.0015,'Scarto al polsino '+gap+' a '+u)
-          worst=Math.max(worst,Math.abs(gap))
-          poses++
-          start+=rows*n+1
+        }
+        poses++
+        if(hold)for(const gap of gaps){
+          assert.ok(gap>0&&gap<.001,'Scarto al polsino '+gap+' a '+u)
+          high=Math.max(high,gap);low=Math.min(low,gap);touches++
         }
       }
     }
-    t.diagnostic(JSON.stringify({poses,worstProjectedGap:worst}))
+    t.diagnostic(JSON.stringify({poses,touches,minProjectedGap:low,maxProjectedGap:high}))
   }finally{dispose()}
 })
 
