@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import {Sound} from '../src/audio.ts'
+import {plan} from '../src/events.ts'
+import {recallTime} from '../src/sound/recall.ts'
+
+function rehearsal(mask:number,available=14){
+  const sound=new Sound()
+  const history=Array.from({length:14},(_,index)=>({index,answer:'no' as const,dead:!!(mask&(1<<index))}))
+  const lost=history.filter(p=>p.dead).map(p=>p.index)
+  const frame=plan(history,'freeze',false).queue.find(c=>c.event?.final)!.event!
+  const track=mask===0?16:mask===16383?18:17
+  const onsets:{name:string,i:number,at:number}[]=[]
+  const cancelled:string[]=[]
+  const ctx={
+    state:'running',currentTime:7,
+    createGain:()=>({gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(node:unknown){return node}}),
+    createStereoPanner:()=>({pan:{value:0},connect(){}}),
+    createBufferSource:()=>({
+      cue:'',
+      start(at:number){
+        if(!this.cue.startsWith('foley:'))return
+        const [,name,index]=this.cue.split(':')
+        onsets.push({name,i:Number(index),at})
+      },
+      stop(){cancelled.push(this.cue)},
+      playbackRate:{value:1},connect(node:unknown){return node}
+    }),
+    suspend:async()=>{},resume:async()=>{}
+  }
+  Object.assign(sound,{
+    ctx,recorded:new Map(Array.from({length:available},(_,i)=>['object'+i,{}])),
+    transition(key:number){Reflect.set(sound,'wanted',key)},soundAt(){},shapeBed(){}
+  })
+  sound.event(frame,lost)
+  const start=ctx.currentTime+frame.impact
+  Reflect.get(sound,'schedule').call(sound,track,{duration:10})
+  return {sound,frame,track,lost,ctx,start,onsets,cancelled}
+}
+
+test('Primo disegno oltre la prima sillaba · tutti i ricordi restano sul campione del finale',()=>{
+  for(const mask of [5461,0,16383,8195]){
+    const {ctx,start,sound,frame,track,lost,onsets}=rehearsal(mask)
+    // The slow compositor returns only 240 ms AFTER contact.
+    ctx.currentTime=start+.24
+    sound.eventTime(frame.kind,frame.impact+.24)
+    sound.play(track)
+    sound.cinematic(0,lost)
+    assert.equal(onsets.length,14)
+    sound.cinematic(.24,lost)
+    assert.equal(onsets.length,14)
+    for(const [i,row] of onsets.entries()){
+      assert.equal(row.name,lost.includes(i)?'echo':'save')
+      assert.equal(row.i,i)
+      assert.equal(row.at,start+recallTime(track,i))
+    }
+  }
+})
+
+test('Un caricamento parziale rinvia solo i campioni mancanti. Pausa e ripresa non li duplicano',()=>{
+  const {ctx,start,sound,track,lost,onsets}=rehearsal(5461,4)
+  assert.deepEqual(onsets.map(o=>o.i),[0,1,2,3])
+  sound.pause(true)
+  sound.pause(false)
+  ctx.currentTime=start
+  sound.play(track)
+  Object.assign(sound,{recorded:new Map(Array.from({length:14},(_,i)=>i).map(i=>['object'+i,{}]))})
+  for(let i=0;i<24*30;i++){
+    ctx.currentTime=start+i/30
+    sound.cinematic(i/30,lost)
+  }
+  assert.equal(onsets.length,14)
+  for(const [i,row] of onsets.entries())assert.equal(row.at,start+recallTime(track,i))
+})
+
+test('Un salto durante la rincorsa ferma ogni oggetto prenotato e la musica finale',()=>{
+  const {sound,track,lost,onsets,cancelled}=rehearsal(5461)
+  assert.equal(onsets.length,14)
+  sound.skipCut()
+  assert.deepEqual(cancelled,['loop:'+track,...onsets.map(row=>'foley:'+row.name+':'+row.i)])
+  sound.cinematic(1,lost)
+  assert.equal(onsets.length,14)
+})

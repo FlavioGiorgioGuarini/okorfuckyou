@@ -177,7 +177,7 @@ function change(next:WorldState['phase'],restore=false){
       break
     }
     case 'scare':
-      if(current&&!restore)sound.event(current)
+      if(current&&!restore)sound.event(current,data.torn)
       break
     case 'ending': {
       document.body.dataset.arrival=age<.76?'contact':'memory'
@@ -186,9 +186,9 @@ function change(next:WorldState['phase'],restore=false){
       lastCard=-1
       if(!restore){
         sound.play(finalTrack)
-        // Book the first name in the contact frame itself. Its onset may
-        // precede the next rAF on an overloaded software renderer.
-        sound.cinematic(0,data.torn)
+        // A slow frame can already have crossed the first sound. Bring the
+        // caption to the booked master now, before another GPU submission.
+        age=sound.cinematic(0,data.torn)
       }
       memory(age)
       break
@@ -430,7 +430,7 @@ function tick(now:number){
     const lead=dt>.005&&dt<.05?Math.min(.019,.5*dt+.0025):0
     const event=sequence!.sample(age+lead)!
     eventState(event)
-    sound.event(current!)
+    sound.event(current!,data.torn)
     if(event.age>=event.duration)advance()
     else progress=event.age/event.duration
   }else if(phase==='ending'){

@@ -43,10 +43,14 @@ export function probe(){
       issued.set(this,row)
       marks.push(row)
     }
-    if(/^loop:1[678]$/.test(this.cue)||(state.phase==='ending'&&/^foley:(echo|save):/.test(this.cue))){
+    // The final loop can reserve its objects during the lead-in. Measure
+    // actual scheduled onsets, including a reservation before frame zero.
+    const arrival=state.phase==='scare'&&['palms','double','reverse'].includes(state.scare)
+    if(/^loop:1[678]$/.test(this.cue)||((state.phase==='ending'||arrival)&&/^foley:(echo|save):/.test(this.cue))){
       context=this.context
       const buffer=this.buffer
-      sounds.push({at,loop:this.loop,asset:this.asset,cue:this.cue,rate:buffer.sampleRate,duration:buffer.duration/this.playbackRate.value})
+      const row=issued.get(this)
+      sounds.push(Object.assign(row,{loop:this.loop,rate:buffer.sampleRate,duration:buffer.duration/this.playbackRate.value}))
     }
     return result
   }
@@ -70,7 +74,7 @@ export async function verifyCues(page,win,people){
   const loops=sounds.filter(s=>s.loop),sfx=sounds.filter(s=>!s.loop)
   assert.equal(loops.length,1,win+' musica finale')
   assert.equal(labels.length,14,win+' nomi')
-  assert.equal(sfx.length,14,win+' richiami')
+  assert.equal(sfx.length,14,win+' richiami '+sfx.map(s=>s.cue).join(' '))
   const track=16+['Pacifist','Neutral','Genocide'].indexOf(win)
   const {marks,poses}=await page.evaluate(()=>window.takeImpactMarks())
   const hits=marks.filter(m=>m.cue.startsWith('impact:'))
@@ -101,6 +105,7 @@ export async function verifyCues(page,win,people){
     const dead=win==='Genocide'||(win==='Neutral'&&i%2===0)
     assert.equal(label.name,(p.yesSaves!==dead?'SÌ':'NO')+' · '+p.name)
     assert.equal(label.dead,dead)
+    assert.ok(sound.stop===undefined||sound.stop>sound.at,'Richiamo cancellato '+p.name)
     assert.equal(sound.asset,'v3/'+recordId('object'+i),'Timbro diverso per '+p.name)
     assert.equal(sound.cue,'foley:'+(dead?'echo:':'save:')+i)
     if(i>0)assert.ok(sound.at>=sfx[i-1].at+sfx[i-1].duration,'Richiami sovrapposti')

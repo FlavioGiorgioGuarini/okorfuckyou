@@ -60,7 +60,7 @@ export class Sound {
   private heating?: ReturnType<typeof setTimeout>
   private waiting?: {phase:'entry'|'play',cursor:number,cycle:number}
   private shot?: {key:string,kind:Kind,clock:CutClock,origin:number,sounding:boolean,booked:boolean}
-  private seam?: {track:number,at:number,joined:boolean,omit:boolean}
+  private seam?: {track:number,at:number,joined:boolean,omit:boolean,torn?:readonly number[]}
   private trim?: GainNode
   private volumes=[1,1,1]
   private reduced=false
@@ -319,7 +319,7 @@ export class Sound {
 
   /** Reserve all impacts against the very same origin used by eventTime.
    * The origin and the score survive tracking recalibration and explicit pause. */
-  event(f:EventFrame){
+  event(f:EventFrame,torn?:readonly number[]){
     if(this.paused)return
     const ctx=this.ctx
     const sounding=ctx?.state==='running'
@@ -334,7 +334,7 @@ export class Sound {
     clock.update(age,sounding,age)
     if(f.final&&f.kind in thirdTracks){
       const track=thirdTracks[f.kind as keyof typeof thirdTracks]
-      this.seam={track,at:origin+f.impact,joined:false,omit:!sounding}
+      this.seam={track,at:origin+f.impact,joined:false,omit:!sounding,torn:torn?.slice()}
       this.transition(track)
     }
     this.shot={key:f.key,kind:f.kind,clock,origin,sounding,booked:sounding}
@@ -346,6 +346,7 @@ export class Sound {
   private abandonBooking(){
     if(!this.shot?.sounding||this.paused)return
     this.shot.sounding=false
+    this.cancelRecall()
     if(this.seam&&!this.seam.joined){
       this.seam.omit=true
       if(this.pending?.track===this.seam.track){
@@ -545,6 +546,15 @@ export class Sound {
     source.start(start)
     // Native looping continues even when JS stalls.
     this.pending = {start, source, gain, seconds, track}
+    // Web Audio can cross the first name while the renderer is still
+    // drawing the approach. Reserve already decoded objects with the loop,
+    // before waiting for a visual acknowledgement of the impact.
+    if(join?.torn&&ctx.state==='running'&&!this.paused){
+      while(this.cut.nextCue<14&&this.recorded.has('object'+this.cut.nextCue)){
+        const index=this.cut.nextCue++
+        this.recallObject(index,join.torn,start+recallTime(track,index))
+      }
+    }
   }
 
   private chainBuffer(ctx:AudioContext) {
@@ -754,6 +764,12 @@ export class Sound {
     }
   }
 
+  private recallObject(index:number,torn:readonly number[],at:number){
+    const lost=torn.includes(index)
+    this.oneShot(lost?'echo':'save',index,at,lost ? .19 : .24,index%2 ? .38 : -.38)
+    this.pendingRecall[index]=at
+  }
+
   private cancelRecall(){
     const now=this.ctx?.currentTime??0
     const first=this.pendingRecall.findIndex(at=>at>now)
@@ -817,9 +833,7 @@ export class Sound {
         if(delta>(fixed?.92:.15)&&!(fixed&&this.recorded.has('object'+index)))break
         this.cut.nextCue++
         if (delta<-.065) continue
-        const lost = torn.includes(index)
-        this.oneShot(lost?'echo':'save',index,Math.max(now,at),lost ? .19 : .24,index%2 ? .38 : -.38)
-        this.pendingRecall[index]=at
+        this.recallObject(index,torn,Math.max(now,at))
       }
     }
     return seconds
