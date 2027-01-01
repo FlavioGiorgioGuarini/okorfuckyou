@@ -439,6 +439,12 @@ function tick(now:number){
   const start=performance.now()
   if(active&&!resume&&(phase==='calibration'||phase==='menu'||phase==='play'||phase==='replay')&&
     display.yieldToCamera(start))return
+  // Protect scheduled caption changes from a blocking draw. A silent
+  // ending has no audio alarm, and the final impact always has priority.
+  if(!resume&&phase==='ending'&&age>1.6&&nextAlarm>=0){
+    const t=sound.recallPosition()
+    if(t!==undefined&&display.yieldToCaption(start,nextAlarm,recallTime(finalTrack,nextAlarm)-t-display.lead))return
+  }
   const lvl=sound.levels()
   const accent=music.markers.some(b=>Math.abs(lvl.beat%64-b)<.12)
   const reaction=phase==='result'&&cue?reactionPose(cue,age,calm.checked):undefined

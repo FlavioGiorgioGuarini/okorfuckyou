@@ -131,3 +131,21 @@ test('un campione scaduto non riattiva il lavoro 3D nel mezzo della finestra di 
   view.release()
   assert.ok(!view.yieldToCamera(1350))
 })
+
+test('Richiami · lascia libero il thread solo davanti a un nome vicino su GPU lenta',()=>{
+  const view=new Presentation()
+  for(let i=1;i<=60;i++)view.measure(i*33.333,i*33.333+7)
+  assert.ok(!view.yieldToCaption(2010,10,.016))
+  for(let i=1;i<20;i++)view.measure(2010+i*110,2083+i*110)
+  const lead=view.lead
+  assert.ok(!view.yieldToCaption(4200,10,.16))
+  assert.ok(!view.yieldToCaption(4201,-1,.052))
+  assert.ok(view.yieldToCaption(4202,10,.091))
+  assert.ok(view.yieldToCaption(4250,10,.043))
+  assert.ok(!view.yieldToCaption(4294,10,-.001))
+  assert.ok(!view.yieldToCaption(4320,10,.023),'Un clock fermo deve liberare il disegno')
+  assert.equal(view.lead,lead)
+  assert.ok(view.yieldToCaption(5900,11,.091))
+  view.reset()
+  assert.ok(!view.yieldToCaption(5901,11,.016))
+})

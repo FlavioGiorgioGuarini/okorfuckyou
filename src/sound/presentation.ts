@@ -13,9 +13,12 @@ export class Presentation {
   private windowEnd=0
   private refreshBy=0
   private reserveUntil=0
+  private caption=-1
+  private captionUntil=0
 
   reset(){
     this.interval=this.cost=this.lastFrame=this.lastInput=0
+    this.caption=-1;this.captionUntil=0
     this.criticalUntil=this.quietUntil=this.congestedUntil=this.windowEnd=this.refreshBy=this.reserveUntil=0
   }
 
@@ -37,6 +40,24 @@ export class Presentation {
 
   get lead(){
     return Math.min(.073,(.5*this.interval+this.cost)/1000)
+  }
+
+  /** A long draw can block both the alarm and the DOM observer that paints
+   * the next name. On a struggling renderer leave the main thread free for
+   * the pending alarm. This neither presents a name early nor retimes audio.
+   * Bound the hold even if the device clock stalls after scheduling. */
+  yieldToCaption(now:number,index:number,untilAlarm:number){
+    if(untilAlarm<=0||index<0||!Number.isFinite(untilAlarm))return false
+    if(this.interval<57&&this.cost<34&&now>=this.congestedUntil)return false
+    const horizon=Math.min(116,Math.max(60,this.interval+this.cost))
+    if(untilAlarm*1000>horizon)return false
+    if(index!==this.caption){
+      this.caption=index
+      this.captionUntil=now+horizon
+    }
+    if(now>=this.captionUntil)return false
+    this.lastFrame=0
+    return true
   }
 
   /** Under severe contention a long GPU submission can consume nearly all
