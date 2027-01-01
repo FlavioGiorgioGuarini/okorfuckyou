@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {Box3,Vector3} from 'three'
 import assert from 'node:assert/strict'
 import {Gloves,glovePose,rigGlove} from '../src/art/gloves'
 import {grainTexture,sub} from '../src/art/ink'
@@ -82,4 +83,100 @@ test('il pollice chiude il cerchio solo con OK e appoggia sul pugno con il medio
     assert.ok(no[4][2]-no[8][2]>.028)
     for(const i of [8,16,20])assert.ok(no[12][1]-no[i][1]>.145)
   }
+})
+
+// A single Vector3 per indexed vertex. Shared vertices (including edges)
+// identify neighbours by reference, not by comparing deformed coordinates.
+class Face {
+  readonly box=new Box3()
+  readonly normal=new Vector3()
+  readonly edges=[new Vector3(),new Vector3(),new Vector3()]
+  readonly vertices:Vector3[]
+  readonly id:number
+  constructor(id:number,a:Vector3,b:Vector3,c:Vector3){
+    this.vertices=[a,b,c]
+    this.id=id
+  }
+  update(){
+    const v=this.vertices
+    this.box.setFromPoints(v)
+    for(let i=0;i<3;i++)this.edges[i].subVectors(v[(i+1)%3],v[i])
+    this.normal.crossVectors(this.edges[0],this.edges[1])
+    if(!(this.normal.lengthSq()>0))throw Error('Triangolo degenere '+this.id)
+    return this
+  }
+}
+
+const axis=new Vector3()
+function separated(a:Face,b:Face,n:Vector3){
+  const [p,q,r]=a.vertices,[s,t,u]=b.vertices
+  const x=p.dot(n),y=q.dot(n),z=r.dot(n),i=s.dot(n),j=t.dot(n),k=u.dot(n)
+  return Math.max(x,y,z)<Math.min(i,j,k)||Math.max(i,j,k)<Math.min(x,y,z)
+}
+
+// Separating axis test, including the in-plane edge normals for coplanar faces.
+function intersects(a:Face,b:Face){
+  for(const p of a.vertices)if(b.vertices.includes(p))return false
+  if(separated(a,b,a.normal)||separated(a,b,b.normal))return false
+  for(const e of a.edges)for(const f of b.edges)if(separated(a,b,axis.crossVectors(e,f)))return false
+  for(const f of [a,b])for(const e of f.edges)if(separated(a,b,axis.crossVectors(f.normal,e)))return false
+  return true
+}
+
+function collisions(faces:Face[]){
+  for(const f of faces)f.update()
+  faces.sort((a,b)=>a.box.min.y-b.box.min.y)
+  const hits:number[][]=[]
+  for(let i=0;i<faces.length;i++){
+    const a=faces[i],bounds=a.box
+    for(let j=i+1;j<faces.length;j++){
+      const b=faces[j]
+      if(b.box.min.y>bounds.max.y)break
+      if(bounds.intersectsBox(b.box)&&intersects(a,b))hits.push([a.id,b.id])
+    }
+  }
+  return hits
+}
+
+test('Il controllo riconosce attraversamenti e sovrapposizioni complanari, esclude adiacenze e falsi positivi dei volumi',()=>{
+  const v=(x:number,y:number,z=0)=>new Vector3(x,y,z)
+  const p=v(0,0),q=v(1,0),a=new Face(0,p,q,v(0,1))
+  assert.equal(collisions([a,new Face(1,v(.2,.2,-1),v(.2,.2,1),v(.6,.2))]).length,1)
+  assert.equal(collisions([a,new Face(1,v(.3,.1),v(.6,.1),v(.3,.5))]).length,1)
+  assert.equal(collisions([a,new Face(1,q,p,v(0,-1))]).length,0)
+  assert.equal(collisions([a,new Face(1,v(.9,.9),v(.9,.3),v(.3,.9))]).length,0)
+})
+
+test('Autointersezioni dei due guanti indicizzati, quattro pose, inversione del gesto e riacquisizione',()=>{
+  const noise=grainTexture(),gloves=new Gloves(noise)
+  const g=gloves.geometry,pos=g.getAttribute('position'),idx=g.index!.array
+  try{
+    const points=Array.from({length:pos.count},()=>new Vector3())
+    const sides:Face[][]=[[],[]]
+    for(let i=0;i<idx.length;i+=3){
+      const a=idx[i],b=idx[i+1],c=idx[i+2]
+      const side=Number(a>=pos.count/2)
+      assert.ok(Number(b>=pos.count/2)===side&&Number(c>=pos.count/2)===side)
+      sides[side].push(new Face(i/3,points[a],points[b],points[c]))
+    }
+    assert.equal(sides[0].length,sides[1].length)
+    assert.ok(sides[0].length>0)
+    const failures:string[]=[]
+    function inspect(gesture:Hand['gesture'],frame=0,from?:Hand['gesture']){
+      const hands=gesture==='none'?[]:[pose(gesture,'left'),pose(gesture,'right')]
+      gloves.draw({deaths:0,phase:'play',time:0,dt:frame?(gesture==='none'?1/90:1/60):.5,reduced:false,hands,introId:0},16/9)
+      for(let j=0;j<points.length;j++)points[j].fromBufferAttribute(pos,j)
+      for(const [side,faces] of sides.entries()){
+        const hits=collisions(faces)
+        if(hits.length)failures.push((frame?from+'→'+gesture+' '+frame:gesture)+' '+(side?'destra':'sinistra')+
+          ' · '+hits.length+' coppie, prime facce '+JSON.stringify(hits.slice(0,4)))
+      }
+    }
+    inspect('open')
+    for(const [from,to] of [['yes','no'],['no','yes'],['none','yes'],['yes','none']] as const){
+      inspect(from)
+      for(let frame=1;frame<=6;frame++)inspect(to,frame,from)
+    }
+    assert.deepEqual(failures,[])
+  }finally{g.dispose();gloves.material.dispose();noise.dispose()}
 })

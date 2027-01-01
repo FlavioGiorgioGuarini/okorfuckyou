@@ -18,6 +18,12 @@ La superficie di ogni guanto si estende dalla manica alle cinque dita. Le due ma
 
 Le ciocche di Alma usano lo scheletro del GLB originale. Il motore genera la nuova geometria in memoria, lega le radici al cranio e distribuisce il ritardo sulle punte. I quattordici profili del reparto e il corridore ricevono volumi, capi e dettagli montati sulle articolazioni. Per confrontare profili e schiene senza affidarsi alla luce si possono eseguire i test di `cast-identity`, `gloveSkin` e `almaLocks`. Questi controlli misurano la geometria. La verifica del movimento e dei contatti richiede anche il gioco.
 
+## Articolazioni della 1.4.2
+
+Le nocche curvano la superficie del guanto lungo archi tangenti alle falangi. Il raggio dipende dallo spazio sui due lati della giuntura. Quando il palmo torna in campo, il modello controlla il verso delle dita prima di interpolare dal riposo. La correzione di profondità mantiene il bordo dei polpastrelli al contatto dell’OK.
+
+Il test in `tests/gloveSkin.test.ts` ordina le facce per altezza, confronta i volumi e cerca attraversamenti tra triangoli che non condividono vertici, incluse le facce complanari. Copre le due mani nelle pose di riposo, palmo, OK e medio, il cambio di segno e la perdita e riacquisizione delle mani. La verifica usa punti di prova e tempi definiti. Una posa arbitraria rilevata con la webcam rimane un caso distinto.
+
 ## Ispezione locale
 
 Con Node 24, dopo l’installazione delle dipendenze, avvia `npm run dev` e apri il percorso `/okorfuckyou/tools/ward-inspect.html`. Questa pagina separata usa il medesimo World e gli stessi shader. Non apre la webcam e resta fuori da dist.

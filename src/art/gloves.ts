@@ -46,6 +46,21 @@ export function glovePose(hand:Hand|undefined,aspect:number,sign:number,t:number
 // fingertips and knuckles move together and a fast gesture stays responsive.
 export function followGlove(previous:P[],target:P[],dt:number,tracked:boolean):P[] {
   if(previous.length!==target.length || !Number.isFinite(dt) || dt<=0 || dt>=.2) return target
+  // A tracked palm and the idle pose can have opposite handedness in
+  // projection. Align their finger order before blending, otherwise all
+  // four fingers cross the centre of the palm during reacquisition.
+  const facing=(v:P[])=>cross(sub(v[5],v[17]),sub(v[9],v[0]))[2]
+  if(facing(previous)*facing(target)<0) {
+    const source=tracked?previous:target
+    const vertical=unit(sub(source[9],source[0]))
+    const lateral=unit(cross(vertical,[0,0,1]))
+    const aligned=source.map(p=>{
+      const delta=sub(p,source[9])
+      return plus(p,lateral,-2*(delta[0]*lateral[0]+delta[1]*lateral[1]))
+    })
+    if(tracked)previous=aligned
+    else target=aligned
+  }
   let rate=15
   if(tracked) {
     let peak=0
@@ -55,7 +70,10 @@ export function followGlove(previous:P[],target:P[],dt:number,tracked:boolean):P
       peak=Math.max(peak,dx*dx+dy*dy+dz*dz)
     }
     const motion=clamp((Math.sqrt(peak)-.003)/.065)
-    rate=14+58*motion*motion*(3-2*motion)
+    // Recover a sudden pose change within one camera sample even on
+    // high-refresh displays. Small adjustments keep the same time constant.
+    const catchUp=72*Math.max(1,1/(60*dt))
+    rate=14+(catchUp-14)*motion*motion*(3-2*motion)
   }
   const weight=-Math.expm1(-dt*rate)
   return target.map((p,i)=>lerp(previous[i],p,weight))
@@ -95,7 +113,7 @@ export function rigGlove(p:P[],aspect:number):P[] {
   const q:P[]=[]
   q[9]=[...p[9]]
   q[0]=plus(q[9],up,-.147)
-  q[1]=plus(q[0],axisOf(sub(p[1],p[0]),across),.072)
+  q[1]=plus(plus(q[0],across,.066),up,.046)
   q[5]=plus(plus(q[9],across,.040),up,-.006)
   q[13]=plus(plus(q[9],across,-.039),up,-.012)
   q[17]=plus(plus(q[9],across,-.073),up,-.032)
@@ -105,11 +123,12 @@ export function rigGlove(p:P[],aspect:number):P[] {
     for(let segment=0;segment<3;segment++) {
       const i=start+segment
       let d=axisOf(sub(p[i+1],p[i]),previous)
+      if(i===1)d=unit(plus(d,across,Math.max(0,.88-(across[0]*d[0]+across[1]*d[1]+across[2]*d[2]))*2))
       const dot=d[0]*previous[0]+d[1]*previous[1]+d[2]*previous[2]
       // A folded fingertip can be inferred straight back through its proximal joint.
-      if(segment && dot<-.55) {
+      if(segment && dot<-.07) {
         const tangent=axisOf(plus(d,previous,-dot),curl)
-        d=unit(plus(plus([0,0,0],previous,-.55),tangent,Math.sqrt(1-.55*.55)))
+        d=unit(plus(plus([0,0,0],previous,-.07),tangent,Math.sqrt(1-.07*.07)))
       }
       q[i+1]=plus(q[i],d,bones[finger][segment])
       previous=d
@@ -122,15 +141,15 @@ export function rigGlove(p:P[],aspect:number):P[] {
     const d=sub(p[i+3],p[i])
     return d[0]*up[0]+d[1]*up[1]+d[2]*up[2]
   }
-  const flex=smooth((.048-Math.max(projected(5),projected(13),projected(17)))/.075)
+  const flex=smooth((.075-Math.max(projected(5),projected(13),projected(17)))/.076)
   if(flex>0){
     for(const f of [1,3,4,0]){
       const root=1+4*f
       for(let j=0;j<3;j++){
         const i=root+j
-        const a=f ? [1.01,2.52,3.54][j]+(f-1)*.067 : 0
+        const a=f ? [.64,2.35,3.68][j]+(f-1)*.012 : 0
         const aim=f ? plus(plus(plus([0,0,0],up,Math.cos(a)),curl,Math.sin(a)),across,(f-2)*.034)
-          : plus(plus(plus([0,0,0],across,[.31,-.26,-.88][j]),up,[.26,.68,.39][j]),curl,[.98,.78,.48][j])
+          : plus(plus(plus([0,0,0],across,[.31,-.26,-.88][j]),up,[.12,.51,.28][j]),curl,[1,1.05,.51][j])
         const d=axisOf(lerp(unit(sub(q[i+1],q[i])),unit(aim),flex),unit(aim))
         const offset=sub(plus(q[i],d,bones[f][j]),q[i+1])
         for(let k=i+1;k<=root+3;k++)q[k]=plus(q[k],offset)
@@ -157,6 +176,12 @@ export function rigGlove(p:P[],aspect:number):P[] {
     q[7]=lerp(q[7],plus(plus(index,up,.028),across,-.015),blend)
     pinch(q,1,thumb)
     pinch(q,5,index)
+    const gap=sub(q[8],q[4]),length=magnitude(gap)
+    if(length<.0302){
+      const shift=axisOf(gap,direction),delta=(.0302-length)*.5
+      pinch(q,1,plus(q[4],shift,-delta))
+      pinch(q,5,plus(q[8],shift,delta))
+    }
   }
   // The sleeve can continue outside the view. Keep the fingertip caps visible.
   let dx=0,dy=0
@@ -300,7 +325,7 @@ export class Gloves extends Mesh<GloveSkin,ShaderMaterial> {
       const points=followGlove(from,target,s.dt,!!hand)
       if(first) this.left=points
       else this.right=points
-      const displayed=hand||cut ? rigGlove(points,aspect) : points
+      const displayed=rigGlove(points,aspect)
       let rendered=cut ? directedGlove(displayed,dir,cut) : displayed
       if(cut?.live){
         const t=cut.t,lower=(1-smooth((t-1.11)/1.21))+smooth((t-4)/.87)*(1-smooth((t-8.28)/1.18))

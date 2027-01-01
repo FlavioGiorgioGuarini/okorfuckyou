@@ -93,7 +93,7 @@ export class GloveSkin extends BufferGeometry {
       const loop:number[]=[],x=orthogonal(across,axis),z=cross(x,axis)
       for(let j=0;j<44;j++){
         if((slot===1||slot===2)&&j>=20&&j<=22){loop.push(-1);continue}
-        const u=(j<=21?j-10.5:32.5-j)/10.5
+        const u=(j<=21?j-10:32-j)/11
         const flank=j===21||j===43
         const f=flank?0:(j<21?1:-1)*Math.sqrt(1-Math.pow(Math.abs(u),2.65))
         const cuff=dim((h+.031)/.031)
@@ -171,39 +171,43 @@ export class GloveSkin extends BufferGeometry {
       this.join(last,ids)
       last=ids
     }
-    let before=axis
+    let from=p[start]
     for(let i=0;i<3;i++){
       const a=p[start+i],b=p[start+i+1]
-      const dir=aim(sub(b,a),before)
+      const dir=aim(sub(b,a),axis)
       const w=width*(1-.106*i)
-      const next=i<2?aim(sub(p[start+i+2],b),dir):dir
-      const hinge=aim(plus(dir,next),dir)
-      const curl=clamp(1-dot(dir,next))
       const dye=.37+i*.232
+      const next=i<2?aim(sub(p[start+i+2],b),dir):dir
+      const theta=Math.acos(Math.max(-1,Math.min(1,dot(dir,next))))
+      const reach=i<2?Math.min(Math.hypot(...sub(b,a)),Math.hypot(...sub(p[start+i+2],b))):0
+      const offset=reach*.43
+      const end=plus(b,dir,-offset)
+      const radius=theta<.01?w*4:offset/Math.tan(theta*.5)
+      const joint=Math.min(1,radius/(w*1.14))
       if(!i&&thumb){
-        const root=lerp(a,b,.5)
         const outward=unit(cross(up,front))
-        ring(plus(root,outward,.0025),dir,w*1.17,w*1.13,.91,.32)
-        ring(lerp(a,b,.69),dir,w*1.01,w*.99,.964,.38)
-      }else if(!i){
-        ring(lerp(a,b,.16),dir,w*1.04,w*1.02,.939,.345)
-        ring(lerp(a,b,.245),dir,w*.986,w*.96,.976,.37)
+        ring(plus(lerp(from,end,.63),outward,.001),dir,w*1.005,w*.998,.91,.32)
+        ring(lerp(from,end,.845),dir,w*.976,w*.965,.964,.38)
       }else{
-        const blend=aim(plus(before,dir,2),dir)
-        ring(lerp(a,b,.16),blend,w*.974,w*.895,.946,dye-.068,1)
-        ring(lerp(a,b,.22),dir,w*.942,w*.926,.973,dye-.044,1)
-      }
-      if(i||!thumb){
-        ring(lerp(a,b,.37),dir,w*.949,w*.91,.984,dye+.044)
-        ring(lerp(a,b,.68),dir,w*.963,w*.932,.99,dye+.097)
+        ring(lerp(from,end,i?.16:.34),dir,w*.913,w*.92,.938,i?dye-.068:.345,i)
+        ring(lerp(from,end,i?.29:.48),dir,w*.937,w*.928,.972,i?dye-.044:.37,i)
+        ring(lerp(from,end,.64),dir,w*.948,w*.91,.984,dye+.044)
+        ring(lerp(from,end,.82),dir,w*.955,w*.918,.99,dye+.097)
       }
       if(i<2){
-        const bend=aim(plus(hinge,dir),dir)
-        ring(lerp(a,b,.808),bend,w*1.017,w*(.945+.035*curl),.954,dye+.112,1)
-        ring(lerp(a,b,.893),hinge,w*.971,w*.895,.88-.053*curl,dye+.128,1)
-        ring(lerp(a,b,.943),hinge,w*.993,w*.917,.974,dye+.142,.8)
-        ring(b,hinge,w*.975,w*.9,.978,dye+.151)
-        ring(lerp(b,p[start+i+2],.087),hinge,w*.92,w*.847,.915,dye+.157,1)
+        // A circular fillet leaves a straight section on both sides, even
+        // on the shortest middle phalanx. The inside radius stays positive.
+        const inward=aim(sub(next,plus([0,0,0],dir,dot(dir,next))),front)
+        from=plus(b,next,offset)
+        for(let j=0;j<=4;j++){
+          const phi=theta*j*.25,cos=Math.cos(phi),sin=Math.sin(phi)
+          const tangent=plus(plus([0,0,0],dir,cos),inward,sin)
+          const center=theta<.01?lerp(end,from,j*.25):
+            plus(plus(end,dir,radius*sin),inward,radius*(1-cos))
+          const xw=w*joint
+          ring(center,tangent,xw*[.988,.971,1.005,.982,.938][j],
+            xw*[.927,.883,.934,.907,.858][j],[.958,.86,.968,.953,.912][j],dye+.112+.011*j,.18)
+        }
       }else{
         ring(b,dir,w*.896,w*.81,.984,.956)
         ring(plus(b,dir,w*.423),dir,w*.752,w*.702,.98,.977)
@@ -211,7 +215,6 @@ export class GloveSkin extends BufferGeometry {
         ring(plus(b,dir,w*.862),dir,w*.266,w*.245,.95,1)
         this.cap(last,this.v(plus(b,dir,w*.923),.942,1))
       }
-      before=dir
     }
   }
 }
