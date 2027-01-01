@@ -67,7 +67,8 @@ try {
     const coverage = await page.evaluate(gesture=>{
       const hands=window.pose(gesture)
       const { foreground, gloves, near, renderer, target } = window.world
-      const pixels = new Uint8Array(target.width*target.height*4)
+      window.world.aftermath.visible=window.world.prologue.visible=false
+      const pixels = target.texture.type===1016 ? new Uint16Array(target.width*target.height*4) : new Uint8Array(target.width*target.height*4)
       return Array.from({length:15},(_,deaths)=>{
         gloves.draw({phase:'play',hands,reduced:true,time:0,dt:5,deaths},near.right*2)
         renderer.setRenderTarget(target)
@@ -138,11 +139,16 @@ try {
         const p=(xs,t)=>+sorted(xs)[Math.floor(xs.length*t)].toFixed(2)
         trials.push({resolution:[w.target.width,w.target.height],samples:intervals.length,
           fps:+(intervals.length*1000/intervals.reduce((a,b)=>a+b)).toFixed(1),
-          rafMs:[p(intervals,.5),p(intervals,.95)],renderSubmitMs:[p(costs,.5),p(costs,.95)]})
+          rafMs:[p(intervals,.5),p(intervals,.95),p(intervals,.99)],renderSubmitMs:[p(costs,.5),p(costs,.95),p(costs,.99)]})
       }
       return {adapter,heavy,calls:geometry.map(x=>x.calls),trials}
     })
     console.log(JSON.stringify(report))
+  }
+  if(process.argv.includes('--costs')){
+    const report=await page.evaluate((await import('./costs.mjs')).costs)
+    await (await import('node:fs/promises')).writeFile('test-results/costs.json',JSON.stringify(report,null,2))
+    console.log(JSON.stringify(report.report))
   }
   await page.evaluate(()=>window.world.dispose())
   if (errors.length) throw Error(errors.join('\n'))

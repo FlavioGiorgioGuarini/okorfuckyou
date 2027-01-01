@@ -1,4 +1,4 @@
-export type Cue = 'stitch' | 'save' | 'death' | 'confirm' | 'echo'
+export type Cue = 'stitch' | 'save' | 'death' | 'confirm' | 'echo' | 'breath' | 'whisper' | 'jaw' | 'thread'
 
 // Each lost person leaves a different pitch, timbre and call rhythm, in order of appearance.
 const voices = [185, 294, 123, 370, 220, 311, 139, 247, 415, 165, 330, 208, 277, 156]
@@ -10,7 +10,7 @@ const burst = (t: number, at: number, tight: number) => Math.exp(-Math.abs(t-at)
 
 export function foley(name: Cue, index: number, rate: number) {
   const f = voices[index % 14]
-  const duration = {stitch:.29, save:1.08, death:1.08, confirm:.19, echo:1.3}[name]
+  const duration = {stitch:.29, save:1.08, death:1.08, confirm:.19, echo:1.3, breath:1.8, whisper:1.24, jaw:.46, thread:.68}[name]
   const pcm = new Float32Array(Math.round(duration * rate))
   let seed = 1931 + index * 941, lp = 0, prev = 0, phase = 0
   for (let i=0; i<pcm.length; ++i) {
@@ -41,6 +41,30 @@ export function foley(name: Cue, index: number, rate: number) {
         const tear = .8 * Math.max(0, Math.sin(61*t + Math.sin(96*t)*2))**4
         const thud = Math.sin(tau*(46*t - .82*Math.exp(-t*46)))
         x = Math.tanh(3*lp*(.46 + tear) + thud*1.5*Math.exp(-t*11) + scrape*Math.exp(-t*74)) * Math.exp(-3.9*t)
+        break
+      }
+      case 'breath': {
+        const inhale=burst(t,.27+.009*index,6)
+        const sigh=burst(t,1.08+.012*index,4.2)
+        const chest=ring(t,f*.48+1.4*Math.sin(t*5))
+        x = Math.tanh((1.38*lp+.084*scrape)*(inhale+.71*sigh)+.16*chest*sigh)
+        break
+      }
+      case 'whisper': {
+        const word=burst(t,.17,12)+.61*burst(t,.41,18)+.78*burst(t,.74,8)
+        x = word*(1.16*lp+.12*scrape+.23*noise*ring(t,731+f+167*Math.sin(t*7)))
+        break
+      }
+      case 'jaw': {
+        const joint=ring(t,112+f*.42)+.45*ring(t,433+index*11)
+        x = Math.tanh((joint+.73*scrape)*(strike(t,.004,53)+.67*strike(t,.089,72))+
+          1.26*lp*(.5+.45*Math.sin(119*t))*burst(t,.153,12))
+        break
+      }
+      case 'thread': {
+        const scrapeTone = Math.sin(tau*((645+f)*t+790*t*t))
+        x = .46*scrapeTone*burst(t,.19,11)+.24*scrape*burst(t,.13,17)+
+          (ring(t,1540+index*55)+.24*noise)*strike(t,.26,21)
         break
       }
       case 'echo': {
@@ -98,7 +122,7 @@ export function foley(name: Cue, index: number, rate: number) {
     }
     pcm[i] = Math.min(1, t*900, (duration-t)*42)*x
   }
-  if (name==='echo') {
+  if (name==='echo'||name==='jaw'||name==='breath'||name==='whisper'||name==='thread') {
     // Two short, unequal reflections imply the tunnel without loading a reverb IR.
     const a = Math.round(.119*rate), b = Math.round(.207*rate)
     for (let k=b; k<pcm.length; k++) {

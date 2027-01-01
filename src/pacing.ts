@@ -8,7 +8,9 @@ export class FramePacer {
 
   admit(now:number,minimum:boolean){
     if(!minimum){this.reset();return true}
-    if(now+.5<this.next)return false
+    // At 60 Hz a timestamp rounded down to whole milliseconds can miss
+    // the second refresh and trade a 33/33 ms pair for 50/17 ms.
+    if(now+1.5<this.next)return false
     const step=FramePacer.interval
     this.next=(!this.next||now-this.next>=step ? now : this.next)+step
     return true

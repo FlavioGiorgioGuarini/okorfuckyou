@@ -24,6 +24,7 @@ export function probe(){
   }
   AudioBufferSourceNode.prototype.start=function(at,...args){
     const result=start.call(this,at,...args)
+    window.testClock=this.context
     if(document.body.dataset.phase==='ending'){
       context=this.context
       const buffer=this.buffer

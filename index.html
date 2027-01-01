@@ -3,10 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="application-name" content="OK OR FUCK YOU · NIGHTMARE EDITION 1.1.0">
   <meta name="theme-color" content="#070707">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; worker-src 'self'; script-src 'self' 'wasm-unsafe-eval'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>OK OR FUCK YOU — Quattordici punti</title>
+  <title>OK OR FUCK YOU — Nightmare Edition</title>
   <meta name="description" content="Corri sotto un ospedale allagato. Quattordici vite e due gesti. Un horror in prima persona giocabile con la webcam.">
   <link rel="icon" href="/mark.svg">
 </head>
@@ -14,7 +15,7 @@
   <canvas id="world" aria-hidden="true"></canvas>
   <div id="grain"></div>
   <div id="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-  <header><span id="chapter">SOTTOSUOLO &nbsp; / &nbsp; 00</span><span id="seams"></span><span id="counter">14 PUNTI</span></header>
+  <header><span id="chapter">NIGHTMARE EDITION</span><span id="seams"></span><span id="counter">14 PUNTI</span></header>
   <main>
     <section id="door">
       <svg class="logo" role="img" aria-label="Guanto OK, oppure dito medio" viewBox="0 0 430 175"><use href="./mark.svg#emblem"/></svg>
@@ -32,6 +33,15 @@
       <div class="feedback"><span id="handL">—</span><span id="hint"></span><span id="handR">—</span></div>
     </footer>
   </main>
+  <details id="mixer">
+    <summary>Regolazioni</summary>
+    <div><label>Generale<input id="master" type="range" min="0" max="100" value="86"></label>
+    <label>Musica<input id="music" type="range" min="0" max="100" value="94"></label>
+    <label>Effetti<input id="effects" type="range" min="0" max="100" value="100"></label>
+    <label>Grafica<select id="preset"><option value="1">Automatica</option><option value="0.75">Bilanciata</option><option value="0.5">Leggera · 30 fps</option></select></label></div>
+  </details>
+  <button id="forget" type="button" hidden>Azzera memoria</button>
+  <div id="skip" hidden>Salta · apri i palmi, poi alza entrambi i medi<i></i></div>
   <aside id="graphics" role="status" hidden><strong>Grafica in pausa</strong><p>Attendi il ritorno dell’immagine. Poi riapri i palmi per continuare.</p></aside>
   <aside id="rotate" hidden><div class="phone"></div><strong>Ruota lo schermo</strong><p>Appoggia il dispositivo in orizzontale su un supporto. Tieni libere entrambe le mani.</p></aside>
   <noscript>Per entrare devi attivare JavaScript.</noscript>

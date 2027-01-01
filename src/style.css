@@ -143,3 +143,34 @@ li{padding-left:.65em}
  [data-phase=calibration] #scene{bottom:20%}
  [data-phase=ending] #scene{bottom:4%}
 }
+/* Pre-entry local memory and movie-only gesture guide */
+#forget{position:absolute;right:calc(var(--edge) + 10px);bottom:var(--inset);padding:0 12px;min-height:44px;background:#0606069e;border:1px solid #fff4;color:#eee;font:inherit;font-size:clamp(10px,1.45vh,14px);cursor:pointer}
+#forget:focus-visible,#forget:hover{background:#eee;color:#111;border-color:#fff}
+#skip{--held:0;position:absolute;bottom:max(1.7%,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);white-space:nowrap;letter-spacing:.07em;color:#eee;text-shadow:0 1px 3px #000;background:#080808bc;font-size:clamp(9px,1.35vh,15px);padding:.3em .8em;pointer-events:none}
+#skip i{position:absolute;inset:auto 0 0;height:2px;background:#fff;transform-origin:left;transform:scaleX(var(--held))}
+[data-phase=intro] h2{text-shadow:0 1px 9px #000,0 0 16px #000}
+@media (max-aspect-ratio:121/100){#forget{bottom:auto;top:calc(var(--inset) + 38px)}}
+@media (max-height:590px) and (orientation:landscape){
+ #skip{font-size:9px;bottom:1%;line-height:1;padding:.12em .45em}
+ [data-phase=ending] #scene{bottom:max(15px,5%)}
+ [data-phase=intro] #scene{bottom:max(18px,7%)}
+ [data-phase=intro] #scene h2{font-size:clamp(15px,4.35vh,25px)}
+}
+#mixer{position:absolute;bottom:var(--inset);left:calc(var(--edge) + 10px);font-size:clamp(11px,1.48vh,15px)}
+#mixer summary{border:1px solid #fff4;padding:9px 16px;cursor:pointer;background:#080808cc}
+#mixer[open] summary{background:#eee;color:#111}
+#mixer div{position:absolute;left:0;bottom:100%;padding:10px 16px;background:#0a0a0afa;border:1px solid #fff6}
+#mixer label{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px}
+#mixer input{accent-color:#eee;width:min(42vw,180px)}
+@media(max-height:590px) and (orientation:landscape){
+ #mixer{left:auto;right:calc(var(--edge) + 10px);bottom:auto;top:calc(var(--inset) + 28px)}
+ #mixer div{bottom:auto;left:auto;right:0;top:100%}
+}
+[data-phase=play] #grain,[data-phase=calibration] #grain,[data-phase=menu] #grain,[data-phase=result] #grain{
+ background:radial-gradient(ellipse 42% 52% at 50% 77%,#000b,transparent),linear-gradient(180deg,#0009,transparent 11% 66%,#0005)}
+#guide{background:radial-gradient(ellipse at 50% 70%,#000b,transparent 75%)}
+#scene strong,#action span,.feedback{filter:drop-shadow(0 1px 2px #000)}
+#mixer input[type=range]{appearance:auto;display:block;height:28px;border:none}
+#mixer select{font:inherit;background:#141414;border:1px solid #fff6;padding:.5em;max-width:48vw}
+#mixer[open]{z-index:3}
+@media(max-height:310px){#mixer label{min-height:36px}#mixer div{padding:5px 12px}}

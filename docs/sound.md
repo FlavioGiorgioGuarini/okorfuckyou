@@ -34,6 +34,75 @@ Su macOS, WebKit 27.2 e Chrome 158 hanno decodificato i 19 master. Il test local
 
 FFmpeg, filtro `ebur128=peak=true` sull'intera durata dei singoli master, misura da −16,9 a −15,8 LUFS integrati e picco massimo −2,9 dBTP. I valori precedono gli effetti e il compressore di gioco. Restano da verificare l'ascolto completo, la resa su altoparlanti fisici e i livelli di ogni combinazione durante una partita.
 
+## Nightmare Edition 1.1.0
+
+### Le 28 recitazioni
+
+Le [partiture del volto e della voce](../src/reactions.ts) usano il verdetto `dead` e la proprietà `pair` della persona. Ogni coppia di file in `public/sound/v2/` contiene prima il salvataggio, poi la morte. I 19 FLAC musicali della versione precedente restano separati in `public/sound/v1/`. Il gioco precarica soltanto le due voci dell’incontro successivo. Se il caricamento è in ritardo, il [sintetizzatore locale di riserva](../src/sound/rescue.ts) segue gli stessi accenti con un timbro mono semplificato.
+
+| Persona | Salvataggio | Morte |
+| --- | --- | --- |
+| Lea | Contrazione delle labbra, tosse trattenuta | Il primo sorriso sfugge e si ricompone |
+| Dario | Palpebre abbassate e lamento represso | Un angolo della bocca precede l’altro |
+| Nora | La mandibola trema sulla nota lunga | Le pupille restano dilatate oltre la risata |
+| Ivo | Respiro interrotto da due sussulti | Gli zigomi si tendono con il doppio registro |
+| Ada | Le sopracciglia si chiudono | I denti emergono gradualmente |
+| Rami | Sguardo basso, poi ritorno alla camera | Scatto laterale prima della risata |
+| Elia | La mandibola si torce contro il sigillo | Due attacchi soffocati, poi la voce si apre |
+| Mina | Le palpebre vibrano sulla nota tenuta | Il sorriso resta disteso dopo l’ultima sillaba |
+| Vera | Una lacrima precede il lamento | Contrazioni alternate ai due lati |
+| Teo | Labbra serrate, poi cedimento | La mandibola cade e la lingua si solleva |
+| Lia | Pianto silenzioso fino al lamento a 630 ms | La deformazione attraversa il viso |
+| Bruno | La fronte guida il capo verso il basso | Avvicinamento e ritorno controllati |
+| Siro | Inspirazioni irregolari | Euforia e tensione delle suture |
+| Alma | Contrazione finale e cedimento | Bocca, lingua, pupille e ferite cambiano insieme |
+
+Ivo, Elia, Teo, Siro e Alma sono gli incontri a due mani. Nei loro salvataggi lo spasmo asimmetrico si accompagna a due brevi impulsi di distorsione del volto, assenti con effetti ridotti. Le decisioni precedenti, le serie consecutive, la crudeltà, l’identità della persona e il numero di campagna modificano intensità, registro, fase del tremore e lato dominante. La recitazione non modifica le regole del verdetto.
+
+### Trattamento sonoro
+
+Il [generatore originale](../tools/sound/render-voices.ts) usa una glottide sintetica con aperture e chiusure diseguali, variazioni per ciclo, fiato turbolento e cinque formanti mobili. La lettura a 32 kHz del segnale calcolato a 48 kHz abbassa di circa 7,02 semitoni anche il tratto vocale. Gli incontri a due mani aggiungono un secondo registro più basso, sfalsato di 18 o 23 ms. La voce dura più a lungo e le prime riflessioni sono più presenti. Il riverbero stereo usa otto linee di ritardo con smorzamento. Scatti mandibolari, cigolii dei punti e rumori umidi seguono le sillabe. La voce è interamente sintetica, senza registrazioni di persone, campioni vocali esterni o clonazione. Il riverbero e la coda sono inclusi nei 3,35 secondi di ciascun master. Il tempo di esecuzione varia con la cronologia e rimane entro la finestra di 3,5 secondi.
+
+All’esito si sente la conseguenza fisica. Il volto anticipa la voce nel primo quarto di secondo, poi segue gli accenti, la variazione delle vocali e l’assestamento verso lo stato persistente. Le sillabe singole terminano fra 2,13 e 2,44 s, quelle doppie fra 2,71 e 2,89 s sul master. Il clock di animazione segue lo stesso istante Web Audio della sorgente e applica lo stesso rapporto di riproduzione alla partitura. Se l’audio si ferma, prosegue il tempo grafico. La musica si abbassa al 57% del proprio guadagno durante la reazione. Il compressore, la limitazione morbida e la riserva sul livello generale agiscono dopo la somma. Volume generale, musica ed effetti hanno regolazioni separate. Con effetti ridotti il guadagno degli effetti scende ulteriormente al 68% e i sussurri ambientali si fermano.
+
+Le [indicazioni di regia](../src/sound/direction.ts) differenziano l’ingresso, la transizione al replay e le 14 introduzioni. Le introduzioni 4, 9 e 14 recuperano i suoni delle persone perdute nell’ultima campagna, oppure richiami di salvataggio se tutti sono vivi. L’introduzione 13 interrompe la musica e lascia udire soltanto la mandibola e l’ultimo punto. Le pause conservano la posizione. Il salto annulla i richiami futuri e sfuma quelli in corso.
+
+Se il browser interrompe il solo contesto audio, i punti e le conferme trascorsi vengono scartati. Alla ripresa, una voce appena confermata può agganciarsi alla fase già raggiunta dall’animazione entro 80 ms. Oltre quella soglia la reazione resta visiva e non viene riprodotta in ritardo. Il salto annulla subito gli attacchi ancora in attesa, lasciando 30 ms di dissolvenza soltanto ai suoni già iniziati. I test su Node simulano questi casi, inclusi una seconda pausa e un cambio di scena prima del ripristino.
+
+### Misure e riproducibilità
+
+```sh
+node --import tsx --test tests/reactions*.ts tests/sound*.ts
+node tools/sound/check-reactions.mjs
+```
+
+Per rigenerare i 28 master in una copia di lavoro privata, usa `node --import tsx tools/sound/render-voices.ts` con FFmpeg disponibile. Il comando riscrive i FLAC della cartella v2. Dopo un rilascio, conserva i file distribuiti e usa una nuova cartella versionata per gli aggiornamenti.
+
+Le prove su Node 24 verificano 229.376 transizioni sui 16.384 percorsi, le 28 firme di animazione, i 28 master stereo, le 28 alternative sintetiche, l’ordine delle scelte, l’accessibilità degli effetti, il reset e il recupero del clock. Questo controllo riguarda i dati delle pose. La verifica della geometria renderizzata richiede anche il collaudo grafico.
+
+Il [test Web Audio](../tools/sound/check-reactions.mjs) ha generato 52 mix stereo a 48 kHz in Chrome 158 su macOS con OfflineAudioContext e tempo di chiamata simulato. Copre i 28 esiti e, su quattro casi, voce di riserva, soli effetti, sola musica, silenzio, riduzione degli effetti e azzeramento in corso. Ciascuna prova invoca due volte la stessa reazione per controllare che il secondo richiamo non duplichi né la morte né il salvataggio. Gli eventi sono risultati coerenti in tutti i casi.
+
+Il picco massimo misurato con FFmpeg EBU R128 sui mix provati è stato −2,7 dBTP. Nelle 28 prove complete la sonorità integrata è compresa fra −15,7 e −13,6 LUFS. La media degli estratti con risata passa da −15,30 LUFS negli incontri singoli a −14,24 in quelli doppi. Sono misure digitali su estratti di 4,25 s. Non indicano la pressione acustica sugli altoparlanti.
+
+Lo scarto assoluto massimo di allineamento è stato 22,06 ms. Il test confronta l’inviluppo RMS del master decodificato su finestre di 25 ms con il canale vocale che pilota il volto, a passi di 1 ms e con compensazione della velocità di lettura. Il calcolo usa il massimo della correlazione normalizzata sull’intera frase. La misura riguarda il sincronismo nominale, non la latenza fisica di schermo e cuffie, la singola consonante o i fotogrammi effettivamente presentati. Restano da verificare la resa su altoparlanti e cuffie fisiche e l’ascolto completo in condizioni reali. Il rapporto tecnico locale è `test-results/sound-review/reactions.json`.
+
+## Colonna per il montaggio di regia
+
+Il comando `node tools/sound/preview.mjs` produce `test-results/sound-review/regia.wav` e un rapporto tecnico `regia.json` per il filmato di `tools/nightmare.mjs --film`. Il percorso di prova è escluso dalla pubblicazione. Chrome usa OfflineAudioContext e il motore sonoro del gioco, senza webcam, microfono, registrazione di sistema o riproduzione sugli altoparlanti. I tre volumi sono 86%, 94% e 100% nell’ordine generale, musica, effetti.
+
+| Secondi | Inquadratura | Musica |
+| --- | --- | --- |
+| 0–6 | Ingresso | Timbro a secco |
+| 6–20 | La sutura, 14 punti | L'asola |
+| 20–23,5 | Ivo salvo | Bocca di lupo |
+| 23,5–27 | Elia morto | Fosso comune |
+| 27–51 | Pacifist, maschera 0 | Pietà inversa |
+| 51–75 | Neutral, maschera 5871 | Debito residuo |
+| 75–99 | Genocide, maschera 16383 | Pelle nuova |
+| 99–103 | Ritorno al replay | Pelle nuova, prosecuzione |
+
+Il montaggio accosta percorsi mutuamente esclusivi. Per allineare la musica ai tagli, la battuta di ogni traccia inizia sul primo fotogramma della scena, con una dissolvenza della precedente di 55 ms. In una partita l’inizio dipende dalla battuta e dal caricamento. L’ago e i richiami degli epiloghi seguono le partiture del gioco, con avanzamento simulato a 120 Hz. Il video di regia campiona le pose a 24 fotogrammi al secondo e approssima la risposta visiva delle bande sonore. La traccia omette l’attesa dei gesti, il rumore ambientale esterno e le latenze del dispositivo. Gli ultimi 120 ms sfumano per evitare un taglio netto. Il file WAV è stereo a 48 kHz, PCM a 24 bit. FFprobe ha contato 4.944.000 campioni per canale, pari a 103,000 secondi. FFmpeg ha misurato −16,7 LUFS integrati e −3,8 dBTP sull’intero WAV, senza silenzi di 100 ms o più sotto −70 dB.
+
 ## Importazione privata di future cover autorizzate
 
 Esporta 16 battute ai BPM dello slot scelto. Indica il punto di partenza in secondi e le posizioni della cassa in sedicesimi contati da zero. È possibile indicare valori frazionari per gli accenti ritardati. L'importatore richiede una cassa all'inizio di ciascuna delle quattro sezioni. Questo esempio usa lo slot dell'intro. Imposta `authorized` a `true` solo dopo aver verificato i diritti.

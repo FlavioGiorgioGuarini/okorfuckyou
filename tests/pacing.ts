@@ -21,3 +21,19 @@ test('Nessuna raffica dopo uno stallo e nessun ritardo al ripristino',()=>{
   for(let i=1;i<=12;i++)assert.ok(p.admit(2316+8*i,false))
   assert.ok(p.admit(2420,true))
 })
+
+test('il timer a millisecondi interi di un display a 60 Hz non alterna 50 e 17 ms',()=>{
+  for(const start of [0,.3,.6,.9,1.9]){
+    const clock=new FramePacer()
+    let last=0,count=0
+    for(let i=0;i<1200;i++){
+      const t=1000+Math.floor(i*1000/60+start)
+      if(clock.admit(t,true)){
+        if(last)assert.ok(t-last>=33&&t-last<=34)
+        last=t
+        count++
+      }
+    }
+    assert.equal(count,600)
+  }
+})

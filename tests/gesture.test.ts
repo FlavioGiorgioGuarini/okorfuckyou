@@ -102,6 +102,22 @@ test('rilascio visibile, mai sbloccato da perdita del segnale o dall’altra man
   assert.equal(until(gate,[no],4700,450).choice,'no')
 })
 
+test('dopo lo skip a due mani occorrono entrambi i palmi anche se si è entrati con un solo OK',()=>{
+  for (const [menu,open,held] of [[yes,left,no2],[ok2,right,no]]) {
+    const gate = new Gate()
+    assert.equal(until(gate,[menu],0,450).choice,'yes')
+    gate.resetAfterSkip()
+    assert.equal(until(gate,[open],2000,200).hint,'Riapri entrambi i palmi')
+    assert.equal(until(gate,[open,held],2250,500).progress,0)
+    gate.reset(true) // Blocco del replay o pausa
+    until(gate,[left,right],2800,100)
+    gate.update([],2950,false)
+    assert.equal(until(gate,[open,held],3000,500).progress,0)
+    assert.equal(until(gate,[left,right],3550,130).hint,'Pronto')
+    assert.equal(until(gate,[menu],3700,450).choice,'yes')
+  }
+})
+
 test('calibrazione continua di entrambe le mani e soglia personale di distanza',()=>{
   const gate = new Gate()
   for (let t=0;t<650;t+=50) assert.ok(!gate.calibrate([left,right],t).ready)
@@ -127,4 +143,74 @@ test('il segnale di rilascio indica il lato corretto e richiede il palmo che ha 
     assert.ok(until(gate,[wrong],500,200).hint.endsWith(side))
     assert.equal(until(gate,[correct],750,150).hint,'Pronto')
   }
+})
+
+test('calibrazione e cambio del formato non accreditano i fotogrammi della geometria precedente',()=>{
+  const sensor = (h:Hand,aspect:number,factor=.5):Hand=>({
+    ...h,aspect,points:h.points.map(({x,y,z})=>({
+      x:.5+(x-.5)*factor,y:.5+(y-.5)*aspect*factor,z:z*factor,
+    })),
+  })
+  const gate = new Gate()
+  const wide = [sensor(left,16/9), sensor(right,16/9)]
+  for(let t=0;t<=650;t+=50) assert.equal(gate.calibrate(wide,t).ready,t===650)
+  const vertical = [sensor(yes,9/16)]
+  // Same physical hand even though its measured height in normalized Y has shrunk.
+  until(gate,vertical,700,400)
+  const changed = [sensor(yes,16/9)]
+  assert.equal(gate.update(changed,1150,false).progress,0)
+  assert.equal(gate.update(vertical,1200,false).progress,0)
+  assert.equal(until(gate,vertical,1250,400).choice,'yes')
+  gate.reset()
+  assert.equal(until(gate,[sensor(yes,16/9,.16)],2000,600).progress,0)
+})
+
+test('rigetta punti incompleti, non numerici o coincidenti anche con una classificazione dichiarata',()=>{
+  for (const bad of [
+    {...yes,points:yes.points.slice(1)},
+    {...yes,points:yes.points.map(p=>({...p,z:NaN}))},
+    {...yes,points:yes.points.map(()=>yes.points[0])},
+    {...yes,aspect:0}, {...yes,aspect:Infinity},
+  ]) {
+    const gate = new Gate()
+    until(gate,[yes],0,400)
+    assert.equal(gate.update([bad],450,false).progress,0)
+    assert.equal(gate.update([yes],500,false).progress,0)
+    assert.equal(gate.calibrate([{...bad,gesture:'open'},right],550).progress,0)
+  }
+  const collapsed = pose('no')
+  collapsed.points[16] = collapsed.points[15]
+  assert.equal(recognize(collapsed.points),'none')
+  assert.equal(until(new Gate(),[yes,{...yes,side:'right'}],0,850,true).progress,0)
+})
+
+test('né un gesto interrotto dalla pausa né una mano di rilascio che cambia lato possono confermare',()=>{
+  const gate = new Gate()
+  until(gate,[yes],0,400)
+  gate.reset(true)
+  assert.equal(until(gate,[yes],450,550).progress,0)
+  gate.update([left],1050,false)
+  gate.update([left],1150,false)
+  gate.update([right],1200,false)
+  assert.equal(until(gate,[yes],1250,500).progress,0)
+  until(gate,[left],1800,150)
+  assert.equal(until(gate,[no],2000,450).choice,'no')
+})
+
+test('un timestamp duplicato o in ritardo scarta la conferma in corso',()=>{
+  const gate = new Gate()
+  until(gate,[yes],100,400)
+  for(const time of [500,420,430,480,500,550]) assert.equal(gate.update([yes],time,false).progress,0)
+  assert.equal(until(gate,[yes],600,400).choice,'yes')
+})
+
+test('l’assenza prolungata della mano suggerisce luce frontale e non fa avanzare il voto',()=>{
+  const gate = new Gate()
+  assert.match(gate.calibrate([],0).hint,/luce/)
+  until(gate,[yes],50,400)
+  const missing=until(gate,[],500,2000)
+  assert.equal(missing.progress,0)
+  assert.match(missing.hint,/Illumina/)
+  assert.equal(gate.update([yes],2550,false).progress,0)
+  assert.equal(gate.update([],2600,false).hint,'Mani fuori campo')
 })

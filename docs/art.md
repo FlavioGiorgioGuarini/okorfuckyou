@@ -1,6 +1,9 @@
 # Maschera, tunnel e guanti
 
-Il volto, i guanti, le architetture e i materiali sono originali per questo gioco. [Lo script di modellazione](../tools/art-mask.py) costruisce la testa in Blender. Il file [maschera.glb](../public/art/maschera.glb) contiene anche una deformazione animata di sei secondi, attivata da Three.js. La scena genera sul momento gli occhi, le ferite, i denti, il filo, l'ago e le superfici a grana grossa. Nessuna fotografia viene usata per il volto o i guanti.
+Il volto, i guanti, le architetture e i materiali sono originali per questo gioco. Dalla 1.1.0 sono in uso i tre livelli di dettaglio di [volto](../public/art/v2/) e il rig di [Blender](../tools/face-build.py). Ogni fotogramma usa la cronologia della partita e l’orologio audiovisivo. La [regia](nightmare.md) descrive i nuovi materiali, la cinepresa e i contatti.
+
+## Versione 1.0 mantenuta per le sessioni aperte
+ [Lo script di modellazione](../tools/art-mask.py) costruisce la testa in Blender. Il file [maschera.glb](../public/art/maschera.glb) contiene anche una deformazione animata di sei secondi, attivata da Three.js. La scena genera sul momento gli occhi, le ferite, i denti, il filo, l'ago e le superfici a grana grossa. Nessuna fotografia viene usata per il volto o i guanti.
 
 Il primo GLB, esportato con Blender 5.3.1, misura 163.604 byte. Il suo SHA-256 è `c2c078a677c61997da3ed4bd432286da1c27c7a71ea1746bdf967e409a26bfed`. Per una nuova versione del modello, esportarlo con un nome nuovo e conservare il precedente per le sessioni attive. Il comando seguente rigenera il modello nella copia di sviluppo.
 
@@ -45,3 +48,9 @@ Con `--bench` il test misura la scena isolata dal tracciamento, dalla musica e d
 | 550 × 310 | 60,0 | 16,7 ms |
 
 La prova usa pose simulate e misura il ritmo dei callback del browser. La velocità di una partita con webcam e le prestazioni su dispositivi mobili richiedono misure separate.
+
+## Confronto con Nightmare Edition
+
+I dati della sezione precedente riguardano il volto della serie 1.0. Con il nuovo [rig facciale](face.md) il campione più denso durante le scelte ha 57.700 triangoli, 17 chiamate e 690 particelle. Si contano anche i passaggi delle ombre. La verifica del colore dei guanti nelle quattro pose ha dato la stessa progressione da 0 a 14 morti. Per confrontare i costi in isolamento vedi [le istruzioni di misura](nightmare.md).
+
+Negli epiloghi, il disegno dei guanti risolve le lunghezze delle falangi dopo la fusione con il gesto del giocatore. La regia mantiene Lea e la leva dietro il polso. Il passo degli altri superstiti e del corridore in senso inverso è riferito alle coordinate di proiezione. Nei 94.560 campioni del test delle traiettorie, 52.956 sono in appoggio. La prova verifica il contatto fra piede e ombra e l'immobilità del punto portante nelle finestre di sostegno.

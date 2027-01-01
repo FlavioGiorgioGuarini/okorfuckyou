@@ -2,6 +2,8 @@ export type Point = { x: number, y: number, z: number }
 export type Choice = 'yes' | 'no'
 export type Hand = {
   points: Point[]
+  /** Width / height of the actual inference frame. Unit-square for synthetic poses. */
+  aspect?: number
   side: 'left' | 'right'
   gesture: Choice | 'open' | 'none'
 }
@@ -10,14 +12,58 @@ function distance(a: Point, b: Point, depth = 1) {
   return Math.hypot(a.x - b.x, a.y - b.y, (a.z - b.z) * depth)
 }
 
+export function validLandmarks(points: Point[], aspect = 1) {
+  if (!Number.isFinite(aspect) || aspect <= 0 || !Array.isArray(points) || points.length !== 21) return false
+  for (const p of points) {
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z) ||
+        p.x < 0 || p.y < 0 || p.x > 1 || p.y > 1) return false
+  }
+  return true
+}
+
+function palmSize(hand: Hand) {
+  const wrist = hand.points[0], knuckle = hand.points[9]
+  return Math.hypot(wrist.x - knuckle.x, (wrist.y - knuckle.y) / (hand.aspect ?? 1))
+}
+
+function usable(hand: Hand) {
+  return (hand.side === 'left' || hand.side === 'right') &&
+    validLandmarks(hand.points, hand.aspect) && palmSize(hand) > 0
+}
+
+/** Raw, mirrored landmarks. No filtering, interpolation or cutscene data in this path. */
+export function cameraHands(landmarks: Point[][], width: number, height: number): Hand[] {
+  const aspect = width / height
+  // Do not turn a malformed second detection into an apparent single-hand vote.
+  if (!Number.isFinite(aspect) || width <= 0 || height <= 0 || landmarks.length > 2 ||
+      !landmarks.every(points => validLandmarks(points, aspect))) return []
+  const hands = landmarks.map<Hand>(hand => {
+    const points = hand.map(({x,y,z}) => ({ x: 1 - x, y, z }))
+    return { points, aspect, side: points[9].x < .5 ? 'left' : 'right', gesture: recognize(points, aspect) }
+  })
+  // Screen side drives the mirrored gloves. Reject coincident or crossing detections.
+  if (hands.length === 2) {
+    hands.sort((a,b) => a.points[9].x - b.points[9].x)
+    hands[0].side = 'left'
+    hands[1].side = 'right'
+    if (hands[1].points[9].x - hands[0].points[9].x < .1) {
+      hands[0].gesture = hands[1].gesture = 'none'
+    }
+  }
+  return hands
+}
+
 /** The landmarks use image width as depth unit. Correct for a non-square camera. */
 export function recognize(points: Point[], aspect = 1): Hand['gesture'] {
-  if (points.length !== 21 || !Number.isFinite(aspect) || aspect <= 0 ||
-    points.some(p => !Number.isFinite(p.x+p.y+p.z) || p.x < 0 || p.y < 0 || p.x > 1 || p.y > 1)) return 'none'
+  if (!validLandmarks(points, aspect)) return 'none'
   const p = points.map(({x,y,z}) => ({x, y: y / aspect, z}))
   const d = (a: number,b: number,depth = 1) => distance(p[a],p[b],depth)
   const scale = (d(0,9) + d(5,17)) / 2
-  if (scale < .035 || d(5,17,0) < .38 * scale) return 'none'
+  if (!Number.isFinite(scale) || scale < .035 || d(5,17,0) < .38 * scale || d(0,9,0) < .38 * scale) return 'none'
+  // Reject collapsed joints before evaluating the pose, including the curled fingers.
+  for (let i=1;i<=20;i++) {
+    if (d(i, i%4===1 ? 0 : i-1) < .018 * scale) return 'none'
+  }
   const up = (tip: number) => {
     const base = tip - 3
     const length = d(base,base+1) + d(base+1,base+2) + d(base+2,tip)
@@ -51,17 +97,26 @@ export class Gate {
   private locked = false
   private need = new Set<Hand['side']>()
   private palm = 0
+  private lostAt?: number
 
   reset(requireRelease = false) {
     this.key = ''
     this.last = -Infinity
     this.locked = requireRelease
+    this.lostAt = undefined
     if (!requireRelease) this.need.clear()
   }
 
+  resetAfterSkip() {
+    // Both hands signed the skip, even if a single hand entered the cutscene.
+    this.reset(true)
+    this.need.add('left')
+    this.need.add('right')
+  }
+
   private hold(key: string, time: number, ms: number) {
-    if (!Number.isFinite(time)) { this.key = ''; return 0 }
-    if (key !== this.key || time - this.last > MAX_GAP || time <= this.last) {
+    if (!Number.isFinite(time) || time <= this.last) { this.key = ''; return 0 }
+    if (key !== this.key || time - this.last > MAX_GAP) {
       this.key = key
       this.began = time
     }
@@ -71,15 +126,16 @@ export class Gate {
 
   calibrate(hands: Hand[], time: number) {
     const ok = hands.length === 2 && hands[0].side !== hands[1].side &&
-      hands.every(h => h.gesture === 'open' && h.points.length === 21) &&
+      hands.every(h => h.gesture === 'open' && usable(h)) && hands[0].aspect === hands[1].aspect &&
       Math.abs(hands[0].points[9].x - hands[1].points[9].x) > .17
     if (!ok) {
       this.key = ''
       this.palm = 0
-      return { progress: 0, ready: false, hint: 'Mostra entrambi i palmi aperti e separati' }
+      return { progress: 0, ready: false, hint: hands.length
+        ? 'Mostra entrambi i palmi aperti e separati' : 'Mostra i palmi in buona luce' }
     }
-    const progress = this.hold('calibration', time, 650)
-    const size = hands.reduce((sum,h) => sum + distance(h.points[0],h.points[9],0),0) / 2
+    const progress = this.hold('calibration'+hands[0].aspect, time, 650)
+    const size = (palmSize(hands[0]) + palmSize(hands[1])) / 2
     this.palm = this.palm && progress ? .8*this.palm + .2*size : size
     return { progress, ready: progress >= 1, hint: 'Tieni i palmi fermi' }
   }
@@ -89,10 +145,16 @@ export class Gate {
       this.key = ''
       return idle(hint)
     }
-    if (!hands.length) return invalid('Mani fuori campo')
-    if (hands.length > 2 || (hands.length === 2 && hands[0].side === hands[1].side)) return invalid('Separa le mani')
-    if (this.palm && hands.some(h => h.points.length !== 21 ||
-      distance(h.points[0],h.points[9],0) < this.palm*.41)) return invalid('Avvicina le mani')
+    if (!hands.length) {
+      this.lostAt ??= time
+      return invalid(time-this.lostAt > 1800 ? 'Illumina le mani e torna in campo' : 'Mani fuori campo')
+    }
+    this.lostAt = undefined
+    if (hands.length > 2 || !hands.every(usable)) return invalid('Gesto incerto')
+    if (hands.length === 2 && (hands[0].side === hands[1].side || hands[0].aspect !== hands[1].aspect ||
+        Math.abs(hands[0].points[9].x - hands[1].points[9].x) < .1)) return invalid('Separa le mani')
+    if (this.palm && hands.some(h => palmSize(h) < this.palm*.41)) return invalid('Avvicina le mani')
+    const signature = hands.map(h => h.side+h.gesture).sort().join() + '@' + (hands[0].aspect ?? 1)
     if (this.locked) {
       const released = hands.every(h => h.gesture === 'open') &&
         [...this.need].every(s => hands.some(h => h.side === s))
@@ -100,7 +162,7 @@ export class Gate {
         : this.need.has('left') ? 'Riapri il palmo a sinistra'
         : this.need.has('right') ? 'Riapri il palmo a destra' : 'Riapri il palmo'
       if (!released) return invalid(cue)
-      if (this.hold('release',time,130) === 1) this.reset(false)
+      if (this.hold('release'+signature,time,130) === 1) this.reset(false)
       return idle(this.locked ? cue : 'Pronto')
     }
     if (hands.some(h => h.gesture === 'none')) return invalid('Gesto incerto')
@@ -109,7 +171,6 @@ export class Gate {
     if (pair && votes.length !== 2) return invalid('Fai lo stesso gesto con entrambe le mani')
     if (!votes.length) return invalid('Scegli')
     const choice = votes[0].gesture as Choice
-    const signature = hands.map(h => h.side+h.gesture).sort().join()
     const progress = this.hold(String(pair)+signature,time,pair ? 700 : 450)
     if (progress === 1) {
       this.need = new Set(votes.map(h => h.side))

@@ -1,6 +1,9 @@
 import { downbeat, LOOP_BEATS, markerPulse, score, secondsPerBeat } from './sound/timing'
 import { foley, type Cue } from './sound/foley'
 import { CutClock, recallTime } from './sound/recall'
+import { rescueRate, rescueVoice } from './sound/rescue'
+import { introduction, threshold, type CuePoint } from './sound/direction'
+import type { Reaction } from './reactions'
 
 type Transport = {
   source: AudioBufferSourceNode
@@ -11,13 +14,13 @@ type Transport = {
 }
 
 const levelsOff = {kick:0, bass:0, high:0, beat:0}
-const file = (track: number) => (import.meta.env?.BASE_URL ?? './') + 'sound/v1/' + String(track).padStart(2,'0') + '.flac'
+const file = (track: number, version: 1|2) => (import.meta.env?.BASE_URL ?? './') + 'sound/v'+version+'/' + String(track).padStart(2,'0') + '.flac'
 
 const retryAfter = [800, 2200]
 
 // Measure network inactivity, not total time. A slow stream that makes progress
 // keeps its original request and does not compete with its own retry.
-async function download(track: number, request: AbortController) {
+async function download(track: number, request: AbortController, version:1|2=1) {
   let timeout: ReturnType<typeof setTimeout>
   const renew = () => {
     clearTimeout(timeout)
@@ -26,7 +29,7 @@ async function download(track: number, request: AbortController) {
   renew()
   try {
     const {signal} = request
-    const response = await fetch(file(track), {credentials:'omit',signal})
+    const response = await fetch(file(track,version), {credentials:'omit',signal})
     if (!response.ok) throw Object.assign(new Error('HTTP '+response.status), {status:response.status})
     renew()
     if (!response.body || typeof TransformStream==='undefined') return await response.arrayBuffer()
@@ -44,6 +47,18 @@ export class Sound {
   private ctx?: AudioContext
   private bus!: DynamicsCompressorNode
   private fft!: AnalyserNode
+  private music?: GainNode
+  private scoreVolume?: GainNode
+  private effects?: GainNode
+  private trim?: GainNode
+  private volumes=[1,1,1]
+  private reduced=false
+  private inEntry=false
+  private prologue?: {number:number,points:CuePoint[],cursor:number}
+  private reaction?: {clock:CutClock,start:number,key:number}
+  private vocalPair = -1
+  private vocals = new Map<number,AudioBuffer>()
+  private vocalRequests = new Map<number,AbortController>()
   private spectrum = new Uint8Array(512)
   private buffers = new Map<number, Promise<AudioBuffer>>()
   private downloads = new Map<number, AbortController>()
@@ -52,6 +67,8 @@ export class Sound {
   private sfx = new Map<string, AudioBuffer>()
   private lost = new Set<number>()
   private voices = new Map<AudioBufferSourceNode, GainNode>()
+  private starts = new WeakMap<AudioBufferSourceNode,number>()
+  private cancelWake?: () => void
   private cut = new CutClock()
   private previousClock = -1
   private current?: Transport
@@ -78,7 +95,23 @@ export class Sound {
       this.fft.smoothingTimeConstant = .39
       this.fft.minDecibels = -85
       this.fft.maxDecibels = -15
-      this.bus.connect(this.fft).connect(ctx.destination)
+      this.music = ctx.createGain()
+      this.scoreVolume=ctx.createGain()
+      this.effects=ctx.createGain()
+      this.trim=ctx.createGain()
+      this.music.connect(this.scoreVolume).connect(this.bus)
+      this.effects.connect(this.bus)
+      this.scoreVolume.gain.value=this.volumes[1]
+      this.effects.gain.value=this.volumes[2]
+      this.trim.gain.value=.84*this.volumes[0]
+      // Unity slope up to 0.75. Soft limiting before the master trim, with
+      // inter-sample headroom, applies equally to score, Foley and the creature.
+      const ceiling=ctx.createWaveShaper()
+      ceiling.curve=Float32Array.from({length:4097},(_,i)=>{
+        const x=i/2048-1
+        return Math.abs(x)<.75 ? x : Math.sign(x)*(.75+.23*Math.tanh((Math.abs(x)-.75)/.23))
+      })
+      this.bus.connect(ceiling).connect(this.trim).connect(this.fft).connect(ctx.destination)
       this.clock = setInterval(() => this.remember(), 66)
     }
     if (this.paused) return
@@ -86,6 +119,35 @@ export class Sound {
     if (!this.current && !this.pending) this.play(this.wanted)
     // An autoplay-blocked resume can remain pending indefinitely.
     void resumed.catch(() => {})
+  }
+
+  mix(master:number, music:number, effects:number, reduced=false) {
+    this.reduced=reduced
+    this.volumes=[master,music,effects*(reduced ? .68 : 1)]
+      .map(x=>Number.isFinite(x) ? Math.min(1,Math.max(0,x)) : 0)
+    const now=this.ctx?.currentTime ?? 0
+    this.trim?.gain.setTargetAtTime(.84*this.volumes[0],now,.012)
+    this.scoreVolume?.gain.setTargetAtTime(this.volumes[1],now,.012)
+    this.effects?.gain.setTargetAtTime(this.volumes[2],now,.012)
+  }
+
+  entry(replay:boolean) {
+    if (!this.ctx || this.paused || this.ctx.state!=='running') return
+    this.fadeVoices()
+    this.inEntry=true
+    const base=this.ctx.currentTime
+    for (const [at,name,index,gain,pan] of threshold(replay)) {
+      this.oneShot(name,index,base+at,gain,pan)
+    }
+  }
+
+  intro(number:number,duration=14,previousTorn:number[]=[]) {
+    this.prologue={number,points:introduction(number,duration,previousTorn),cursor:0}
+    // The penultimate introduction withdraws all music until the next scene.
+    if (number===13 && this.music && this.ctx) {
+      this.music.gain.cancelScheduledValues(this.ctx.currentTime)
+      this.music.gain.setTargetAtTime(0,this.ctx.currentTime,.075)
+    }
   }
 
   private read(track: number) {
@@ -107,15 +169,42 @@ export class Sound {
     return promise
   }
 
+  private prepareVoices(index: number) {
+    const ctx = this.ctx
+    if (!ctx || index===this.vocalPair) return
+    this.vocalPair=index
+    for (const request of this.vocalRequests.values()) request.abort()
+    this.vocalRequests.clear()
+    this.vocals.clear()
+    if (index<0 || index>=14) return
+    for (const key of [2*index,2*index+1]) {
+      const request = new AbortController()
+      this.vocalRequests.set(key,request)
+      void download(key,request,2)
+        .then(data => ctx.decodeAudioData(data))
+        .then(buffer => {
+          if (!request.signal.aborted && this.ctx===ctx) this.vocals.set(key,buffer)
+        })
+        .catch(() => { /* rescueVoice follows the same score without a connection. */ })
+        .finally(() => {
+          if (this.vocalRequests.get(key)===request) this.vocalRequests.delete(key)
+        })
+    }
+  }
+
   play(track: number) {
     if (!score[track]) throw new RangeError('Brano sconosciuto')
+    this.cancelWake?.()
     if (track!==this.wanted) {
+      if (this.prologue || this.inEntry) this.skipCut()
       this.cut = new CutClock()
+      this.reaction = undefined
       this.previousClock = -1
       if (track>=16 || this.wanted>=16) this.fadeVoices()
     }
     if (track===0) this.reset()
     this.wanted = track
+    this.prepareVoices(track===1 ? 0 : track>=2 && track<=15 ? track-2 : -1)
     clearTimeout(this.retry)
     this.deferred = undefined
     const revision = ++this.revision
@@ -188,7 +277,7 @@ export class Sound {
     // Compensate for fractional-sample rounding so the OSSIA beat grid stays exact.
     const seconds = secondsPerBeat(track)
     source.playbackRate.value = buffer.duration / (LOOP_BEATS*seconds)
-    source.connect(gain).connect(this.bus)
+    source.connect(gain).connect(this.music ?? this.bus)
     source.start(start)
     // Native looping continues even when JS stalls.
     this.pending = {start, source, gain, seconds, track}
@@ -211,8 +300,9 @@ export class Sound {
     gain.gain.value = volume
     const panner = ctx.createStereoPanner()
     panner.pan.value = pan
-    source.connect(gain).connect(panner).connect(this.bus)
+    source.connect(gain).connect(panner).connect(this.effects ?? this.bus)
     source.start(at)
+    this.starts.set(source,at)
     this.voices.set(source,gain)
     source.onended = () => this.voices.delete(source)
   }
@@ -220,11 +310,108 @@ export class Sound {
   private fadeVoices() {
     const now = this.ctx?.currentTime ?? 0
     for (const [source,gain] of this.voices) {
+      // A scheduled attack must not sound inside the fade of a skipped cut.
+      if ((this.starts.get(source) ?? -1)>=now) {
+        source.stop(now)
+        continue
+      }
       gain.gain.setValueAtTime(gain.gain.value,now)
       gain.gain.linearRampToValueAtTime(0,now+.03)
       source.stop(now+.03)
     }
     this.voices.clear()
+  }
+
+  /** The face samples the same timeline as the unpitched master. */
+  react(r: Reaction) {
+    if(this.reaction?.key===r.key) return
+    this.cancelWake?.()
+    const ctx=this.ctx
+    const clock=new CutClock()
+    this.reaction={clock,start:0,key:r.key}
+    if (!ctx || this.paused || ctx.state!=='running') {
+      if (r.dead) this.lost.add(r.index)
+      clock.update(0,false)
+      if (ctx && !this.paused && ctx.state!=='closed') this.waitForWake(ctx,r)
+      return
+    }
+    this.voice(ctx,r,0)
+  }
+
+  // resume() is asynchronous. Let graphics advance normally, and take only the
+  // leading edge of a prompt wake-up. Never replay a stale verdict later.
+  private waitForWake(ctx:AudioContext, r:Reaction) {
+    const revision=this.revision, event=this.reaction!, deadline=performance.now()+80
+    const wake=()=>{
+      if (ctx.state!=='running') return
+      cancel()
+      if (this.paused || this.ctx!==ctx || this.revision!==revision || this.reaction!==event ||
+          performance.now()>deadline || event.clock.seconds>.08) return
+      this.voice(ctx,r,event.clock.seconds+.012)
+    }
+    const cancel=()=>{
+      clearTimeout(timer)
+      ctx.removeEventListener('statechange',wake)
+      if (this.cancelWake===cancel) this.cancelWake=undefined
+    }
+    const timer=setTimeout(cancel,80)
+    this.cancelWake=cancel
+    ctx.addEventListener('statechange',wake)
+  }
+
+  private voice(ctx:AudioContext,r:Reaction,offset:number) {
+    this.fadeVoices()
+    let buffer=this.vocals.get(r.key)
+    if (!buffer) {
+      const pcm=rescueVoice(r)
+      buffer=ctx.createBuffer(1,pcm.length,rescueRate)
+      buffer.copyToChannel(pcm,0)
+    }
+    this.effect(r.dead?'death':'save',r.index)
+    const source=ctx.createBufferSource(), gain=ctx.createGain()
+    source.buffer=buffer
+    source.playbackRate.value=r.rate
+    gain.gain.value=r.gain
+    source.connect(gain).connect(this.effects ?? this.bus)
+    const start=this.reaction!.start=ctx.currentTime+.012
+    const bed=this.music?.gain
+    if (bed) {
+      bed.cancelScheduledValues(ctx.currentTime)
+      bed.setValueAtTime(bed.value,ctx.currentTime)
+      bed.linearRampToValueAtTime(.57,start+.078)
+      bed.setValueAtTime(.57,start+2.81)
+      bed.linearRampToValueAtTime(1,start+3.38)
+    }
+    source.start(start,offset*r.rate)
+    this.starts.set(source,start)
+    this.voices.set(source,gain)
+    source.onended=()=>this.voices.delete(source)
+    this.prepareVoices(r.index+1)
+  }
+
+  resultTime(rawAge:number) {
+    if (!this.reaction) return rawAge
+    const {clock,start}=this.reaction
+    if (this.paused) return clock.seconds
+    const running=this.ctx?.state==='running'
+    const elapsed=running ? Math.max(0,this.ctx!.currentTime-start) : undefined
+    return clock.update(rawAge,running,elapsed)
+  }
+
+  skipCut() {
+    this.cancelWake?.()
+    this.cut.nextCue=14
+    this.prologue=undefined
+    this.inEntry=false
+    this.fadeVoices()
+    this.reaction=undefined
+    const now=this.ctx?.currentTime ?? 0
+    const bed=this.music?.gain
+    if (bed) {
+      bed.cancelScheduledValues(now)
+      bed.setValueAtTime(bed.value,now)
+      bed.linearRampToValueAtTime(1,now+.03)
+    }
   }
 
   /** age is an independent, pause-aware graphics clock in seconds. */
@@ -238,6 +425,15 @@ export class Sound {
     const seconds = this.cut.update(age,running,elapsed)
     const moving = now>this.previousClock
     this.previousClock = now
+    const intro=this.prologue
+    if (this.wanted===1 && intro && running && moving && !this.cut.waiting) {
+      while (intro.cursor<intro.points.length) {
+        const [at,name,index,volume,pan]=intro.points[intro.cursor]
+        if (at>seconds+.15) break
+        intro.cursor++
+        if (at>=seconds-.065) this.oneShot(name,index,now+Math.max(0,at-seconds),volume,pan)
+      }
+    }
     if (this.wanted>=16 && running && moving && !this.cut.waiting && seconds<24) {
       // Only a short lookahead. An interrupted frame never queues a pile of old calls.
       while (this.cut.nextCue<14) {
@@ -253,10 +449,11 @@ export class Sound {
     return seconds
   }
 
-  effect(name: Exclude<Cue,'echo'>, index: number) {
+  effect(name: 'stitch'|'save'|'death'|'confirm', index: number) {
+    if (name==='stitch' && this.prologue?.number===13 && index!==13) return
     index = Math.max(0,Math.min(13,index|0))
     if (name==='death') this.lost.add(index)
-    if (!this.ctx || this.paused) return
+    if (!this.ctx || this.paused || this.ctx.state!=='running') return
     const volume = {stitch:.21, save:.29, death:.39, confirm:.13}[name]
     this.oneShot(name,index,this.ctx.currentTime,volume,name==='stitch' ? (index-6.5)/12 : 0)
     if (name==='death') this.oneShot('echo',index,this.ctx.currentTime+.34,.23,index%2 ? .52 : -.52)
@@ -266,11 +463,17 @@ export class Sound {
     if (this.paused || !this.ctx || this.ctx.state!=='running') return
     const now = this.ctx.currentTime
     const current = this.advance(now)
-    if (!current || this.wanted>=16 || !this.lost.size) return
+    if (!current || this.wanted<2 || this.wanted>=16 || this.reaction) return
     const tick = Math.floor((now+.13-current.start)/current.seconds)
     if (tick===this.lastTick) return
     this.lastTick = tick
-    if (tick%2===0) {
+    if (tick%8===1 && !this.reduced) {
+      const stage=this.wanted-2
+      const near=.11+stage*.004
+      this.oneShot(tick%24===17 ? 'whisper':'breath',stage,
+        Math.max(now,current.start+tick*current.seconds),near,stage%2 ? .37 : -.37)
+    }
+    if (tick%2===0 && this.lost.size) {
       // Rotate across scene changes. Short decisions must not starve any victim.
       const person = [...this.lost][this.nextVoice++%this.lost.size]
       this.oneShot('echo',person,Math.max(now,current.start+tick*current.seconds),.115,person%2 ? .77 : -.77)
@@ -300,6 +503,7 @@ export class Sound {
   }
 
   pause(value: boolean) {
+    if (value) this.cancelWake?.()
     this.paused = value
     const ctx = this.ctx
     if (ctx) void (value ? ctx.suspend() : ctx.resume()).catch(() => {})
@@ -314,8 +518,9 @@ export class Sound {
     this.lost.clear()
     this.nextVoice = 0
     this.lastTick = -1
-    for (const v of this.voices.keys()) v.stop()
-    this.voices.clear()
+    this.skipCut()
+    this.cut=new CutClock()
+    this.previousClock=-1
   }
 
   dispose() {
@@ -326,6 +531,8 @@ export class Sound {
     this.downloads.clear()
     ++this.revision
     this.reset()
+    this.prepareVoices(-1)
+    this.music=this.effects=this.scoreVolume=this.trim=undefined
     this.buffers.clear()
     this.sfx.clear()
     void this.ctx?.close()

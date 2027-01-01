@@ -1,5 +1,5 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision'
-import { recognize, type Point } from './gesture'
+import { cameraHands } from './gesture'
 
 let model: HandLandmarker
 type Input = { base: string } | { frame: ImageBitmap, time: number, epoch: number }
@@ -36,20 +36,7 @@ self.onmessage = async ({ data }: MessageEvent<Input>) => {
     }
     const { frame, time, epoch } = data
     const result = model.detectForVideo(frame, time)
-    const hands = result.landmarks.map(hand => {
-      const points: Point[] = hand.map(({x,y,z}) => ({ x: 1 - x, y, z }))
-      const gesture = recognize(points, frame.width / frame.height)
-      return { points, side: points[9].x < 0.5 ? 'left' : 'right', gesture }
-    })
-    // Screen side, not estimated anatomical handedness, drives the mirrored gloves.
-    if (hands.length === 2) {
-      hands.sort((a,b) => a.points[9].x - b.points[9].x)
-      hands[0].side = 'left'
-      hands[1].side = 'right'
-      if (hands[1].points[9].x - hands[0].points[9].x < .1) {
-        hands[0].gesture = hands[1].gesture = 'none'
-      }
-    }
+    const hands = cameraHands(result.landmarks, frame.width, frame.height)
     self.postMessage({ hands, time, epoch })
   } catch {
     self.postMessage({ failed: true })

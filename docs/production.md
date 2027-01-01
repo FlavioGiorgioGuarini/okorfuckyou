@@ -22,7 +22,7 @@ node tools/qa.mjs chrome all
 node tools/qa.mjs webkit ui
 ```
 
-Il test UI controlla dodici formati, comprese le altezze ridotte a 260 e 280 px dalle barre mobili, la rotazione e il permesso negato. Il percorso `all` sostituisce webcam e risposte del worker nel solo browser di prova, accorcia le attese grafiche e percorre i tre finali. Verifica anche che un consenso tardivo spenga il flusso scaduto, che la disconnessione a metà voto preservi la domanda corrente e il conteggio e che alla fine si chiudano webcam e worker. I test su immagini pubbliche usano il worker reale e conservano le durate di gioco. Le foto restano fuori dal repository.
+Il test UI controlla dodici formati, comprese le altezze ridotte a 260 e 280 px dalle barre mobili, la rotazione e il permesso negato. Il percorso `all` sostituisce webcam e risposte del worker nel solo browser di prova, percorre i tre finali e verifica la persistenza. In locale puoi usare `QA_REALTIME=1` per mantenere la durata dei risultati, come nel controllo richiesto dal workflow su Ubuntu. Verifica anche che un consenso tardivo spenga il flusso scaduto, che la disconnessione a metà voto preservi la domanda corrente e il conteggio e che alla fine si chiudano webcam e worker. I test su immagini pubbliche usano il worker reale e conservano le durate di gioco. Le foto restano fuori dal repository.
 
 Per una nuova versione aggiorna il numero in package.json e il lockfile. Conserva gli asset pubblici preesistenti. Usa percorsi diversi per i nuovi modelli, campioni, shader compilati o altri file permanenti. Dopo le prove su dist, `node tools/release.mjs --freeze` scrive un elenco SHA-256 per quella versione, senza sovrascrivere i precedenti.
 

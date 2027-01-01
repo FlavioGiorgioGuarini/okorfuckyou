@@ -1,4 +1,4 @@
-# OK OR FUCK YOU
+# OK OR FUCK YOU · NIGHTMARE EDITION
 
 [Entra nel tunnel](https://flaviogiorgioguarini.github.io/okorfuckyou/)
 
@@ -12,7 +12,9 @@ Appoggia il telefono in orizzontale o usa una webcam frontale. Inquadra entrambe
 - **No** — alza soltanto il medio.
 - Mantieni il gesto per 450 ms. Quando vedi due sagome servono due gesti uguali per 700 ms. Riapri i palmi nello stesso punto prima di rispondere di nuovo.
 - Leggi l'esito accanto al gesto. Un sì può uccidere. Puoi aspettare quanto vuoi.
-- Alla fine usa OK per ripartire o il medio per uscire e spegnere la webcam.
+- Prima di entrare puoi regolare generale, musica ed effetti in **Regolazioni**. Per un dispositivo lento, prova **Leggera** con limite a 30 fps. In verticale su smartphone la partita si ferma.
+- Per saltare un’introduzione già vista o un epilogo mostra entrambi i palmi per un istante. Alza poi le mani con i soli medi tesi e mantieni per 1,4 secondi. Riapri i palmi per sbloccare le decisioni.
+- Alla fine del ritorno di quattro secondi usa OK per ripartire o il medio per uscire e spegnere la webcam.
 
 Se la grafica si interrompe, attendi il ripristino tenendo le mani aperte. La scelta in corso viene annullata. Se la videocamera si scollega, **RIPROVA** riattiva la calibrazione e conserva le scelte già confermate finché la pagina rimane aperta.
 
@@ -27,8 +29,11 @@ npm run build
 npm run preview
 ```
 
-La base di Vite è `/okorfuckyou/`. La consegna è statica. I dati della partita rimangono in memoria fino al ricaricamento. I controlli sintetici vivono negli strumenti di QA e sono esclusi da `dist`.
+La base di Vite è `/okorfuckyou/`. La consegna è statica. La cronologia della partita resta in RAM. Il browser ricorda solo dati narrativi per le corse successive. Il contatore avanza dopo l’ultima decisione. **Azzera memoria** prima di entrare cancella i ricordi locali dopo una seconda conferma. I controlli sintetici vivono negli strumenti di QA e sono esclusi da `dist`.
 
+- [Regia e memoria narrativa](docs/nightmare.md)
+- [Rig, sguardo e forme del volto](docs/face.md)
+- [Cronologia delle versioni](CHANGELOG.md)
 - [Scena, GLB e maschere del sangue](docs/art.md)
 - [Webcam, modello e casi di prova](docs/vision.md)
 - [Musica, licenze e importazione di future cover](docs/sound.md)

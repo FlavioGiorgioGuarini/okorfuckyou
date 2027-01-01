@@ -8,6 +8,8 @@ import {FramePacer} from './pacing'
 import {recallTime} from './sound/recall'
 import {resolve,ledger,people,epilogue,callback,type Verdict,type Answer} from './story'
 import {needle,music} from './cues.json'
+import {Director,CutSkip,reels} from './director'
+import {reactionFor,reactionPose,type Reaction} from './reactions'
 
 const el=(id:string)=>document.getElementById(id)!
 const enter=el('enter') as HTMLButtonElement,full=el('full') as HTMLInputElement
@@ -17,6 +19,24 @@ const scene=el('scene'),guide=el('guide'),hint=el('hint'),error=el('error')
 const bar=el('bar').firstElementChild as HTMLElement
 const pad=(n:number)=>String(n).padStart(2,'0')
 const sound=new Sound(),gate=new Gate(),pacer=new FramePacer()
+const skip=new CutSkip(),skipLabel=el('skip'),forget=el('forget') as HTMLButtonElement
+const director=new Director((()=>{try{return window.localStorage}catch{return undefined}})())
+let cue:Reaction|undefined, needsVoice=false, eraseUntil=0
+function resetButton(){
+  forget.hidden=phase!=='entry'||resume!==null||!director.hasMemory
+  forget.textContent='Azzera memoria'
+  eraseUntil=0
+}
+forget.onclick=()=>{
+  if(active||paused||resume||phase!=='entry')return
+  if(performance.now()>eraseUntil){
+    eraseUntil=performance.now()+4000
+    forget.textContent='Confermi?'
+    return
+  }
+  if(!director.reset())error.textContent='Memoria del browser non accessibile.'
+  resetButton()
+}
 const bounds=matchMedia('(orientation: portrait)')
 const mobile=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1||/Android|iPhone|iPad/i.test(navigator.userAgent)
 const handsLabel={yes:'OK',no:'MEDIO',open:'APERTO',none:'?'}
@@ -27,6 +47,14 @@ const title=(s:string)=>'<h2>'+escape(s)+'</h2>'
 const over=(s:string)=>'<small>'+escape(s)+'</small>'
 let phase:WorldState['phase']='entry',world:World
 let time=0,age=0,last=0,quality=mobile?.75:1,paused=false,stitches=0,lastCard=-1
+const preset=el('preset') as HTMLSelectElement
+let maxQuality=1
+preset.onchange=()=>{
+  maxQuality=Number(preset.value)
+  quality=maxQuality
+  pacer.reset()
+  last=frames=measured=stableWindows=0
+}
 let stableWindows=0,measured=0,frames=0,stage=0,active=false,hands:Hand[]=[],history:Verdict[]=[]
 let data=ledger(history),ending:ReturnType<typeof epilogue>|null=null
 let resume:WorldState['phase']|null=null, resumeAge=0
@@ -43,6 +71,13 @@ const tracker=new Tracker(frame,failed,step=>{
   if(!paused&&phase==='calibration')meter(0,waiting[step])
 })
 calm.checked=matchMedia('(prefers-reduced-motion: reduce)').matches
+const levels=['master','music','effects'].map(id=>el(id) as HTMLInputElement)
+function mix(){
+  const [master,score,foley]=levels.map(el=>el.valueAsNumber*.01)
+  sound.mix(master,score,foley,calm.checked)
+}
+for(const input of [...levels,calm])input.oninput=mix
+mix()
 if(!document.fullscreenEnabled||!document.documentElement.requestFullscreen)full.parentElement!.hidden=true
 
 function meter(value:number,text:string){
@@ -56,7 +91,7 @@ function action(yes:string,no:string,pair=false){
 function heading(){
   const p=people[stage]
   const playing=phase==='play'||phase==='result'
-  el('chapter').textContent=playing?pad(stage+1)+' / 14  ·  '+p.place:phase==='intro'?'SUTURA  /  '+pad(stitches):phase==='entry'?'SOTTOSUOLO  /  00':'OK OR FUCK YOU'
+  el('chapter').textContent=playing?pad(stage+1)+' / 14  ·  '+p.place:phase==='intro'?'SUTURA  /  '+pad(stitches):phase==='entry'?'NIGHTMARE EDITION':'OK OR FUCK YOU'
   el('counter').textContent=playing||phase==='ending'||phase==='replay'?pad(data.saves)+' SALVI  /  '+pad(data.deaths)+' MORTI':phase==='intro'?'14 PUNTI':phase==='entry'?'14 PUNTI':'VIDEO LOCALE'
   el('seams').innerHTML=people.map((_,i)=>'<i class="'+(data.torn.includes(i)?'torn':i<(phase==='intro'?stitches:history.length)?'tied':'')+'"></i>').join('')
 }
@@ -64,14 +99,21 @@ function change(next:WorldState['phase'],restore=false){
   phase=next;age=restore?resumeAge:0
   rawAge=restore?resumeRaw:0
   recall=-1
+  resetButton()
+  skip.reset()
+  skipLabel.hidden=phase!=='intro'&&phase!=='ending'
+  skipLabel.style.setProperty('--held','0')
   if(phase==='intro'&&!restore)stitches=0
   document.body.dataset.phase=phase
   el('door').hidden=phase!=='entry'
+  el('mixer').hidden=phase!=='entry'
+  if(phase!=='entry')(el('mixer') as HTMLDetailsElement).open=false
   scene.hidden=phase==='entry'
   guide.hidden=!['calibration','menu','play','replay'].includes(phase)
   scene.innerHTML=''
   el('action').replaceChildren()
   meter(0,phase==='calibration'?'Avvio della videocamera…':'Riapri i palmi')
+  if(phase==='replay'&&age<4)meter(0,'Attendi il ritorno del filo')
   if(phase==='calibration')el('handL').textContent=el('handR').textContent='—'
   heading()
   const p=people[stage]
@@ -86,7 +128,14 @@ function change(next:WorldState['phase'],restore=false){
       action('Entra','Esci')
       break
     case 'intro':
-      if(!restore)sound.play(1)
+      if(!restore){
+        director.begin()
+        sound.play(1)
+        const {id,previousMask}=director.take
+        sound.intro(id+1,14,people.flatMap((_,i)=>previousMask&(1<<i)?[i]:[]))
+      }
+      skipLabel.hidden=!director.take.seen
+      document.body.dataset.reel=String(director.take.id)
       introCard()
       break
     case 'play':
@@ -107,6 +156,7 @@ function change(next:WorldState['phase'],restore=false){
       break
     }
     case 'replay':
+      if(!restore)sound.entry(true)
       scene.innerHTML=over('Vittoria  /  '+ending!.win)+title('Ancora una corsa?')+lines('Ogni mano torna bianca. Ogni nome torna in fondo al tunnel.')
       action('Rigioca','Esci')
       break
@@ -114,7 +164,7 @@ function change(next:WorldState['phase'],restore=false){
 }
 function leave(){
   active=false;tracker.stop();hands=[];gate.reset();history=[];data=ledger(history)
-  ending=null;resume=null;stage=0;stitches=0;sound.play(0)
+  ending=null;resume=null;stage=0;stitches=0;sound.skipCut();sound.play(0);sound.entry(false)
   enter.disabled=false;enter.firstElementChild!.textContent='ENTRA'
   change('entry')
 }
@@ -132,13 +182,15 @@ function choose(v:Answer){
   if(phase==='menu'||phase==='replay'){
     if(v==='no')return leave()
     history=[];stage=0;data=ledger(history);ending=null
-    if(phase==='replay')sound.play(0)
-    sound.effect('confirm',0)
+    if(phase==='replay'){sound.skipCut();sound.play(0)}
     change('intro')
+    sound.effect('confirm',0)
   }else if(phase==='play'){
     const verdict=resolve(stage,v)
     history.push(verdict);data=ledger(history)
-    sound.effect(verdict.dead?'death':'save',stage)
+    cue=reactionFor(stage,verdict.dead,people[stage].pair,history,Number(BigInt(director.take.number)%4294967291n))
+    if(history.length===people.length)director.finish(history)
+    needsVoice=true
     change('result')
   }
 }
@@ -159,6 +211,17 @@ function frame(found:Hand[],now:number){
       if(resume){const next=resume;resume=null;change(next,true);sound.pause(false)}
       else change('menu')
     }
+  }else if((phase==='intro'&&director.take.seen)||phase==='ending'){
+    const amount=skip.feed(hands,now)
+    skipLabel.style.setProperty('--held',String(amount))
+    if(amount===1){
+      sound.skipCut()
+      gate.resetAfterSkip()
+      if(phase==='intro'){stitches=14;change('play')}
+      else change('replay')
+    }
+  }else if(phase==='replay'&&age<4){
+    gate.reset(true)
   }else if(phase==='play'||phase==='menu'||phase==='replay'){
     const r=gate.update(hands,now,phase==='play'&&people[stage].pair)
     meter(r.progress,r.hint)
@@ -173,6 +236,8 @@ function sync(){
   if(stop!==paused){
     paused=stop;hands=[];last=frames=measured=stableWindows=0
     pacer.reset()
+    skip.reset()
+    skipLabel.style.setProperty('--held','0')
     el('handL').textContent=el('handR').textContent='—'
     gate.reset(phase!=='calibration')
     tracker.pause(paused);sound.pause(paused||resume!==null)
@@ -180,10 +245,34 @@ function sync(){
   }
   if(!graphicsLost)world?.resize()
 }
+const echoes=[
+  ['La morte lo fa sorridere','Usa entrambe le mani'],
+  ['Ti ha contato le dita','Da allora non batte ciglio'],
+  ['Ti aspettava a bocca aperta','Adesso tocca a te'],
+  ['La porta non si è mai chiusa','Qualcuno è rimasto qui'],
+  ['Ogni segno ha un nome','Prova a coprirlo'],
+  ['Nessuno si muove','Quasi nessuno'],
+  ['Un lato vuole ridere','L’altro trattiene il fiato'],
+  ['Manca qualcosa fra i denti','Non avvicinare le dita'],
+  ['Li senti ancora?','Adesso conoscono il tuo nome'],
+  ['Puoi tenere le mani ferme','Fa tutto lui'],
+  ['Ha visto il tuo pollice','Ora guarda te'],
+  ['Respira quando respiri tu','Prova a fermarti'],
+  ['','Manca un solo punto'],
+  ['Un giro per ciascuno','Il prossimo è tuo']
+] as const
 function introCard(){
-  scene.innerHTML=stitches>=10?over('Quando vedi due sagome')+title('Usa entrambe le mani')
-    :stitches>=5?over('Il volto non distoglie gli occhi')+title('La morte lo fa sorridere')
-    :over('Reparto sommerso')+title('Una vita per punto')
+  const [chapter,line]=reels[director.take.id]
+  const {id,echo,number,lastWin,previousMask}=director.take
+  const returning=number!=='1'
+  const fates=people.filter((_,i)=>previousMask&(1<<i))
+  const prior=lastWin==='Pacifist'?'Sono usciti tutti':lastWin==='Genocide'?'Non è uscito nessuno':
+    fates.length===1?'Manca una persona':'Mancano '+fates.length+' persone'
+  const memory=echo||((id===3||id===4||id===8||id===13)&&lastWin?prior:chapter)
+  const [middle,end]=echoes[id]
+  scene.innerHTML=stitches>=10?over(returning?chapter:'Quando vedi due sagome')+title(end)
+    :stitches>=5?middle?over(returning?memory:'Una vita per punto')+title(middle):''
+    :over('Corsa '+number.padStart(2,'0')+' / '+chapter)+title(line)
 }
 function runIntro(){
   const times=needle.seconds
@@ -192,7 +281,7 @@ function runIntro(){
     heading()
     if(stitches===5||stitches===10)introCard()
   }
-  if(age>=14){change('play');return 0}
+  if(age>=14){director.watched();gate.reset(true);change('play');return 0}
   const i=stitches
   const start=times[i-1]??0,end=times[i]??14
   const a=i?i-.30:0,b=i===14?14:i+.70
@@ -210,7 +299,10 @@ function memory(){
       '<ol>'+rows.map(v=>'<li class="'+(v.dead?'lost':'')+'"><b>'+v.word+' · '+escape(v.name)+'</b> '+escape(v.memory)+'</li>').join('')+'</ol>'
   }
   let next=-1
-  for(let i=from;i<to;i++)if(age>=recallTime(finalTrack,i))next=i
+  // At 30 Hz choose the frame closest to the scheduled onset of each name.
+  // The audio clock, actual scene duration and gesture deadlines stay untouched.
+  const pictured=age+(quality<=.51?1/60:0)
+  for(let i=from;i<to;i++)if(pictured>=recallTime(finalTrack,i))next=i
   if(next!==recall){
     recall=next
     scene.querySelector('li[aria-current]')?.removeAttribute('aria-current')
@@ -224,13 +316,20 @@ function tick(now:number){
   last=now
   const dt=Math.min(.12,raw)
   rawAge+=dt;time+=dt;measured+=raw;frames++
-  age=phase==='intro'||phase==='ending'?sound.cinematic(rawAge,data.torn):rawAge
+  if(phase==='result'&&needsVoice&&cue){
+    needsVoice=false
+    rawAge=0
+    sound.react(cue)
+  }
+  age=phase==='intro'||phase==='ending'?sound.cinematic(rawAge,data.torn)
+    :phase==='result'?sound.resultTime(rawAge):rawAge
+  if(eraseUntil&&performance.now()>eraseUntil)resetButton()
   if(measured>2){
     const fps=frames/measured
     const next=quality+(fps<42 ? -.125 : fps>56 ? .0625 : 0)
     if(quality===.5 && fps>=29) stableWindows++
     else stableWindows=0
-    quality=stableWindows>=5 ? .625 : Math.max(.5,Math.min(next,1))
+    quality=Math.min(maxQuality,stableWindows>=5 ? .625 : Math.max(.5,next))
     measured=0;frames=0
   }
   let progress=0
@@ -239,16 +338,19 @@ function tick(now:number){
     if(age>=3.5){if(stage===13)change('ending');else{stage++;change('play')}}
     else progress=age/3.5
   }else if(phase==='ending'){
-    if(age>=24)change('replay')
+    if(age>=24){gate.reset(true);change('replay')}
     else{progress=age/24;memory()}
   }else if(phase==='calibration'&&startup==='permission'&&age>8)meter(0,'Verifica i permessi di sistema e browser')
   const lvl=sound.levels()
   const accent=music.markers.some(b=>Math.abs(lvl.beat%64-b)<.12)
-  world.render({...data,...lvl,kick:Math.min(1,lvl.kick*(accent?1.12:1)),stage,phase,progress,recall,hands,time,dt,quality,reduced:calm.checked})
+  const reaction=phase==='result'&&cue?reactionPose(cue,age,calm.checked):undefined
+  world.render({...data,...lvl,kick:Math.min(1,lvl.kick*(accent?1.12:1)),stage,phase,progress,recall,hands,time,dt,quality,reduced:calm.checked,
+    reaction,shotAge:age,introId:director.take.id,variation:director.take.variation,lastWin:director.take.lastWin,previousMask:director.take.previousMask})
 }
 enter.onclick=()=>{
   if(active||paused)return
   active=true;error.textContent='';enter.disabled=true
+  if(!resume)sound.skipCut()
   void sound.unlock().catch(()=>{})
   if(full.checked&&!document.fullscreenElement)void document.documentElement.requestFullscreen().catch(()=>{full.checked=false})
   change('calibration')
@@ -275,11 +377,13 @@ canvas.addEventListener('webglcontextrestored',()=>{
 })
 async function boot(){
   heading()
+  resetButton()
   try{
     world=new World(canvas)
     sync()
     if(!paused)void sound.unlock().catch(()=>{})
     await world.ready
+    if(!paused)sound.entry(false)
     requestAnimationFrame(tick)
     enter.disabled=false
     enter.firstElementChild!.textContent='ENTRA'

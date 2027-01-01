@@ -1,0 +1,34 @@
+# OK OR FUCK YOU
+
+## 1.1.0 · Nightmare Edition
+
+### La creatura
+
+- Tre modelli Blender originali graduano il dettaglio. Il volto usa otto ossa e sessanta forme animate per lo sguardo, le guance, le labbra e la mandibola. Saliva, ferite e fili seguono la pelle. I denti inferiori e la gengiva si muovono insieme anche nella risata più aperta.
+- Il tunnel ha materiali distinti per cemento e acciaio, foschia, ombre filtrate, luce ambientale e riflessi ricostruiti dalla scena. La qualità automatica alleggerisce i passaggi più costosi.
+- Ogni persona ha due reazioni e due voci originali. Il verdetto determina la risata o il lamento. Le scelte a due mani amplificano le reazioni. Un salvataggio a due mani distorce brevemente il volto con gli effetti completi.
+
+### Una corsa dopo l’altra
+
+- Un cancello introduce la prima schermata. Quattordici aperture diverse precedono le scelte. Dalla quindicesima corsa i ricordi locali variano la regia. Due conferme permettono di azzerare la memoria prima di entrare.
+- Nel Pacifist Lea apre il varco e Alma afferra i guanti. Nel Neutral i ricordi si dividono dietro le grate. Nel Genocide la visuale passa attraverso gli occhi della creatura. Gli epiloghi durano 24 secondi. Il filo torna ad avvolgersi prima del replay.
+- Le introduzioni già viste e gli epiloghi si possono saltare con entrambi i medi in alto. Prima di scegliere di nuovo bisogna riaprire entrambi i palmi.
+
+### Controlli e stabilità
+
+- La posa dei guanti rispetta le proporzioni della videocamera. La regia mantiene le lunghezze delle falangi e blocca al suolo i piedi dei superstiti durante l’appoggio.
+- Nuovi controlli per i livelli sonori e la qualità. Le interruzioni invalidano le conferme parziali. I suoni di sutura non si accumulano a contesto sospeso. Lo skip cancella i richiami ancora da riprodurre.
+- In modalità leggera è migliorata la cadenza dei fotogrammi quando l’orologio del browser ha una precisione ridotta. I nomi degli epiloghi compaiono sul fotogramma più vicino al rispettivo richiamo.
+- Controlli delle campagne in Actions, verifica delle impronte, prove di durata e strumenti per la revisione di regia e prestazioni. Le risorse delle versioni precedenti rimangono disponibili alle partite aperte.
+
+## 1.0.2 · 90dda56
+
+Tre epiloghi animati, ricordi sincronizzati e recupero dopo la perdita del contesto WebGL.
+
+## 1.0.1 · 6a8b04d
+
+Scelte leggibili sui telefoni e ripresa delle transizioni musicali interrotte.
+
+## 1.0.0 · eee02f5
+
+Prima campagna completa con 14 dilemmi, guanti, MediaPipe locale, 19 brani e tre finali.

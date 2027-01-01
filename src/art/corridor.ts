@@ -8,6 +8,14 @@ import type { WorldState } from '../world'
 
 const { PI, sin, cos } = Math
 
+// Concrete wetness, particulate density and illumination along the maintenance route.
+export const air=[
+  [.64,.43,1.06],[.98,.65,.87],[.43,.39,.86],[.49,.47,1.15],
+  [.88,.79,1.02],[.73,.63,1.14],[.16,.33,.82],[.29,.56,.77],
+  [.47,.40,1.23],[.59,.48,.92],[1,.74,.98],[.68,.64,1.18],
+  [.27,.38,.76],[.91,.73,.96],
+] as const
+
 /** A single eight metre module, instanced end to end to avoid spawns and seams. */
 function carve(p: Ink, stage: number) {
   const rand = rng(760+stage)
@@ -163,11 +171,11 @@ function carve(p: Ink, stage: number) {
       for(let k=0;k<3;k++) block(4.18,-2+k*2,-4,.14,.12,4,.12)
     } else { // Throat
       for(let j=0;j<27;j++) {
-        const a=rand()*PI-PI/2,z=-8*rand()
+        const a=(rand()-.5)*PI*.80,z=-8*rand()
         const x=5.59*cos(a),y=4.92*sin(a)+.21
         const c:P=[x,y,z], root:P=[x*.86,y*.86,z+.17]
         rod(c,root,.39,rand()>.42 ? -.83 : .32,.27,5)
-        const r=.59+rand()*.21
+        const r=.68+rand()*.14+.058*Math.abs(sin(a))
         rod(root,[x*r,y*r,z+.08],.26,.91,.018,5)
       }
     }
@@ -271,6 +279,8 @@ export class Corridor extends Group {
     const u=this.module.material.uniforms
     u.time.value=s.time*calm; u.gore.value=s.deaths/14
     u.stage.value=k; u.kick.value=s.kick*calm
+    const [moisture,haze,bank]=air[k]
+    u.moisture.value=moisture;u.haze.value=haze;u.bank.value=bank
     const a=this.ash.material.uniforms
     a.time.value=s.time*calm; a.distanceRun.value=this.distance
     a.height.value=height; a.top.value=s.high*calm

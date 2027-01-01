@@ -5,7 +5,9 @@ import assert from 'node:assert/strict'
 const engine=process.argv[2]||'chrome'
 const browserType=({chrome:chromium,webkit,firefox})[engine]
 const target=process.argv[3]||'ui'
-const output='test-results/'+engine
+const group=process.env.QA_OUTPUT||''
+assert.ok(/^[A-Za-z0-9-]*$/.test(group))
+const output='test-results/'+(group?group+'/':'')+engine
 await mkdir(output,{recursive:true})
 const online=process.env.QA_BASE
 const server=online?null:await preview({preview:{port:4488,host:'127.0.0.1',strictPort:true}})
@@ -24,9 +26,11 @@ async function pageFor(opts={}){
  return page
 }
 const load=async page=>{
+ const t=performance.now()
  await page.goto(url)
  await page.locator('#enter:enabled').waitFor({state:'attached'})
  await page.evaluate(()=>document.fonts.ready)
+ console.log('ENTRA e caratteri pronti, ms',Math.round(performance.now()-t))
  await page.waitForTimeout(380)
 }
 const phase=(page,p)=>page.locator('body[data-phase='+p+']').waitFor({timeout:p==='replay'?34000:p==='play'?24000:15000})
@@ -34,6 +38,15 @@ const shot=async(page,id)=>page.screenshot({path:output+'/'+id+'.png',timeout:80
 async function ui(){
  const page=await pageFor({hasTouch:true})
  await load(page)
+ await page.locator('#mixer summary').click()
+ for(const id of ['master','music','effects']){
+   const slider=page.locator('#'+id)
+   await slider.press('Home')
+   assert.equal(await slider.inputValue(),'0')
+   await slider.press('End')
+   assert.equal(await slider.inputValue(),'100')
+ }
+ await page.locator('#mixer summary').click()
  for(const [width,height] of [[1280,720],[844,390],[667,375],[568,320],[568,260],[667,280],[780,316],[320,568],[375,667],[390,844],[430,932],[1024,768]]){
   await page.setViewportSize({width,height})
   await page.waitForTimeout(140)
@@ -51,6 +64,10 @@ async function ui(){
  await page.getByText('RIPROVA',{exact:true}).waitFor()
  assert.match(await page.textContent('#error'),/Consenti/)
  await shot(page,'denied')
+ await page.waitForTimeout(6000)
+ await page.setViewportSize({width:1280,height:720})
+ await page.waitForTimeout(300)
+ await shot(page,'after-denial')
  await page.close()
 }
 try{

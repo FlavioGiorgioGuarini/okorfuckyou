@@ -5,6 +5,8 @@ import {probe,verifyCues} from './cutscene-qa.mjs'
 // Input e orologio sostituiti esclusivamente nel browser di collaudo.
 export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide','Pacifist']){
  const people=JSON.parse(await readFile('src/people.json','utf8'))
+ const cuts=process.env.QA_CUTS==='1'
+ if(cuts)assert.equal(process.env.QA_REALTIME,'1','Pause checks require the regular clock')
  const page=await pageFor({hasTouch:true,viewport:{width:1100,height:620}})
  await page.addInitScript(probe)
  await page.addInitScript(realtime=>{
@@ -58,6 +60,36 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    }
  },process.env.QA_REALTIME==='1')
  await load(page)
+ if(cuts||process.env.QA_LIGHT==='1'){
+   await page.check('#calm')
+   await page.locator('#mixer summary').click()
+   await page.selectOption('#preset','0.5')
+   await page.locator('#mixer summary').click()
+ }
+ const interrupt=async name=>{
+   const size=page.viewportSize()
+   const snapshot=()=>page.evaluate(()=>({
+     phase:document.body.dataset.phase,counter:document.querySelector('#counter').textContent,
+     chapter:document.querySelector('#chapter').textContent,ms:window.testClock.currentTime*1000,
+     memory:localStorage.getItem('okorfuckyou.corse.v1')
+   }))
+   await page.waitForFunction(()=>window.testClock?.state==='running')
+   const start=await snapshot()
+   assert.equal(start.phase,name)
+   await page.setViewportSize({width:390,height:844})
+   await page.locator('#rotate').waitFor()
+   await page.waitForFunction(()=>window.testClock.state==='suspended')
+   const frozen=await snapshot()
+   await page.waitForTimeout(1370)
+   assert.deepEqual(await snapshot(),frozen)
+   await page.setViewportSize(size)
+   await page.locator('#rotate').waitFor({state:'hidden'})
+   await page.waitForFunction(ms=>window.testClock.state==='running'&&window.testClock.currentTime*1000>ms+80,frozen.ms)
+   const after=await snapshot()
+   assert.equal(after.phase,name)
+   assert.equal(after.memory,start.memory)
+   console.log(name,'pausa di 1370 ms a clock sospeso e ripresa audio senza avanzamento della cronologia')
+ }
  const captureState=()=>page.evaluate(()=>[window.workers,...window.tracks.map(t=>t.readyState)])
  await page.click('#enter')
  await page.getByText('RIPROVA',{exact:true}).waitFor()
@@ -71,6 +103,7 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    await show(['open','open'])
    await page.waitForFunction(()=>['Scegli','Fai lo stesso gesto con entrambe le mani'].includes(document.querySelector('#hint').textContent))
  }
+ const memory=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('okorfuckyou.corse.v1')||'null'))
  const check=async name=>{
    const layout=await page.evaluate(()=>{
      const r=id=>document.querySelector(id).getBoundingClientRect()
@@ -98,9 +131,12 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
      if(round)await release()
      await show(['yes','open'])
      await phase(page,'intro')
+     assert.equal(await page.getAttribute('body','data-reel'),String(round))
+     assert.equal((await memory())?.runs??'0',String(round))
      assert.match(await page.textContent('#chapter'),/SUTURA\s*\/\s*00/)
      await show(['open','open'])
      if(!round){await page.waitForTimeout(1000);await shot(page,'intro')}
+     if(cuts)await interrupt('intro')
      for(const [i,p] of people.entries()){
        await phase(page,'play')
        await release()
@@ -189,16 +225,24 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
        assert.ok((await page.textContent('#scene')).includes(kill?p.dead:p.alive))
        assert.ok((await page.textContent('#counter')).includes(String(dead).padStart(2,'0')+' MORTI'))
        if(!round&&i===9)await shot(page,'result')
+       if(cuts&&i===9)await interrupt('result')
      }
      await phase(page,'ending')
+     const stored=await memory()
+     assert.equal(stored.runs,String(round+1))
+     assert.equal(stored.lastShot,round)
+     assert.equal(stored.seen,(1<<(round+1))-1)
+     assert.equal(stored.lost,win==='Pacifist'?0:win==='Genocide'?16383:5461)
      await page.getByText('Vittoria · '+win,{exact:false}).first().waitFor()
      for(const [i,j] of [1,2,3,4].entries()){
        await page.locator('#scene small').filter({hasText:j+' di 4'}).waitFor()
        await page.waitForTimeout(1400)
        await shot(page,'ending-'+win+(i?'-'+j:''))
+       if(cuts&&i===1)await interrupt('ending')
      }
      await phase(page,'replay')
      await verifyCues(page,win,people)
+     if(cuts)await interrupt('replay')
      await page.waitForTimeout(800)
      await phase(page,'replay')
      await check('replay')
@@ -209,6 +253,14 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    await show(['no','open'])
    await phase(page,'entry')
    assert.deepEqual(await captureState(),[0,'ended','ended','ended'])
+   assert.equal((await memory()).runs,String(wins.length))
+   await page.reload()
+   assert.equal((await memory()).runs,String(wins.length))
+   await page.click('#forget')
+   assert.equal((await memory()).runs,String(wins.length))
+   await page.click('#forget')
+   assert.equal(await memory(),null)
+   console.log('Memoria invariata dopo reload, doppia conferma e cancellazione riuscite.')
  }catch(e){
    await shot(page,'failed')
    console.error(await page.evaluate(()=>[document.body.dataset.phase,...['hint','scene','error'].map(id=>document.getElementById(id).textContent)]))

@@ -2,7 +2,7 @@ import type { WorldState } from '../world'
 import { clamp, smooth } from './ink'
 
 /** Poses are evaluated from the cutscene clock, including after a pause or seek. */
-export function shot(s:WorldState) {
+export function shot(s:Pick<WorldState,'phase'|'progress'|'deaths'|'hands'|'recall'|'reduced'>) {
   if(s.phase!=='ending') return undefined
   const t=24*clamp(s.progress)
   const ramp=(a:number,b:number)=>smooth((t-a)/(b-a))

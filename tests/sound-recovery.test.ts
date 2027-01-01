@@ -13,6 +13,7 @@ function fixture(t:TestContext, load:Load) {
   t.mock.timers.enable({apis:['setTimeout']})
   const calls = new Map<number,number>()
   t.mock.method(globalThis,'fetch',async (url:string, init:RequestInit) => {
+    if(url.includes('/sound/v2/')) return ok()
     const track = Number(url.match(/(\d+)\.flac$/)![1])
     const attempt = 1+(calls.get(track)??0)
     calls.set(track,attempt)

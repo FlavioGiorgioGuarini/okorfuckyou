@@ -1,11 +1,58 @@
 // Run after vite build against a local preview. Only getUserMedia is replaced.
 // node tools/vision-journey.mjs <fixture-directory> [webkit|chrome] [Pacifist|Neutral|Genocide]
+import { pathToFileURL } from 'node:url'
 import { readFile } from 'node:fs/promises'
 import { photos } from './vision-fixtures.mjs'
 import { preview } from 'vite'
 import { webkit, chromium } from 'playwright'
 import assert from 'node:assert/strict'
 
+// The isolated test context decodes hash-verified public photos only.
+export function installVirtualCamera({fixtures,fps=24}) {
+    Object.defineProperty(MediaDevices.prototype,'getUserMedia',{value:async options=>{
+      console.log('Foto attive')
+      if (options.audio !== false || !options.video) throw Error('Expected video only')
+      const canvas = document.createElement('canvas')
+      canvas.width = 640
+      canvas.height = 480
+      const ctx = canvas.getContext('2d')
+      const stream = canvas.captureStream(fps)
+      const images = {}
+      for(const [name,src] of Object.entries(fixtures)) {
+        const img = new Image()
+        img.src = src
+        await img.decode()
+        images[name] = img
+      }
+      window.pose = (name,paired) => {
+        ctx.fillStyle = '#aaa'
+        ctx.fillRect(0,0,640,480)
+        if (!name) return
+        const both = name==='conflict' ? ['yes2','no1'] : paired ? [name,name] : [name]
+        for (const [i,key] of both.entries()) {
+          const img = images[key]
+          ctx.save()
+          ctx.translate(both.length===1 ? 320 : i ? 480 : 160,240)
+          if (i) ctx.scale(-1,1)
+          if (key==='two') ctx.drawImage(img,360,0,360,382,-91,-96,182,192)
+          else {
+            const f = Math.min((paired ? 310 : 560)/img.width,420/img.height)
+            ctx.drawImage(img,-img.width*f/2,-img.height*f/2,img.width*f,img.height*f)
+          }
+          ctx.restore()
+        }
+      }
+      window.pose('two',true)
+      const timer=setInterval(()=>{
+        if(!stream.active){clearInterval(timer);return}
+        ctx.fillRect(0,0,1,1)
+      },Math.floor(1000/fps))
+      return stream
+    }})
+}
+
+if(process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await journey()
+async function journey(){
 const route = process.argv[4] ?? 'Pacifist'
 assert.ok(['Pacifist','Neutral','Genocide'].includes(route))
 const people = JSON.parse(await readFile('src/people.json','utf8'))
@@ -36,7 +83,7 @@ try {
   page.on('pageerror',err=>errors.push(err.message.slice(0,160)))
   page.on('console',msg=>{ if(msg.type()==='error' || msg.text()==='Foto attive') console.error(msg.text().slice(0,160)) })
   await page.goto(url)
-  await page.evaluate(fixtures=>{
+  await page.evaluate(()=>{
     // Count only the indexed full-screen quad on the default framebuffer.
     // Avoid synchronous readbacks and ignore rAF ticks skipped at low quality.
     const canvas = document.querySelector('#world')
@@ -72,44 +119,8 @@ try {
         p95ms:+sorted[Math.floor(sorted.length*.95)]?.toFixed(2),maxms:+slowest.toFixed(2),
         widths:[...widths],viewport:[innerWidth,innerHeight]}
     }
-    Object.defineProperty(MediaDevices.prototype,'getUserMedia',{value:async options=>{
-      console.log('Foto attive')
-      if (options.audio !== false || !options.video) throw Error('Expected video only')
-      const canvas = document.createElement('canvas')
-      canvas.width = 640
-      canvas.height = 480
-      const ctx = canvas.getContext('2d')
-      const stream = canvas.captureStream(24)
-      const images = {}
-      for(const [name,src] of Object.entries(fixtures)) {
-        const img = new Image()
-        img.src = src
-        await img.decode()
-        images[name] = img
-      }
-      window.pose = (name,paired) => {
-        ctx.fillStyle = '#aaa'
-        ctx.fillRect(0,0,640,480)
-        if (!name) return
-        const both = name==='conflict' ? ['yes2','no1'] : paired ? [name,name] : [name]
-        for (const [i,key] of both.entries()) {
-          const img = images[key]
-          ctx.save()
-          ctx.translate(both.length===1 ? 320 : i ? 480 : 160,240)
-          if (i) ctx.scale(-1,1)
-          if (key==='two') ctx.drawImage(img,360,0,360,382,-91,-96,182,192)
-          else {
-            const f = Math.min((paired ? 310 : 560)/img.width,420/img.height)
-            ctx.drawImage(img,-img.width*f/2,-img.height*f/2,img.width*f,img.height*f)
-          }
-          ctx.restore()
-        }
-      }
-      window.pose('two',true)
-      setInterval(()=>ctx.fillRect(0,0,1,1),43)
-      return stream
-    }})
-  },images)
+  })
+  await page.evaluate(installVirtualCamera,{fixtures:images})
   console.log('Browser',browser.version(),url)
   await page.waitForFunction(()=>!document.querySelector('#enter')?.disabled)
   assert.ok(await page.evaluate(()=>navigator.mediaDevices.getUserMedia.toString().includes('Foto attive')))
@@ -172,7 +183,9 @@ try {
   assert.ok(metrics.intervals>30)
   console.log('Finale',await state())
   await phase('replay',40000)
-  await page.waitForTimeout(1000)
+  await pose('two')
+  await page.waitForTimeout(4100)
+  await page.waitForFunction(()=>document.querySelector('#hint').textContent==='Scegli',null,{timeout:10000})
   await pose('yes2',false)
   await page.waitForFunction(()=>['intro','play','menu','calibration'].includes(document.body.dataset.phase),null,{timeout:9000})
   assert.deepEqual(network,[])
@@ -184,4 +197,5 @@ try {
 } finally {
   await browser?.close()
   await server.close()
+}
 }

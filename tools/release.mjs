@@ -14,8 +14,12 @@ for(const path of (await readdir('dist',{recursive:true})).sort()){
  assert(stat.isFile()&&allowed.test(path),'File inatteso '+path)
  current[path]=digest(await readFile('dist/'+path))
 }
-assert.equal(Object.keys(current).filter(path=>path.endsWith('.flac')).length,19)
+for(const [folder,n] of [['v1',19],['v2',28]]){
+  for(let i=0;i<n;++i)assert.ok(current['sound/'+folder+'/'+String(i).padStart(2,'0')+'.flac'])
+}
+assert.equal(Object.keys(current).filter(path=>path.endsWith('.flac')).length,47)
 assert.ok(current['vision/v1/hand_landmarker.task']&&current['art/maschera.glb'])
+assert.ok(Object.keys(current).some(path=>path.startsWith('art/v2/')&&path.endsWith('.glb')))
 const index=await readFile('dist/index.html','utf8')
 assert.ok(index.includes('src="/okorfuckyou/assets/'))
 assert.doesNotMatch(index,/https?:\/\/|localhost|\/Users\//)

@@ -38,7 +38,7 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
     side: DoubleSide,
     uniforms: {
       grain: { value: noise }, echo: { value: 0 }, gore: { value: 0 }, time: { value: 0 },
-      kick: { value: 0 }, bass: { value: 0 }, stage: { value: 0 },
+      kick: { value: 0 }, bass: { value: 0 }, stage: { value: 0 }, moisture:{value:.5}, haze:{value:.5}, bank:{value:1},
     },
     defines: { [mode]: 1 },
     vertexShader: `
@@ -73,6 +73,7 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
         varying vec2 cloth;
       #endif
       uniform sampler2D grain;
+      uniform float moisture,haze,bank;
       uniform float gore, time, kick, bass, stage, echo;
       float n(vec2 p){return texture2D(grain,(floor(p)+.5)/256.).r;}
       vec3 blood(float l) {return vec3(l,l*.026,l*.046);}
@@ -107,6 +108,35 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
           float v = tone * (.46 + grime) * lit * (.80 + kick*.27);
           float strips = pow(max(0.,sin(local.z*1.570796)),5.);
           v *= .7+strips*.83;
+          // From the two banks of service lamps, with a damp concrete normal and
+          // a narrower GGX lobe on pipes and railings. Sample in module space.
+          vec2 bumps=vec2(n(uv+vec2(1.,0.)),n(uv+vec2(0.,1.)))-n(uv);
+          vec3 lacquer=normalize(N+vec3(bumps.x,bumps.y,-bumps.x)*.084);
+          vec3 V=normalize(-eye);
+          float metal=smoothstep(.57,.72,tone);
+          float wet=moisture*smoothstep(.23,.72,grime);
+          float rough=clamp(.82-.29*metal-.39*wet,.175,.94);
+          float a2=rough*rough*rough*rough;
+          float nv=max(.012,dot(lacquer,V));
+          float k=(rough+1.)*(rough+1.)*.125;
+          float glint=0.;
+          for(int side=-1;side<=1;side+=2){
+            vec3 L=vec3(float(side)*5.60-local.x,2.1-local.y,-2.-mod(local.z+4.,4.)+4.);
+            float attenuation=1./(1.+.054*dot(L,L));
+            L=normalize(L);
+            vec3 H=normalize(V+L);
+            float nl=max(0.,dot(lacquer,L)),nh=max(0.,dot(lacquer,H));
+            float den=nh*nh*(a2-1.)+1.;
+            float D=a2/(3.141593*den*den);
+            float G=.25/((nv*(1.-k)+k)*(nl*(1.-k)+k));
+            float F=mix(.035+.22*metal,1.,pow(1.-clamp(dot(V,H),0.,1.),5.));
+            glint+=attenuation*nl*(D*G*F+.17*(1.-metal));
+          }
+          float recess=.63+.37*smoothstep(.13,.62,abs(sin(local.z*.7854)));
+          v=bank*(v*recess*.88+min(.74,glint)*(.29+.71*wet));
+          // Dark wet seam below the line of service lamps and shadow from ribs.
+          v*=.78+.22*smoothstep(-3.3,1.9,local.y);
+          v*=.82+.18*smoothstep(.03,.46,abs(sin(local.z*.7854)));
           if(mark.y==1.) { // water
             float ridges = n(uv*vec2(.061,2.)+floor(time*7.));
             float pools = sin(local.z*5.+time*2.+ridges*4.)*.5+.5;
@@ -117,7 +147,7 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
           color = mark.x<0. && gore>0. ? blood(v) : vec3(v);
           if(gore>0. && tone<1. && tone>.27 && grime<gore*.32)
             color = blood(.27+grime+spec*.48);
-          float mist = .55*smoothstep(5.,16.,depth);
+          float mist = haze*smoothstep(4.5,16.,depth);
           color = mix(color, vec3(.79),mist);
           color *= .37+.63*smoothstep(.1,2.4,depth);
         #elif defined(GLOVE)
@@ -130,7 +160,10 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
           float v = tone>1. ? tone-1. : tone*(.68+key*.39+spec*.27);
           color = mark.x<0. ? blood(v) : vec3(v);
         #endif
-        gl_FragColor = vec4(color,1.);
+        gl_FragColor = vec4(pow(max(color,vec3(0.)),vec3(2.2)),1.);
+        #ifdef TUNNEL
+          if(mark.y==1.)gl_FragColor.a=.25;
+        #endif
       }
     `,
   })
@@ -141,6 +174,7 @@ export class Ink extends Mesh<BufferGeometry, ShaderMaterial> {
   private xyz: BufferAttribute
   private colors: BufferAttribute
   private cursor = 0
+  protected layerZ = 0
   stain = 0
   constructor(mat: ShaderMaterial, capacity = 32768) {
     super(new BufferGeometry(), mat)
@@ -150,7 +184,7 @@ export class Ink extends Mesh<BufferGeometry, ShaderMaterial> {
     this.geometry.setAttribute('paint', this.colors)
     this.frustumCulled = false
   }
-  clearInk() { this.cursor = 0; this.stain = 0 }
+  clearInk() { this.cursor = 0; this.stain = 0; this.layerZ = 0 }
   finish() {
     if (this.cursor > this.xyz.count) throw new RangeError('Limite dei vertici superato')
     for (const attr of [this.xyz, this.colors]) {
@@ -161,7 +195,7 @@ export class Ink extends Mesh<BufferGeometry, ShaderMaterial> {
     this.geometry.setDrawRange(0, this.cursor)
   }
   private v(p: P, col: number) {
-    this.xyz.setXYZ(this.cursor, p[0], p[1], p[2])
+    this.xyz.setXYZ(this.cursor, p[0], p[1], p[2]+this.layerZ)
     this.colors.setXY(this.cursor++, col, this.stain)
   }
   tri(a: P, b: P, c: P, col: number) {
