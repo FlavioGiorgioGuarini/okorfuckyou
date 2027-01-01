@@ -5,6 +5,7 @@ import {World,type WorldState} from './world'
 import {Gate,Tracker,type Hand,type Startup} from './tracking'
 import {Sound} from './audio'
 import {FramePacer} from './pacing'
+import {StrikeClock} from './art/attack'
 import {recallTime} from './sound/recall'
 import {resolve,ledger,people,epilogue,callback,type Verdict,type Answer} from './story'
 import {needle,music} from './cues.json'
@@ -19,6 +20,7 @@ const scene=el('scene'),guide=el('guide'),hint=el('hint'),error=el('error')
 const bar=el('bar').firstElementChild as HTMLElement
 const pad=(n:number)=>String(n).padStart(2,'0')
 const sound=new Sound(),gate=new Gate(),pacer=new FramePacer()
+const strikeClock=new StrikeClock()
 const skip=new CutSkip(),skipLabel=el('skip'),forget=el('forget') as HTMLButtonElement
 const director=new Director((()=>{try{return window.localStorage}catch{return undefined}})())
 let cue:Reaction|undefined, needsVoice=false, eraseUntil=0
@@ -344,8 +346,10 @@ function tick(now:number){
   const lvl=sound.levels()
   const accent=music.markers.some(b=>Math.abs(lvl.beat%64-b)<.12)
   const reaction=phase==='result'&&cue?reactionPose(cue,age,calm.checked):undefined
+  const {pose,impact}=strikeClock.sample({phase,stage,deaths:data.deaths,time,shotAge:age,reduced:calm.checked,reaction})
+  if(impact)sound.chain(impact)
   world.render({...data,...lvl,kick:Math.min(1,lvl.kick*(accent?1.12:1)),stage,phase,progress,recall,hands,time,dt,quality,reduced:calm.checked,
-    reaction,shotAge:age,introId:director.take.id,variation:director.take.variation,lastWin:director.take.lastWin,previousMask:director.take.previousMask})
+    reaction,strike:pose,shotAge:age,introId:director.take.id,variation:director.take.variation,lastWin:director.take.lastWin,previousMask:director.take.previousMask})
 }
 enter.onclick=()=>{
   if(active||paused)return

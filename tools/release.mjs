@@ -19,7 +19,8 @@ for(const [folder,n] of [['v1',19],['v2',28]]){
 }
 assert.equal(Object.keys(current).filter(path=>path.endsWith('.flac')).length,47)
 assert.ok(current['vision/v1/hand_landmarker.task']&&current['art/maschera.glb'])
-assert.ok(Object.keys(current).some(path=>path.startsWith('art/v2/')&&path.endsWith('.glb')))
+for(const folder of ['v2','v3'])for(const level of [0,1,2])
+  assert.ok(current['art/'+folder+'/volto-'+level+'.glb'])
 const index=await readFile('dist/index.html','utf8')
 assert.ok(index.includes('src="/okorfuckyou/assets/'))
 assert.doesNotMatch(index,/https?:\/\/|localhost|\/Users\//)

@@ -64,11 +64,11 @@ export class Lighting{
     const lean=k*(key[6]+.15*(s.variation??0))*Math.sin(key[7]*t*.7)
     const wet=s.reaction?.amount??0
     const motion=s.reduced?.12:1
-    this.key.position.set(-5.4+6*lean*motion,5.8-1.6*lean*motion,-7.2)
+    this.key.position.set(-6.9+5*lean*motion,7.8-1.6*lean*motion,-10.45)
     this.edge.position.set(2+2*k*key[2],1,-19-2*k)
-    this.key.intensity=2.37+(.18*s.kick-.31*handoff+.32*wet)*motion
+    this.key.intensity=2.13+(.18*s.kick-.31*handoff+.32*wet)*motion
     this.edge.intensity=4.5+(.57*s.high+1.24*k)*motion
-    this.fill.intensity=.93-.26*wet*motion
+    this.fill.intensity=.188-.075*wet*motion
   }
   dispose(){
     this.key.shadow.dispose()

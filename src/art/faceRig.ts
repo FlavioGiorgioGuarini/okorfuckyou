@@ -76,7 +76,7 @@ export class FacialRig {
     const mouth=this.bone('Jaw')
     const speech=s.reaction
     // FK in radians. A smaller posterior excursion keeps the lower incisors behind the lip.
-    mouth.rotation.set(.279*p.jaw+.004*p.tremor,.014*p.asym*p.jaw,.009*p.tremor)
+    mouth.rotation.set(.332*p.jaw+.004*p.tremor,.014*p.asym*p.jaw,.009*p.tremor)
     const curl=speech?.tongue??0
     this.bone('TongueBase').rotation.set(.105*p.jaw-.175*curl,.044*p.asym,0)
     this.bone('TongueTip').rotation.set(-.231*curl+.018*p.breath,.089*p.tremor,.043*p.asym)

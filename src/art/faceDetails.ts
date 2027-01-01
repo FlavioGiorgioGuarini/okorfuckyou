@@ -5,6 +5,7 @@ import type { WorldState } from '../world'
 import type { FacialMaterials } from './faceMaterial'
 import type { FacePose } from './faceMotion'
 import type { FacialRig } from './faceRig'
+import { shackle } from './chains'
 
 const {sin,cos,abs,min,max,PI}=Math
 const wire=0,steel=1,plasma=2,clot=3,clear=4,shine=5
@@ -20,6 +21,7 @@ export function attachment(rig:FacialRig,i:number,top:boolean){
 /** A single dynamic batch for the deforming thread, fluids and polished fittings. */
 export class Tissues {
   readonly mesh:Mesh
+  readonly anchors:P[]=[]
   private pen:Ink
   private gravity:P=[0,-1,0]
 
@@ -36,26 +38,12 @@ export class Tissues {
     const brush=this.pen
     const random=rng(21907)
     for(const dir of [-1,1]){
-      const root=g.onSkin('pin'+dir,.827*dir,.247,.043)
-      brush.stain=steel
-      brush.tube(plus(root,[0,0,-.224]),root,.126,.22,.115,9)
-      brush.disc(advance(root,.003),.091,.102,.47,10)
-      brush.disc(advance(root,.006),.062,.062,.025,7)
-      brush.line(plus(root,[-.04,-.032,.009]),plus(root,[.04,.032,.009]),.006,.67)
-      for(let j=0;j<5;j++) {
-        const height=(j-2)*.496
-        const elbow=plus(root,[dir*(.18+.027*j),height*.389,-.27])
-        const tie:P=[dir*2.35,height*2.2,-1.34]
-        brush.tube(root,elbow,.019,.113,.018,5)
-        brush.tube(elbow,tie,.017,.068,.023,4)
-        brush.tube(lerp(elbow,tie,.018),lerp(elbow,tie,.051),.031,.54,.029,5)
-      }
       const tag=dir<0?'L':'R'
       // Strands sprout irregularly from sockets that follow the brow muscles.
-      for(let j=0;j<39;j++) {
-        const u=(j+.38)/39
+      for(let j=0;j<18;j++) {
+        const u=(j+.38)/18
         const base=advance(g.at('Brow'+tag,u),.023)
-        const height=.032+.028*random()-.023*u
+        const height=.015+.013*random()-.009*u
         base[1]+=.024*(random()-.5)-.013
         const tip=plus(base,[dir*(.022+.021*random()),height*(1.3-1.6*u),.005])
         brush.stain=wire
@@ -69,7 +57,7 @@ export class Tissues {
           brush.tube(a,b,upper?.009:.006,.009,upper?.009:.006,4)
           if(!upper){
             brush.stain=clear
-            brush.line(advance(a,.008),advance(b,.008),.0029,.63)
+            brush.line(advance(a,.008),advance(b,.008),.0014,.086)
           }
         }
       }
@@ -78,8 +66,7 @@ export class Tissues {
       const open=1-g.skin.morphTargetInfluences![g.skin.morphTargetDictionary!['AU43_Blink_'+tag]]
       if(open>.26) {
         brush.stain=shine
-        brush.disc(plus(center,[-.023,.022,.004]),.012,.013*open,.89,8)
-        brush.disc(plus(center,[.019,-.022,.003]),.004,.003,.55,5)
+        brush.disc(plus(center,[-.012,.013,.004]),.004,.005*open,.75,6)
       }
       const scarStart=dir<0?.224:.476
       let current=g.onSkin('scar'+tag,scarStart*dir,.936,.034)
@@ -105,6 +92,20 @@ export class Tissues {
         current=next
       }
       const wet=p.level>=3 || p.crying>.044
+      // Narrow tracks of dried serum descend from the load-bearing pins.
+      for(const high of [true,false]){
+        const x=high?.69:.641,y=high?.348:-.243
+        let last=g.onSkin('wound'+tag+high,x*dir,y-.036,.054)
+        const size=.21+.057*dir+(high?.06:0)
+        for(let i=1;i<=9;i++){
+          const v=i/9
+          const next=g.onSkin('pinWound'+tag+high+i,
+            dir*(x-.066*v+.016*sin(i*1.14+dir)),y-size*v,.043)
+          brush.stain=clot
+          brush.line(last,next,.016*(1-v)+.003,p.level>0?-.098:.009,.008*(1-v))
+          last=next
+        }
+      }
       for(let k=0;k<4;k++){
         const u=.204+.139*k
         let here=advance(g.at('EyeLow'+tag,u),.016)
@@ -114,7 +115,7 @@ export class Tissues {
           const next=g.onSkin('rain'+tag+k+'-'+i,x,y,.04)
           const fresh=wet && k===1 && p.level>=3
           brush.stain=fresh?plasma:wire
-          brush.line(here,next,.012*(6-i)/5,fresh?-.51:.042,.009*(5-i)/5)
+          if(wet)brush.line(here,next,.011*(6-i)/5,fresh?-.51:.012,.008*(5-i)/5)
           here=next
         }
       }
@@ -260,6 +261,7 @@ export class Tissues {
   draw(g:FacialRig,s:WorldState,p:FacePose,gravity:Vector3){
     this.gravity=gravity.toArray()
     this.pen.clearInk()
+    for(let i=0;i<4;i++)this.anchors[i]=shackle(g,i,this.pen)
     this.temples(g,p,s.previousMask??0)
     this.sutures(g,s,p)
     this.pen.finish()

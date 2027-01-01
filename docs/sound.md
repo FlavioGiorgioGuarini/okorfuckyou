@@ -123,3 +123,9 @@ python3 -B tools/sound/import-cover.py "$TRACCIA" "$MARKER_JSON" "$NUOVA_CARTELL
 ```
 
 Il convertitore scrive solo nella nuova cartella esterna al progetto. Il FLAC viene ricostruito senza metadati del file di partenza. `candidate.json` contiene lo slot e la voce pronta per [score.json](../src/sound/score.json). Per un futuro rilascio, dopo autorizzazione, integra la voce nello slot scelto, prepara un percorso audio versionato, verifica la licenza e ripeti gli ascolti e i test di loop e volume. Il convertitore non pubblica file. Il test con un master originale ha verificato la conversione e il rifiuto di quattro casi, ossia destinazione interna, diritti assenti, tempo errato e durata insufficiente.
+
+## Arresto delle catene · 1.1.1
+
+Il [sintetizzatore](../src/sound/restraint.ts) costruisce un colpo stereo di 1,14 secondi a 32 kHz. Combina la risonanza grave dell'ancoraggio, gli urti ravvicinati degli anelli e due riflessioni sfasate sulle pareti del tunnel. Il segnale viene generato in memoria una sola volta per contesto. Non richiede campioni o download aggiuntivi.
+
+Il [rilevatore di impatto](../src/art/attack.ts) usa il tempo della stessa inquadratura che muove il rig. La transizione attraverso il punto di arresto attiva il suono sul canale Effetti. Se il browser sospende l'audio, il colpo passato non viene rimesso in coda alla ripresa. Cambiando inquadratura o attivando gli effetti ridotti si annullano gli impatti ancora da eseguire. Nel menu valgono le normali limitazioni del browser sull'audio automatico.

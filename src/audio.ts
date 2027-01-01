@@ -1,5 +1,6 @@
 import { downbeat, LOOP_BEATS, markerPulse, score, secondsPerBeat } from './sound/timing'
 import { foley, type Cue } from './sound/foley'
+import { chainRate, restraintImpact } from './sound/restraint'
 import { CutClock, recallTime } from './sound/recall'
 import { rescueRate, rescueVoice } from './sound/rescue'
 import { introduction, threshold, type CuePoint } from './sound/direction'
@@ -67,6 +68,7 @@ export class Sound {
   private sfx = new Map<string, AudioBuffer>()
   private lost = new Set<number>()
   private voices = new Map<AudioBufferSourceNode, GainNode>()
+  private chainSource?: AudioBufferSourceNode
   private starts = new WeakMap<AudioBufferSourceNode,number>()
   private cancelWake?: () => void
   private cut = new CutClock()
@@ -113,6 +115,7 @@ export class Sound {
       })
       this.bus.connect(ceiling).connect(this.trim).connect(this.fft).connect(ctx.destination)
       this.clock = setInterval(() => this.remember(), 66)
+      this.chainBuffer(ctx)
     }
     if (this.paused) return
     const resumed = this.ctx.resume()
@@ -283,6 +286,40 @@ export class Sound {
     this.pending = {start, source, gain, seconds, track}
   }
 
+  private chainBuffer(ctx:AudioContext) {
+    let buffer=this.sfx.get('chain')
+    if (!buffer) {
+      const [left,right]=restraintImpact()
+      buffer=ctx.createBuffer(2,left.length,chainRate)
+      buffer.copyToChannel(left,0)
+      buffer.copyToChannel(right,1)
+      this.sfx.set('chain',buffer)
+    }
+    return buffer
+  }
+
+  /** One audible impact at the travel limit, never an accumulating loop. */
+  chain(strength:number) {
+    const ctx=this.ctx
+    if (!ctx || !this.effects || this.paused || ctx.state!=='running' ||
+        !Number.isFinite(strength) || strength<=0 || this.chainSource) return
+    const force=Math.min(1,strength)
+    const source=ctx.createBufferSource(), gain=ctx.createGain()
+    source.buffer=this.chainBuffer(ctx)
+    source.playbackRate.value=.965+.052*force
+    gain.gain.value=.58*Math.sqrt(force)
+    source.connect(gain).connect(this.effects)
+    const at=ctx.currentTime
+    this.chainSource=source
+    this.starts.set(source,at)
+    this.voices.set(source,gain)
+    source.onended=()=>{
+      this.voices.delete(source)
+      if (this.chainSource===source) this.chainSource=undefined
+    }
+    source.start(at)
+  }
+
   private oneShot(name: Cue, index: number, at: number, volume: number, pan: number) {
     const ctx = this.ctx!
     const key = name+index
@@ -320,6 +357,7 @@ export class Sound {
       source.stop(now+.03)
     }
     this.voices.clear()
+    this.chainSource=undefined
   }
 
   /** The face samples the same timeline as the unpitched master. */

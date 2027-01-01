@@ -10,7 +10,7 @@ import { reactionFor, reactionPose } from '../src/reactions'
 import type {WorldState} from '../src/world'
 
 export async function makeFace(level:number){
-  const buf=await readFile('public/art/v2/volto-'+level+'.glb')
+  const buf=await readFile('public/art/v3/volto-'+level+'.glb')
   const obj=await new GLTFLoader().parseAsync(Uint8Array.from(buf).buffer,'')
   return new FacialRig(obj.scene,null)
 }

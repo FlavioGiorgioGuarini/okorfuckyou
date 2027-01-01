@@ -2,6 +2,7 @@ import type { WorldState } from '../world'
 import { clamp, smooth } from './ink'
 import { people } from '../story'
 import { expression } from './verdict'
+import { attackAt } from './attack'
 
 const {abs,sin,cos,max,PI}=Math
 const crueltyTotal=people.reduce((n,person)=>n+person.cruelty,0)
@@ -58,6 +59,7 @@ export function woundStage(deaths:number) {
 }
 
 export function facePose(s:WorldState) {
+  const attack=s.strike??attackAt(s)
   const r=s.reaction
   const result=s.phase==='result'
   const cutscene=s.phase==='intro'
@@ -114,22 +116,22 @@ export function facePose(s:WorldState) {
   const grimace=clamp((r?.grief??0)+grief*.58+.5*priorGrief+.27*release)
   const warp=clamp((r?.warp??0)*.59+.24*scar+.34*intrusion(s)+max(0,(joy-.56)*1.6)+.37*eruption)
   const smile=clamp(.84*evil+.48*(r?.smile??0)+.73*priorSmile+.32*invitation
-    +(prologue?.69:cutscene?(intro===2?.053:.31)*surgery:0)+(intro===2?.184*pulse(film,.01,.248):0)
+    +(prologue?.018:cutscene?(intro===2?.053:.13)*surgery:0)+(intro===2?.184*pulse(film,.01,.248):0)
     +.17*echo*Number(echoDead))
   const frown=clamp(.9*grief+.44*(r?.grief??0)+.58*priorGrief+.14*release+.23*echo*Number(!echoDead))
   const strain=clamp(.4*evil+.29*grimace+.33*(r?.strain??0)+.19*warp)
   const crying=clamp(.75*(r?.tear??0)+.08*grief+.88*release)
   const quiver=calm*(.021*sin(t*34)*grief+.04*swing+.027*sin(t*39)*release)
-  const defaultOpen=prologue?.58:cutscene?.38*surgery:0
+  const defaultOpen=prologue?.135+.033*breath+.44*attack.bite:cutscene?.22*surgery:0
   const gasp=intro===7?.65*pulse(film,.04,.74,.5):intro===13?.52*pulse(film,.46,.39):0
   const jaw=clamp(.021*breath+defaultOpen+.515*evil+.092*joy+.057*s.bass*micro
     +gasp+quiver+.106*echo+.16*priorSmile+.32*eruption+(.65-.24*joy)*(r?.jaw??0))
   const headPause=1-freeze
   const tremor=calm*(swing+.19*twitch+.51*warp*sin(t*21.31)*Number(!!r?.pair))
   const drop=smooth((elapsed-.11)/.34)*(r?.pitch??0)
-  const pitch=.018*cos(t*1.67)*micro-.205*release+.164*drop+.049*tremor+.092*lean
-  const yaw=.044*sin(t*.71)*micro+.163*(r?.yaw??0)*headPause+.027*tremor+.018*side
-  const roll=.029*sin(t*.97)*micro+.158*(r?.roll??0)+.077*twitch+.019*tremor
+  const pitch=.137+.012*cos(t*1.67)*micro-.205*release+.164*drop+.049*tremor+.092*lean-.098*attack.bite+.043*attack.rattle
+  const yaw=-.042+.028*sin(t*.71)*micro+.163*(r?.yaw??0)*headPause+.027*tremor+.018*side+.069*attack.drive
+  const roll=-.081+.018*sin(t*.97)*micro+.158*(r?.roll??0)+.077*twitch+.019*tremor+.063*attack.drive
     +(s.deaths>0&&s.deaths<14?.227*smooth(end):0)
   // Eye leads head. Never feed an interpolated target back to the decision engine.
   const glance=(t+v*1.23)%14.79
@@ -141,10 +143,10 @@ export function facePose(s:WorldState) {
   const eyeY=-attention*.26-(r?.lookDown??0)*.265+.013*sin(t*2.35)*micro
   const pupil=clamp(.961+.17*sin(t*.71)*micro-.133*s.kick*micro+.53*(r?.pupil??0)-.26*evil,.64,1.34)
   const one=intro===12?pulse(film,.69,.249,.46):0
-  const eyeWide=clamp(.15+.34*Number(prologue)+.17*echo+.45*smile+.52*(r?.eyeWide??0)+.17*warp+.46*one)
+  const eyeWide=clamp(.086+.15*echo+.22*smile+.52*(r?.eyeWide??0)+.17*warp+.46*one+.67*attack.bite)
   const amount=clamp((r?.amount??0)+.43*scar)
   return {
-    t,elapsed,intro,prologue,echo,film,level,evil,grief,joy,breath,micro,memory,freeze,reveal,smile,frown,
+    t,elapsed,intro,prologue,echo,film,level,evil,grief,joy,breath,micro,memory,freeze,reveal,smile,frown,attack,
     strain,crying,release,eruption,warp,jaw,pitch,yaw,roll,eyeX,eyeY,pupil,eyeWide,split,amount,
     tremor,twitch,attention,scar,one,grimace,surgery,
     asym:clamp((r?.asymmetry??0)+memory+twitch*.52,-1,1),
@@ -173,25 +175,25 @@ export function facialActions(s:WorldState,p:FacePose) {
     const attenuation=(1-blinkNow)**2
     const eyeShift=clamp(p.eyeWide+shift*.18+p.twitch*sign)
     const smile=clamp(p.smile*(1+.38*shift)+p.split*sign)
-    const frown=clamp(p.frown*(1-.28*shift)-p.split*sign)
+    const frown=clamp(p.frown*(1-.28*shift)-p.split*sign+Number(p.prologue)*(.49-.059*sign)*(1-.68*p.attack.bite))
     const sorrow=clamp(p.grimace-frown*.1)
     const corner=clamp(.14*p.amount*shift+.38*p.strain+.22*smile)
     const purse=r?.purse??0
     const add=(name:string,x:number)=>{values[name+'_'+side]=clamp(x)}
     add('AU01_InnerBrow',.42*sorrow+.42*(r?.browInner??0)+.13*frown)
-    add('AU02_OuterBrow',.13+p.eyeWide*.52+.21*shift+.14*p.one)
-    add('AU04_BrowLower',.41*smile+.55*(r?.browDown??0)+.09*(1-p.breath))
+    add('AU02_OuterBrow',.05+p.eyeWide*.27+.21*shift+.14*p.one)
+    add('AU04_BrowLower',.47+.21*smile+.42*(r?.browDown??0)+.09*(1-p.breath)-.25*sorrow)
     add('AU05_LidRaise',eyeShift*attenuation)
     add('AU06_CheekLift',.35*smile+.28*(r?.cheek??0))
-    add('AU07_Squint',attenuation*(.54*(r?.squint??0)+.24*frown))
+    add('AU07_Squint',attenuation*(.48*(r?.squint??0)+.21*frown+(.44+.15*sign)*(1-eyeShift)))
     add('AU09_NoseWrinkle',.48*(r?.sneer??0)+.19*corner)
-    add('AU10_UpperLip',.67*Number(p.prologue)+.25*smile+.37*(r?.lipCurl??0)+.26*(r?.teeth??0))
+    add('AU10_UpperLip',(.68+.19*sign+.09*p.attack.bite)*Number(p.prologue)+.25*smile+.37*(r?.lipCurl??0)+.26*(r?.teeth??0))
     add('AU11_Nasolabial',.51*smile+.51*(r?.sneer??0)+.11*p.breath)
     add('AU12_Smile',.96*smile)
     add('AU13_SharpPull',.21*smile+.22*corner+.18*(r?.strain??0))
     add('AU14_Dimple',.27*smile+.28*warpSide(p.warp,shift))
     add('AU15_Frown',frown)
-    add('AU16_LowerLip',.24*Number(p.prologue)+.39*p.jaw+.25*frown+.12*p.voice)
+    add('AU16_LowerLip',.36*p.jaw+.17*frown+.12*p.voice)
     add('AU18_Pucker',.21*purse+.12*frown)
     add('AU20_Stretch',.27*smile+.143*p.jaw)
     add('AU22_Funnel',.45*purse+.17*p.breath)
@@ -209,7 +211,7 @@ export function facialActions(s:WorldState,p:FacePose) {
   values.AU17_Chin=clamp(.36*p.frown+.21*(r?.lipCurl??0))
   values.AU25_Part=clamp(.84*p.jaw+.11*p.smile)
   values.AU26_Drop=.92*p.jaw
-  values.AU27_Gape=clamp(.27*p.jaw+.28*p.eruption+.119*Number(p.prologue))
+  values.AU27_Gape=clamp(.18*p.jaw+.28*p.eruption+.087*p.attack.bite*Number(p.prologue))
   values.Masseter=clamp(.59*p.strain+.18*p.breath)
   values.Rictus=.72*p.warp
   const clock=(p.t+(s.variation??0)*12)%32

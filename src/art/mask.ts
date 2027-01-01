@@ -14,6 +14,7 @@ export function faceLod(s:WorldState) {
 /** Every LOD shares the same FK, gaze target, expressions and anatomical attachments. */
 export class Mask extends Group {
   readonly ready:Promise<void>
+  get anchors(){return this.tissues.anchors}
   private readonly materials=new FacialMaterials()
   private readonly tissues:Tissues
   private readonly inverse=new Quaternion()
@@ -32,7 +33,7 @@ export class Mask extends Group {
   private async load(){
     const loader=new GLTFLoader()
     const levels=await Promise.allSettled([0,1,2].map(async lod=>{
-      const asset=await loader.loadAsync(import.meta.env.BASE_URL+'art/v2/volto-'+lod+'.glb')
+      const asset=await loader.loadAsync(import.meta.env.BASE_URL+'art/v3/volto-'+lod+'.glb')
       const rig=new FacialRig(asset.scene,this.closed?null:this.materials)
       if(this.closed){rig.release();return}
       rig.root.visible=false
@@ -54,10 +55,12 @@ export class Mask extends Group {
     const step=p.approach*(s.reduced?.25:1)
     const bass=s.bass*p.micro
     const r=3.68*(1+.016*p.breath+.021*bass+.095*step+zoom-.23*p.release+.31*p.eruption)
-    this.scale.set(r*(1+.024*bass),r*(1-.037*bass),r)
+    this.scale.set(.904*r*(1+.017*bass),r*(1-.027*bass),r)
     this.rotation.set(p.pitch,p.yaw,p.roll)
-    this.position.set(.079*Math.sin(p.t*.7)*p.micro,.073*Math.sin(p.t*1.21)*p.micro+
-      zoom*3.1+p.release*1.1+p.eruption*1.08,-13+.57*step+p.eruption*1.92)
+    const rush=p.attack.drive
+    const advance=s.phase==='entry'?3.76:1.96
+    this.position.set(.079*Math.sin(p.t*.7)*p.micro+.128*p.attack.rattle,.073*Math.sin(p.t*1.21)*p.micro+
+      zoom*3.1+p.release*1.1+p.eruption*1.08-.28*rush,-13+.57*step+p.eruption*1.92+rush*advance)
     this.updateMatrixWorld(true)
     this.inverse.copy(this.quaternion).invert()
     this.target.fromArray(s.eye??[0,0,0]).sub(this.position).applyQuaternion(this.inverse).divide(this.scale)

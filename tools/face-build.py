@@ -9,9 +9,9 @@ import struct
 import json
 import bpy
 
-OUTPUT = Path(__file__).resolve().parents[1] / 'public' / 'art' / 'v2'
+OUTPUT = Path(__file__).resolve().parents[1] / 'public' / 'art' / 'v3'
 OUTPUT.mkdir(exist_ok=True, parents=True)
-EYE = (.338,.203,.523)
+EYE = (.338,.203,.468)
 RADIUS = .215
 PAIRS = [
     'AU01_InnerBrow','AU02_OuterBrow','AU04_BrowLower','AU05_LidRaise',
@@ -112,24 +112,28 @@ def head(rig,M,A,B,K,back,lod):
     def coords(y,u):
         h=(y-.07)/1.13
         r=sqrt(max(.003,1-h*h))
-        return .883*r*(1+.127*h)*u,.711*r*sqrt(max(0,1-u*u))
+        # A pinched temple, exposed zygoma, then the angular hinge of the jaw.
+        skull=1-.086*bell((y-.4)/.27)+.029*bell((y+.015)/.092)
+        skull+=.061*bell((y+.619)/.135)-.054*bell((y+.267)/.135)
+        x=.883*r*(1+.097*h)*u*(1+(skull-1)*abs(u)**3)
+        return x,.711*r*sqrt(max(0,1-u*u))
     def sculpt(x,y):
         a=abs(x)
         dx=a-EYE[0]
         dy=y-EYE[1]
         orbital=sqrt((dx/.258)**2+(dy/.184)**2)
         return (
-            -.17*bell(orbital/.96)+.064*bell((orbital-1.11)/.232)
-            +.113*feature(x,y,.345,.441+.12*(a-.27),.328,.112)
-            +.047*feature(x,y,.079,.417,.044,.123)
+            -.205*bell(orbital/.99)+.039*bell((orbital-1.13)/.247)
+            +.177*feature(x,y,.327,.377+.164*(a-.27)+.018*sin(9*x),.314,.118)
+            +.083*feature(x,y,.079,.406,.047,.151)
             +.019*feature(x,y,0,.604-.18*a,.41,.026)
             +.015*feature(x,y,0,.713-.12*a,.453,.024)
-            +.133*feature(x,y,.532,-.046,.185,.127)
-            -.088*feature(x,y,.597,-.226,.13,.162)
-            +.151*feature(x,y,0,.116,.097,.238)
-            +.293*feature(x,y,0,-.101,.113,.108)
+            +.173*feature(x,y,.551,-.024+.16*(a-.52),.199,.101)
+            -.117*feature(x,y,.651,-.194,.121,.163)
+            +.203*feature(x,y,0,.104,.082,.258)
+            +.248*feature(x,y,0,-.115,.1,.092)
             +.142*feature(x,y,.143,-.139,.063,.071)
-            -.126*feature(x,y,.104,-.172,.043,.039)
+            -.161*feature(x,y,.104,-.172,.051,.041)
             +.039*feature(x,y,.057,-.271,.029,.074)
             -.029*feature(x,y,0,-.27,.042,.083)
             +.063*feature(x,y,0,-.45,.533,.183)
@@ -143,13 +147,13 @@ def head(rig,M,A,B,K,back,lod):
     def row_positions(i):
         u=q(i)
         arc=sqrt(max(0,1-(u/.662)**2))
-        mouth=-.448+.096*min(1,(u/.662)**2)
+        mouth=-.448+.032*min(1,(u/.662)**2)+.004*sin(26*u)
         cusp=.009*bell((u-.086)/.061)-.004*bell(u/.04)
         lid=sqrt(max(0,1-((u-.37)/.216)**2))
         if i<=A or i>=B:lid=0
-        eye=.193+.047*(u-.37)
-        lower=eye-.126*lid
-        upper=eye+.133*lid
+        eye=.195+.113*(u-.37)
+        lower=eye-.092*lid
+        upper=eye+.087*lid
         rows=[
             (-1.056,'chin'),(-1.026,''),(-.982,''),(-.925,''),
             (-.867,''),(-.812,''),(-.746,''),(-.68,''),
@@ -251,7 +255,7 @@ def head(rig,M,A,B,K,back,lod):
             a=abs(x)
             lr=clamp(.5+direction*x*6) if direction else 1
             if lr==0: continue
-            h=y+.448-.096*min(1,(a/.51)**2)
+            h=y+.448-.032*min(1,(a/.51)**2)
             v=min(1,a/.51)
             arc=max(0,1-v*v)**.64
             f=lambda a0,y0,w,d:feature(x,y,a0,y0,w,d)
@@ -261,10 +265,10 @@ def head(rig,M,A,B,K,back,lod):
             if depth>0:lip=arc
             orb=sqrt(((a-.338)/.219)**2+((y-.203)/.171)**2)
             eye=bell((a-.338)/.217)
-            upperlid=eye*bell((y-.334)/.081)
-            lowerlid=eye*bell((y-.072)/.074)
-            eyebrow=eye*bell((y-.461)/.161)
-            tip=f(.494,-.36,.16,.164)
+            upperlid=eye*bell((y-.284)/.065)
+            lowerlid=eye*bell((y-.104)/.059)
+            eyebrow=eye*bell((y-.425)/.127)
+            tip=f(.494,-.409,.16,.164)
             X=Y=Z=0.
             if action=='AU01_InnerBrow':
                 Y=.105*f(.163,.426,.144,.123);Z=.27*Y
@@ -321,7 +325,7 @@ def head(rig,M,A,B,K,back,lod):
                 if label in ('EyeHigh','EyeLow'):
                     margin=.003 if label=='EyeHigh' else -.003
                     delta=(.195+margin-y) if radial>.071 else 0
-                else:delta=(-.108 if eyelid==1 else .081)*extent
+                else:delta=(-.075 if eyelid==1 else .056)*extent
                 if action=='AU43_Blink':
                     Y=delta
                     r2=RADIUS**2-(a-EYE[0])**2-(y+delta-EYE[1])**2
@@ -378,7 +382,7 @@ def eyes(rig,level):
             else:globes.faces.append(ring[::-1])
             last=ring
         globes.faces.append(last)
-        for obj,bone,radius,dz in [(irises,eye,.076,.0026),(pupils,pupil,.036,.0055)]:
+        for obj,bone,radius,dz in [(irises,eye,.048,.0026),(pupils,pupil,.016,.0055)]:
             last=None
             for scale in [1,.82,.59,.31]:
                 r=radius*scale
@@ -403,11 +407,11 @@ def teeth(rig,level):
         for j in range(16):
             u=(j-7.5)/8
             x=.506*u
-            y=-.455+u*u*arch
+            y=-.455+u*u*arch-(.003 if d<0 else .015)
             irregular=sin((j+3.49*d)*8.284)
-            length=(.146 if d==1 else .128)+.014*irregular
+            length=(.163 if d==1 else .111)+.018*irregular
             fang=abs(j-7.5) in (2.5,3.5,6.5) or j==9 and d<0
-            if fang:length+=.019
+            if fang:length+=.033
             z=.549-depth(x)
             last=None
             for v,w in [(0,.067 if fang else .288),(.196,.44 if fang else .833),(.59,.964),(.814,.997),(1,.764)]:
@@ -415,8 +419,13 @@ def teeth(rig,level):
                 for k in range(sides):
                     a=2*pi*k/sides
                     X=x+.031*w*sin(a)+irregular*.013*(v-.71)
-                    Y=y+d*(.013+length*v+.009*irregular+.005*w*sin(a)*irregular)
+                    notch=.045 if (d,j) in [(1,10),(-1,5),(1,4)] else 0
+                    tip=-.018 if d==1 and j in [5,8,11] else .004
+                    Y=y+d*(.016+length*v+.014*irregular+.009*w*sin(a)*irregular+(tip+notch)*(1-v))
                     Z=z+.044*w*cos(a)-depth(X)+depth(x)-.011*v+.008*irregular
+                    # The lower incisors tip toward the lip. Their roots stay
+                    # seated behind the chin, also in the compressed frown.
+                    if d<0:Z+=.032*bell(x/.299)*clamp(1.23-1.74*v)
                     ring.append(tooth.vertex((X,Y,Z),bone))
                 if last:tooth.connect(last,ring,d<0)
                 else:tooth.faces.append(ring[::-1] if d==1 else ring)
@@ -426,8 +435,8 @@ def teeth(rig,level):
         for j in range(33):
             u=(j-16)/16
             x=.513*u
-            y=-.455+arch*u*u
-            z=.527-depth(x)
+            y=-.455+arch*u*u-(.026 if d<0 else .015)
+            z=.527-depth(x)+(.023*bell(x/.23) if d<0 else 0)
             base=(.088 if d==1 else .069)+.019*((j%2)-.5)
             ring=[]
             for v,h in [(base,.034),(base+.019,.061),(base+.094,.04),(base+.158,-.022),(base+.108,-.124),(base+.051,-.137)]:

@@ -1,5 +1,12 @@
 # OK OR FUCK YOU
 
+## 1.1.1 · Catene
+
+- Rifatti i tre modelli del volto con orbite profonde, pelle segnata, mascella scavata e denti spezzati. Il sorriso si apre con le scelte.
+- Quattro catene sostituiscono le aste laterali. Quando il volto si lancia verso il giocatore, le maglie si tendono, trattengono la testa e vibrano al contraccolpo.
+- Un colpo metallico stereo segue l'arresto. Gli effetti ridotti disattivano scatto e impatto. I comandi e gli esiti della campagna restano invariati.
+- I tre nuovi modelli hanno URL separati per conservare quelli delle partite in corso.
+
 ## 1.1.0 · Nightmare Edition
 
 ### La creatura

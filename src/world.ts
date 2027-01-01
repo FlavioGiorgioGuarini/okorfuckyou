@@ -12,11 +12,14 @@ import { Corridor } from './art/corridor'
 import { Gloves } from './art/gloves'
 import { clamp, grainTexture, smooth } from './art/ink'
 import { Mask } from './art/mask'
+import { Chains } from './art/chains'
+import { attackAt,type Attack } from './art/attack'
 import { shot } from './art/cinema'
 import { Aftermath } from './art/aftermath'
 import type { ReactionPose } from './reactions'
 
 export type WorldState = {
+  strike?:Attack
   time:number, dt:number,
   phase:'entry'|'calibration'|'menu'|'intro'|'play'|'result'|'ending'|'replay',
   stage:number, progress:number, deaths:number, saves:number, cruelty:number, torn:number[],
@@ -36,6 +39,7 @@ export class World {
   private quad = new OrthographicCamera(-1,1,1,-1,.1,10)
   private noise = grainTexture()
   private mask = new Mask(this.noise)
+  private chains = new Chains()
   private gloves = new Gloves(this.noise)
   private tunnel = new Corridor(this.noise)
   private aftermath = new Aftermath(this.noise,this.gloves)
@@ -63,7 +67,7 @@ export class World {
     this.renderer.setClearColor(0x000000,1)
     if(this.renderer.extensions.has('EXT_color_buffer_float'))this.target.texture.type=HalfFloatType
     this.lighting=new Lighting(this.renderer,this.scene)
-    this.scene.add(this.tunnel,this.mask)
+    this.scene.add(this.tunnel,this.mask,this.chains)
     this.foreground.add(this.gloves,this.aftermath,this.prologue)
     this.near.position.z=this.quad.position.z=2
     const material=new ShaderMaterial({
@@ -155,6 +159,10 @@ export class World {
       cam.projectionMatrix.elements[9]-=.49*shrink
       this.mask.scale.multiplyScalar(1-shrink)
     }
+    const strike=s.strike??attackAt(s)
+    this.chains.update(this.mask,this.mask.anchors,strike,s.reduced?0:s.time)
+    cam.position.y+=.091*strike.rattle
+    cam.rotation.z+=.009*strike.rattle
     this.tunnel.draw(s,this.target.height,cut)
     this.gloves.draw(s,cam.aspect,cut)
     this.aftermath.draw(s,cut,cam.aspect)
@@ -186,6 +194,7 @@ export class World {
     this.canvas.removeEventListener('webglcontextlost',this.invalidateTarget)
     this.lighting.dispose()
     this.mask.release()
+    this.chains.release()
     this.tunnel.release()
     for (const scene of [this.scene,this.foreground,this.post]) scene.traverse(node=>{
       if('geometry' in node && 'material' in node) {

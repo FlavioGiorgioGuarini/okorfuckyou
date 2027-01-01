@@ -2,9 +2,11 @@
 
 [Entra nel tunnel](https://flaviogiorgioguarini.github.io/okorfuckyou/)
 
-Un horror in prima persona, in italiano. Quattordici persone sotto un ospedale allagato. Un ago ricuce una bocca e a ogni scelta il filo cambia tensione. Contiene gore stilizzato, lampi e suoni intensi.
+Un horror in prima persona, in italiano. Quattordici persone sotto un ospedale allagato. Quattro catene tengono il volto lontano da te. Un ago ricuce la sua bocca e a ogni scelta il filo cambia tensione. Contiene gore stilizzato, lampi e suoni intensi.
 
 ## Come giocare
+
+Puoi osservare il primo scatto restando nel menu per circa otto secondi. Attiva **Effetti ridotti** per evitare gli scatti e gli impatti delle catene.
 
 Appoggia il telefono in orizzontale o usa una webcam frontale. Inquadra entrambe le mani e illuminale di fronte. Se vuoi, seleziona gli effetti ridotti o lo schermo intero prima di premere **ENTRA**. Consenti la sola videocamera, poi mostra i palmi aperti e separati. Il modello lavora sul dispositivo. Nessun microfono, registrazione o invio di video.
 
