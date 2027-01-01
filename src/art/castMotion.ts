@@ -2,6 +2,7 @@ import {
   Bone, Euler, Group, Quaternion, SkinnedMesh, Vector3
 } from 'three'
 import {joint} from './kinematics'
+import {role} from './castIdentity'
 import {clamp,mix,smooth,type P} from './ink'
 
 const {sin,cos,abs,PI,floor}=Math
@@ -61,6 +62,7 @@ export type Pose={
   breath?:number
   recline?:number
   aerial?:number
+  quiet?:number
 }
 
 export function footAt(d:number,travel:number,stride:number,phase:number,pace:number) {
@@ -97,6 +99,8 @@ export class Player {
       this.joints[node.name]={bone,p:v(),q:rot(),parent:this.joints[node.parent?.name??'']}
     })
     this.root=this.joints.pelvis
+    this.joints.head.bone.position.y-=.014+.009*role[id][2]
+    this.joints.cervical.bone.position.y-=.008
   }
   private locate(name:string){
     const j=this.joints[name],p=j.parent!
@@ -124,7 +128,16 @@ export class Player {
   pose(p:Pose){
     const {t,pace,travel,look,dip,shift=0,lean=0,hold=0,touch=0,brace=0,run=0}=p
     const [, , , , , , ,stride,hunch,seed]=wardrobe[this.id]
-    const breath=clamp((.5+.5*sin(t*(2.45+.73*seed)+seed*14))*(p.breath??1))
+    const [, ,build,lag,leading]=role[this.id]
+    const quiet=p.quiet??1
+    // A quicker intake, a brief hold and a slow return. The pause in
+    // the chest changes with exertion and never drags a planted sole.
+    const lung=t*(1.71+seed*.83+.86*run)+seed*11+.122*sin(t*.812+build)
+    const breath=clamp((.48+.472*sin(lung)-.124*sin(2*lung+.57))*(p.breath??1))
+    const wait=(t+seed*3.84)%(4.94+lag*8.01)
+    const check=span(wait,1.66,1.88,2.067,2.532)-.62*span(wait,2.804,3.257,3.384,4.517)
+    const settle=quiet*(1-Math.max(hold,touch))*(1-(p.flinch??0))
+    const crossed=settle*leading*check
     const collapse=p.collapse??0
     const offset=p.stop===undefined?seed:.039+(seed>.5?.5:0)-p.stop/stride
     const phase=2*PI*(travel/stride+offset),wave=sin(phase),turn=cos(phase-.22)
@@ -132,16 +145,19 @@ export class Player {
     this.frame.rotation.set(p.recline??0,p.yaw,0,'YXZ')
     const support=.18*hold+.5*brace+.63*touch
     const wake=pace*(p.stop===undefined?1:ramp(abs(travel-p.stop),.015,.198))
-    const sway=.022*pace*wave+.046*shift
+    const sway=.022*pace*wave+.046*shift+.008*crossed*(1-pace)
     // Pelvic drop at double support, with the opposite shoulder in front.
     const extension=.29*stride
     const downstroke=Math.sqrt(Math.max(.44,.82*.82-extension*extension))
     const bottom=.912+(.08+downstroke-.912)*pace-.011*pace*cos(2*phase)-.018*support-.011*abs(shift)-.018*run-.012*(1-pace)
     this.root.bone.position.set(sway,bottom-collapse,lean*.14-.62*collapse)
     this.set('pelvis',rot(.032*pace,-turn*.082*pace,.034*pace*wave-.039*shift))
-    this.set('ribcage',rot(hunch+lean+.17*run,turn*.121*pace+.19*look,-.082*shift+.046*pace*sin(phase+.62)))
-    this.set('cervical',rot(dip*.46+.042+.024*breath,look*.53,-.043*shift))
-    this.set('head',rot(.043+.012*vel(phase)*pace+dip+.017*breath,look+.032*sin(t*1.41+seed),-.064*shift-.028*wave*pace+.031*sin(t*.71+seed*3)))
+    const react=.018*settle*(breath-.51)
+    this.set('ribcage',rot(hunch+lean+.17*run-react,turn*.121*pace+.19*look+.023*crossed,
+      -.082*shift+.046*pace*sin(phase+.62)+.016*crossed))
+    this.set('cervical',rot(dip*.46+.042+.024*breath,look*.53+.033*crossed,-.043*shift))
+    this.set('head',rot(.043+.012*vel(phase)*pace+dip+.017*breath-.032*check*quiet,
+      look+.081*leading*check*quiet,-.064*shift-.028*wave*pace+.027*leading*breath*quiet))
     this.morph[4]=breath
     for(const d of [-1,1]){
       const n=side(d),i=d<0?0:1,hip='thigh'+n,knee='knee'+n,ankle='ankle'+n
@@ -158,9 +174,13 @@ export class Player {
       this.cycles[i]=mix(1,step.cycle,wake)
       this.pressure[i]=clamp(1-step.lift*11)
       const grab=d===1?hold:touch
-      this.set('clavicle'+n,rot(hunch+.068*run,.182*look+turn*.116*pace-d*.062*grab,d*(.088*grab+.032*pace*wave)))
+      const loose=(1-grab)*quiet
+      const weight=d===leading?1:.48
+      this.set('clavicle'+n,rot(hunch+.068*run-.021*breath*loose,
+        .182*look+turn*.116*pace-d*.062*grab+.032*loose*check,
+        d*(.088*grab+.032*pace*wave+(.039*breath-.023*weight)*loose)))
       const shoulder=this.locate('upper'+n)
-      const arm=d*turn*pace
+      const arm=d*mix(turn,cos(phase-.22-lag*1.52),loose)*pace*(1-.073*weight)
       const forward=Math.max(0,arm)
       const goal=shoulder.clone().add(v(d*(.063-.039*forward-.118*forward*run),
         -.525+.052*arm*arm+.177*run+.226*forward*run,.018+.208*arm+.157*run))
@@ -174,6 +194,16 @@ export class Player {
         goal.add(v(-d*rise*(.154+.099*seed),rise*(.524+.075*seed),
           .028+rise*(.19+.037*recoil)+.009*breath))
         hand=rot(-.25-rise*1.35,d*(.15+.61*rise),-d*(.08+.39*rise))
+      }
+      if(!p.recline&&!p.aerial){
+        // The custodian protects the keys, the welder checks the open
+        // apron, and each other witness favours a different side.
+        const leanIn=this.id===0?.146:this.id===1?.101:.031+.043*weight
+        const reach=loose*(1-run)*(1-.59*pace)*weight
+        const guard=reach*(.73+.27*check)
+        goal.add(v(-d*leanIn*guard,.064*guard+.018*breath*reach,
+          (.063+.05*seed)*guard+.016*react))
+        hand.multiply(rot(-.22*guard,d*.36*guard,-d*.17*guard))
       }
       const palm=d<0?v(.029,-.161,.012):
         ward&&this.id===1?v(-.03889,-.080997,.002):
@@ -193,7 +223,7 @@ export class Player {
       const flex=this.hinge('upper'+n,'elbow'+n,'wrist'+n,goal,pole)
       if(grab<1)hand.slerp(new Quaternion().setFromUnitVectors(down,goal.sub(this.joints['elbow'+n].p).normalize()),.51*(1-grab))
       this.set('wrist'+n,hand)
-      this.morph[i]=mix(.19+.28*run+.24*rise,d===1?1:.063,grab)
+      this.morph[i]=mix(.14+.27*run+.24*rise+.15*weight+.083*check*quiet,d===1?1:.063,grab)
       this.morph[2+i]=flex
       if(grab>0){
         this.handle.copy(palm).applyQuaternion(hand)

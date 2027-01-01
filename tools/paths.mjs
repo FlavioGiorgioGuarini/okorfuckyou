@@ -1,5 +1,6 @@
 import {readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import {tsImport} from 'tsx/esm/api'
 import {probe,verifyCues} from './cutscene-qa.mjs'
 
 // Input e orologio sostituiti esclusivamente nel browser di collaudo.
@@ -15,9 +16,13 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
  // gesture thresholds, audio clock and every scene intact.
  const page=await pageFor({hasTouch:true,viewport:landscape,deviceScaleFactor:software?.5:1})
  await page.addInitScript(probe)
- // The menu smoke test must keep sending video even when SwiftShader
- // monopolizes the compositor. Use a paced, independent, in-memory track.
- if(software&&!wins.length)await page.addInitScript(()=>{window.rawTestCamera=true})
+ // Both menu and full runs need a video source independent of canvas
+ // repaints. Keep the real capture pipeline and its freshness limit.
+ const {MAX_GAP}=await tsImport('../src/gesture.ts',import.meta.url)
+ await page.addInitScript(({software,limit})=>{
+   window.rawTestCamera=software
+   window.cameraLimit=limit
+ },{software,limit:MAX_GAP})
  await page.addInitScript(testHands,process.env.QA_REALTIME==='1')
  await load(page)
  if(cuts||software||process.env.QA_LIGHT==='1'){
@@ -64,12 +69,16 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
      notice:document.querySelector('#error').textContent,
      hint:document.querySelector('#hint').textContent,
      workers:window.workers,tracks:window.tracks.map(t=>[t.readyState,t.muted]),
-     width:document.querySelector('#world').width
+     width:document.querySelector('#world').width,camera:window.cameraCounts
    })))
    throw error
  }
  assert.deepEqual(await captureState(),[1,'ended','live'])
- const show=gestures=>page.evaluate(list=>window.mode=list,gestures)
+ const show=(gestures,label)=>page.evaluate(([list,id])=>{
+   window.mode=list
+   window.startAttempt(id)
+ },[gestures,label])
+ const report=async()=>console.log('Video simulato · tempi per gesto in ms',await page.evaluate(()=>window.cameraCounts))
  const release=async()=>{
    await show(['open','open'])
    await page.waitForFunction(()=>['Scegli','Fai lo stesso gesto con entrambe le mani'].includes(document.querySelector('#hint').textContent))
@@ -91,9 +100,9 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
      await show([])
      await page.getByText('Mani fuori campo',{exact:true}).waitFor()
      await release()
-     await show(['no','open'])
+     await show(['no','open'],'Uscita menu')
      await phase(page,'entry')
-     if(software)console.log('Fotogrammi prodotti, inviati e tempi del gesto No in ms',await page.evaluate(()=>window.cameraCounts))
+     if(software)await report()
      assert.deepEqual(await captureState(),[0,'ended','ended'])
      console.log('Menu con input simulato. Consenso tardivo, calibrazione, discordanza, perdita del segnale e uscita con stream chiuso.')
      return
@@ -101,7 +110,7 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    for(const [round,win] of wins.entries()){
      let dead=0
      if(round)await release()
-     await show(['yes','open'])
+     await show(['yes','open'],win+' · ingresso')
      await phase(page,'intro')
      assert.equal(await page.getAttribute('body','data-reel'),String(round))
      assert.equal((await memory())?.runs??'0',String(round))
@@ -198,7 +207,7 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
        const kill=win==='Genocide'||(win==='Neutral'&&i%2===0)
        const v=p.yesSaves!==kill?'yes':'no'
        if(kill)dead++
-       await show(p.pair?[v,v]:[v,'open'])
+       await show(p.pair?[v,v]:[v,'open'],win+' · '+(i+1)+' · '+p.name)
        await phase(page,'result')
        assert.ok((await page.textContent('#scene')).includes(kill?p.dead:p.alive))
        assert.ok((await page.textContent('#counter')).includes(String(dead).padStart(2,'0')+' MORTI'))
@@ -228,8 +237,9 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
      await page.setViewportSize(landscape)
    }
    await release()
-   await show(['no','open'])
+   await show(['no','open'],'Uscita replay')
    await phase(page,'entry')
+   if(software)await report()
    assert.deepEqual(await captureState(),[0,'ended','ended','ended'])
    assert.equal((await memory()).runs,String(wins.length))
    await page.reload()
@@ -241,7 +251,15 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    console.log('Memoria invariata dopo reload, doppia conferma e cancellazione riuscite.')
  }catch(e){
    await shot(page,'failed')
-   console.error(await page.evaluate(()=>[document.body.dataset.phase,...['hint','scene','error'].map(id=>document.getElementById(id).textContent),window.cameraCounts]))
+   console.error(await page.evaluate(()=>({
+     phase:document.body.dataset.phase,
+     hint:document.querySelector('#hint').textContent,
+     scene:document.querySelector('#scene').textContent,
+     error:document.querySelector('#error').textContent,
+     tracks:window.tracks.map(t=>[t.readyState,t.muted]),workers:window.workers,
+     current:window.cameraCounts.current,
+     camera:window.cameraCounts
+   })))
    throw e
  }finally{await page.close()}
 }
@@ -256,16 +274,47 @@ export function testHands(realtime){
        cb(time+offset)
      })
    }
-   const counts=window.cameraCounts={sent:0,posted:0,maxGap:0,noSamples:0,noDelay:0,noGap:0}
-   let lastFrame=0,lastNo=0
+   const counts=window.cameraCounts={sent:0,posted:0,maxGap:0,backpressure:0,choices:{}}
+   let lastFrame=0,attempt
+   const metrics=()=>({samples:0,maxDelay:0,maxGap:0,late:0,gaps:0,bestSpan:0})
+   // A response describes timing only. Decisions are still made exclusively
+   // by the game's tracker and Gate. Do not mix the next phase or a held
+   // replay pose into the timing of the actual choice.
+   window.startAttempt=label=>{
+     const gesture=window.mode.join('+')||'none'
+     const phase=document.body.dataset.phase
+     const row=counts.current={label,gesture,phase,...metrics(),posted:0}
+     const total=label?(counts.choices[gesture]??=metrics()):undefined
+     attempt={row,total,last:undefined,since:undefined}
+   }
+   function returned(sample,time){
+     const {row,total}=sample
+     const delay=performance.now()-time
+     const gap=time-(sample.last??time)
+     const late=delay>window.cameraLimit
+     const broken=gap>window.cameraLimit
+     sample.last=time
+     if(late)sample.since=undefined
+     else if(broken||sample.since===undefined)sample.since=time
+     for(const m of total?[row,total]:[row]){
+       m.samples++
+       m.maxDelay=Math.max(m.maxDelay,Math.round(delay))
+       m.maxGap=Math.max(m.maxGap,Math.round(gap))
+       if(late)m.late++
+       if(broken)m.gaps++
+       m.bestSpan=Math.max(m.bestSpan,Math.round(time-(sample.since??time)))
+     }
+   }
    function camera(){
+     counts.source=window.rawTestCamera?'I420 25 fps':'canvas 25 fps'
+     counts.limitMs=window.cameraLimit
      if(window.rawTestCamera){
        const track=new MediaStreamTrackGenerator({kind:'video'})
        const writer=track.writable.getWriter()
        const data=new Uint8Array(640*480*3/2).fill(128)
        const tick=setInterval(async()=>{
          if(track.readyState!=='live'){clearInterval(tick);return}
-         if(!writer.desiredSize)return
+         if(!writer.desiredSize){counts.backpressure++;return}
          data.fill(32+(counts.sent++%180),0,640)
          const frame=new VideoFrame(data,{format:'I420',codedWidth:640,codedHeight:480,
            timestamp:Math.round(performance.now()*1000)})
@@ -322,14 +371,11 @@ export function testHands(realtime){
          lastFrame=time
          frame.close()
        }
+       const sample=frame&&attempt?.row.phase===document.body?.dataset.phase?attempt:undefined
+       if(sample)sample.row.posted++
        const data=base?{ready:true}:{time,epoch,hands:window.mode.map((g,i)=>pose(g,i?'right':'left'))}
        setTimeout(()=>{
-         if(data.hands?.[0]?.gesture==='no'&&data.hands[1]?.gesture==='open'){
-           counts.noSamples++
-           counts.noDelay=Math.max(counts.noDelay,Math.round(performance.now()-time))
-           if(lastNo)counts.noGap=Math.max(counts.noGap,Math.round(time-lastNo))
-           lastNo=time
-         }else lastNo=0
+         if(sample)returned(sample,time)
          this.onmessage?.({data})
        },2)
      }

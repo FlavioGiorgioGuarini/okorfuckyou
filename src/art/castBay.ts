@@ -83,14 +83,14 @@ export function wardPose(s:WorldState,deck:number):Pose{
   const hold=id===1?(result?1-ramp(u,dead?-.08:.19,dead?.21:.73):ramp(age,.78,1.34)):0
   const action=mix(hand,.19,fall)+.17*alert-.094*relief
   const pose:Pose={
-    t,x:side*(id===1?2.384:id===2?2.443:2.758+.11*seed),floor:deck,z:id===1?-5.43:-5.68-.24*seed,
+    t,x:side*(id===1?2.384:id===2?2.534:2.869+.088*seed),floor:deck,z:id===1?-5.43:-5.68-.24*seed,
     yaw:id===1?.06:-side*(.097+.14*seed),travel:0,pace:0,brace,shift,
     dip:bow-.14*listen-.24*relief+.62*fall-.16*alert*calm+.09*tremor,
     lean:.042+.034*seed+.41*fall+.054*relief-.23*force*alert*calm,
     look:side*(gaze+.42*fall-.43*relief+.27*alert*calm+.11*tremor),
     hold,target:id===1?filterGrip(s):undefined,focus:.78+.19*alert,
     opacity:result?1-ramp(age,dead?2.11:2.49,3.18):ramp(age,.14,.67),
-    gesture:action,lateral:side,collapse:drop*fall,flinch:alert*calm,breath:1+.16*cos(t+seed)
+    gesture:action,lateral:side,collapse:drop*fall,flinch:alert*calm,breath:1+.16*cos(t+seed),quiet:calm
   }
   if(id===1&&dead){
     // The current flattens his shoulder under the flange before the knees
@@ -115,7 +115,7 @@ export function wardPose(s:WorldState,deck:number):Pose{
   if(id===3||id===11){
     const drawer=id===11
     pose.z=drawer?-5.044-.537*fall:-5.11
-    pose.x=-2.498
+    pose.x=drawer?-2.314:-2.252
     pose.floor=deck+(drawer?1.39:1.036)
     pose.recline=drawer?-1.49:-1.285
     pose.yaw=0

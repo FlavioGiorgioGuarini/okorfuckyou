@@ -12,6 +12,12 @@ La versione 1.4 usa due nuove mesh di origine Higgsfield 3D, rielaborate in Blen
 - Gli asset di base, fra cui il volto in tre livelli, il corpo di Alma e il guardaroba comune, mantengono i rispettivi formati. I generatori precedenti non producono i due GLB di questa versione. Sono già presenti nel repository e bastano per la build da un clone pulito.
 - Il gioco non usa la sala per comporre alcun fotogramma. Il manifest della candidata 1.3 è in `releases/candidates`. Il rilascio verifica le sue risorse immutate e conserva i file delle versioni già distribuite.
 
+## Mani e persone nella 1.4.1
+
+La superficie di ogni guanto si estende dalla manica alle cinque dita. Le due mani insieme hanno 5.438 vertici e 10.868 triangoli. Il movimento aggiorna posizioni e normali, lasciando ferme le coordinate delle pieghe e del sangue sul tessuto. Il solutore conserva la lunghezza delle falangi e stima la profondità delle dita ripiegate quando si vedono di fronte. Queste correzioni riguardano il disegno. Solo i punti originali della camera alimentano il riconoscimento del gesto.
+
+Le ciocche di Alma usano lo scheletro del GLB originale. Il motore genera la nuova geometria in memoria, lega le radici al cranio e distribuisce il ritardo sulle punte. I quattordici profili del reparto e il corridore ricevono volumi, capi e dettagli montati sulle articolazioni. Per confrontare profili e schiene senza affidarsi alla luce si possono eseguire i test di `cast-identity`, `gloveSkin` e `almaLocks`. Questi controlli misurano la geometria. La verifica del movimento e dei contatti richiede anche il gioco.
+
 ## Ispezione locale
 
 Con Node 24, dopo l’installazione delle dipendenze, avvia `npm run dev` e apri il percorso `/okorfuckyou/tools/ward-inspect.html`. Questa pagina separata usa il medesimo World e gli stessi shader. Non apre la webcam e resta fuori da dist.

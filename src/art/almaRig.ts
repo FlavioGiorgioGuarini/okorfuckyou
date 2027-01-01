@@ -5,49 +5,13 @@ import {
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 import {performance as acting,type Frame} from './almaPose'
 import {smooth} from './ink'
-
-/** Fit the nape under the wet locks, leaving the skin and jaw morphs intact.
- * The existing 72 by 20 UV patch has its own weights on Alma_locks, so the
- * hair still trails the head in profile without exposing the rear of the cap. */
-function nape(mesh:Mesh){
-  const {uv,position:p,normal:n}=mesh.geometry.attributes
-  const stride=73
-  let base=-1
-  for(let i=0;i<uv.count-stride*21;i++){
-    if(uv.getX(i)===0&&uv.getY(i)===0&&Math.abs(uv.getX(i+1)*72-1)<.01&&Math.abs(uv.getY(i+stride)*20-1)<.01){
-      base=i
-      break
-    }
-  }
-  if(base<0)return
-  for(let j=0;j<=20;j++)for(let i=0;i<=72;i++){
-    const k=base+j*stride+i,f=(i-36)/36,t=j/20
-    const part=smooth((Math.abs(f)-.13)/.84)
-    const sweep=smooth((f-.52)/.48)
-    const lock=.0024*Math.sin(f*45-3*t)+.0018*Math.sin(f*71+4.4*t)
-    const extra=part*(.0056*(1-t)+.0031+lock)
-    const top=.009*smooth((.31-t)/.31)
-    const edge=.018*smooth((t-.72)/.28)*Math.sin(17*f+2.56)
-    p.setXYZ(k,p.getX(k)+Math.sign(f)*extra,p.getY(k)+top+edge,
-      p.getZ(k)+.016*sweep*(1-.41*t)-.0047*(1-part))
-  }
-  const tangent=new Vector3(),slope=new Vector3(),a=new Vector3(),b=new Vector3()
-  for(let j=0;j<=20;j++)for(let i=0;i<=72;i++){
-    const k=base+j*stride+i
-    tangent.subVectors(a.fromBufferAttribute(p,k+Number(i<72)),b.fromBufferAttribute(p,k-Number(i>0)))
-    slope.subVectors(a.fromBufferAttribute(p,k+stride*Number(j<20)),b.fromBufferAttribute(p,k-stride*Number(j>0)))
-    tangent.cross(slope).normalize()
-    n.setXYZ(k,tangent.x,tangent.y,tangent.z)
-  }
-  p.needsUpdate=n.needsUpdate=true
-  mesh.geometry.computeBoundingSphere()
-}
+import {wetLocks,hairLight} from './almaLocks'
 
 // The orbit is cut out of the cranium. Each sphere has its own optical axis.
 // The iris sits behind the specular surface and is shaded by the upper lid.
 function cornea(){
   return new ShaderMaterial({
-    uniforms:{moisture:{value:0},pupil:{value:1}},
+    uniforms:{moisture:{value:0},pupil:{value:1},lid:{value:0},side:{value:1}},
     vertexShader:`
       varying vec3 local,n,view,optical;
       void main(){
@@ -59,7 +23,8 @@ function cornea(){
       }`,
     fragmentShader:`
       varying vec3 local,n,view,optical;
-      uniform float moisture,pupil;
+      uniform float moisture,pupil,lid,side;
+      float soft(float d,float w){return exp(-d*d/(w*w));}
       void main(){
         vec3 N=normalize(n),V=normalize(view),L=normalize(vec3(-.51,.25,.6));
         // Intersect the refracted view with the submerged iris.
@@ -67,21 +32,31 @@ function cornea(){
         vec3 ray=refract(-normalize(optical),surface,.751);
         float depth=clamp((surface.z-.906)/max(.18,-ray.z),0.,.175);
         vec2 st=surface.xy+depth*ray.xy;
-        float r=length(st)*1.038,a=atan(st.y,st.x);
-        float fibre=sin(a*39.+4.8*r)*sin(a*92.-9.6*r)+.65*cos(a*71.);
-        float iris=.074+.019*fibre+.041*smoothstep(-.21,.23,-st.y);
-        iris=mix(.003,iris,smoothstep(.156*pupil,.18*pupil,r));
-        iris*=1.-.84*smoothstep(.32,.377,r);
-        float vein=sin(st.x*42.+sin(st.y*13.)*2.+3.*sin(st.y*5.));
-        float sclera=.187-.126*smoothstep(.39,.91,r)-.016*max(0.,vein);
-        float value=mix(iris,sclera,smoothstep(.365,.396,r));
-        float shade=.43+.57*smoothstep(-.21,.83,dot(N,L));
-        float shadow=1.-.79*smoothstep(-.044,.23,N.y)-.27*smoothstep(.104,.32,-N.y);
+        float r=length(st),a=atan(st.y,st.x)+side*.37;
+        float fold=.092*cos(7.*a+side)+.036*sin(14.*a+3.*r);
+        float fibre=sin(a*26.+4.8*r+fold)*sin(a*59.-9.6*r)+.65*cos(a*33.+fold);
+        float iris=.043+.014*fibre+.032*smoothstep(-.08,.32,-st.y);
+        iris+=.021*soft(r-.25-.08*fold,.031);
+        iris=mix(.0014,iris,smoothstep(.162*pupil,.181*pupil,r));
+        iris*=1.-.83*smoothstep(.32,.379,r);
+        float vein=soft(sin(st.y*29.+2.5*sin(st.x*17.)+side),.153);
+        float sclera=.164-.116*smoothstep(.405,.95,r)-.024*vein;
+        float value=mix(iris,sclera,smoothstep(.369,.413,r));
+        float shade=.43+.61*smoothstep(-.21,.83,dot(N,L));
+        vec2 reflection=N.xy-V.xy;
+        float upper=reflection.y+lid*.116;
+        float shadow=1.-.75*smoothstep(.061,.32,upper)-.29*smoothstep(.128,.32,-reflection.y);
         vec3 H=normalize(V+L);
         float sheen=pow(max(0.,dot(H,N)),97.);
         float source=pow(max(0.,dot(H,N)),566.);
         float catchlight=pow(max(0.,dot(N,normalize(V+vec3(.69,-.21,.87)))),468.);
-        gl_FragColor=vec4(vec3(value*shade*shadow+(.051+.058*moisture)*sheen+.61*source+.071*catchlight),1.);
+        // The narrow inspection light reflects on the outer cornea,
+        // independently of the refracted pupil and of its convergence.
+        vec2 mark=reflection-vec2(-.147,.068);
+        float strip=soft(mark.y-.13*mark.x,.021)*soft(mark.x,.099);
+        float pin=soft(mark.x+.042,.032)*soft(mark.y+.008,.034);
+        float glint=(.328*strip+.57*pin+.044*catchlight+.226*source)*(1.-lid);
+        gl_FragColor=vec4(vec3(value*shade*shadow+(.042+.068*moisture)*sheen+glint),1.);
         #include <colorspace_fragment>
       }`
   })
@@ -138,7 +113,11 @@ function pores(material:MeshStandardMaterial,derma:Texture){
         float run=softLine(rivulet,1.04)*softLine(y+18.7,12.5)*smoothstep(4.,8.,-y);
         float smudge=facialPatch(vec2(x-30.-asym,y+11.),vec2(14.,8.5))*(.29+mid*.18);
         float pigment=.95+.26*coarse+.26*mid+.19*fine+.27*(grain.b-.5);
-        pigment*=1.-min(.82,.48*socket+.54*waterline+.26*lower+.54*upper+smudge);
+        float trough=facialPatch(vec2(x-32.,y+13.-asym*.63),vec2(18.,10.4));
+        float crows=softLine(y+4.1-.117*(x-49.)+.31*mid,.78)*softLine(x-49.,7.1);
+        float scalp=softLine(y-58.+.012*x*x+asym*2.7+mid,9.4)*softLine(x-14.,36.);
+        pigment*=1.-min(.86,.55*socket+.58*waterline+.32*lower+.54*upper+smudge+.32*trough+.29*crows);
+        pigment*=1.-.39*scalp;
         pigment*=1.-min(.88,hair+.35*furrow+.39*fold+.32*lip+.28*run);
         diffuseColor.rgb*=mix(1.,clamp(pigment,.044,1.45),front);`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
@@ -154,6 +133,7 @@ export class AlmaRig extends Group{
   private head?:Group
   private jaw?:Object3D
   private locks?:Object3D
+  private wetHair?:ShaderMaterial
   private morphs:Mesh[]=[]
   private eyes:Mesh[]=[]
   private skin?:SkinnedMesh
@@ -199,7 +179,12 @@ export class AlmaRig extends Group{
       if(!n.isMesh||Array.isArray(n.material))return
       n.frustumCulled=false
       if(n.morphTargetDictionary)this.morphs.push(n)
-      if(n.name==='Alma_hair')nape(n)
+      if(n.name==='Alma_hair'){
+        n.geometry.dispose()
+        n.material.dispose()
+        n.geometry=wetLocks()
+        n.material=this.wetHair=hairLight()
+      }
       if(n.name==='Alma_skin'){
         this.skin=n as SkinnedMesh
         pores(n.material as MeshStandardMaterial,tex)
@@ -223,6 +208,10 @@ export class AlmaRig extends Group{
     model.rotation.set(a.pitch,a.yaw,a.roll,'YXZ')
     this.jaw.rotation.x=a.jaw
     this.locks.rotation.set(-a.hair,.47*a.hair,.64*a.hair)
+    if(this.wetHair){
+      this.wetHair.uniforms.time.value=c.t
+      this.wetHair.uniforms.calm.value=c.calm?.21:1
+    }
     for(const n of this.morphs){
       for(const [name,v] of Object.entries(a.forms))n.morphTargetInfluences![n.morphTargetDictionary![name]]=v
     }
@@ -242,13 +231,22 @@ export class AlmaRig extends Group{
       const r=.00131*smooth((c.t-.59)/.53)*(1-smooth((c.t-3.89)/.32))
       this.drop.scale.set(r,r*2.35,.76*r)
     }
+    const counter=model.quaternion.clone().invert()
     for(const eye of this.eyes){
-      const look=this.direction.set(0,0,1).sub(model.position).applyQuaternion(model.quaternion.clone().invert())
+      const side=Math.sign(eye.position.x)
+      const blink=side<0?a.forms.Blink_L:a.forms.Blink_R
+      const t=c.t-.008*side
+      const drift=(smooth((t-.5)/.19)-smooth((t-4.1)/.4))*(c.calm?.35:1)
+      const saccade=drift*(.014*Math.sin(5.3*t)+.006*Math.sin(9.4*t))
+      const look=this.direction.set(0,0,1).sub(model.position).applyQuaternion(counter)
       look.divideScalar(model.scale.x).sub(eye.position).normalize()
-      eye.rotation.set(-Math.asin(look.y)-a.gazeY,Math.atan2(look.x,look.z)+a.gazeX,0,'YXZ')
+      eye.rotation.set(-Math.asin(look.y)-a.gazeY-.38*saccade-.021*blink,
+        Math.atan2(look.x,look.z)+a.gazeX+saccade,0,'YXZ')
       const u=(eye.material as ShaderMaterial).uniforms
       u.moisture.value=c.recognition
-      u.pupil.value=1.17-.26*c.recognition
+      u.pupil.value=1.23-.238*c.recognition+.043*c.breath
+      u.lid.value=blink
+      u.side.value=side
     }
   }
   dispose(){

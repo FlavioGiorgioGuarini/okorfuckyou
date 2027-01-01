@@ -10,6 +10,7 @@ import {Threshold,fenceX,spindle} from './castSet'
 import {robe,Footfalls,knuckles,fitBeard,tailorWard} from './castLight'
 import {SumpLever,wardPose,filterGrip} from './castBay'
 import {WardSupports} from './castSupport'
+import {tailored} from './castIdentity'
 
 const {PI,sin,min,max,cos}=Math
 const slots=Array.from({length:14},(_,i)=>i)
@@ -154,8 +155,8 @@ export class Cast extends Group{
           return item
         }
         const outfit:SkinnedMesh[]=[]
-        if(part[5]>=0)outfit.push(attach(mesh('Hair'+part[5])))
-        if(part[6]>=0)outfit.push(attach(mesh('Token'+part[6])))
+        outfit.push(tailored(id,rig,material,source.bindMatrix))
+        if(part[6]>=0&&id!==7&&id!==9)outfit.push(attach(mesh('Token'+part[6])))
         if(id===1||id===11)outfit.push(attach(mesh('Token8')))
         const actor=new Player(id,attach(source),outfit,tree)
         this.people.push(actor)
@@ -194,6 +195,9 @@ export class Cast extends Group{
     if(this.ward)u.lamp.value.fromArray(places[id].lamp)
     else u.lamp.value.set(-5.4,.56,-7.41)
     const seed=wardrobe[id][9]
+    const lag=2*PI*(p.travel/wardrobe[id][7]+seed)-.58
+    u.silhouette.value.z=p.pace*sin(lag)+.27*(p.shift??0)
+    u.silhouette.value.w=p.pace*cos(lag)+.44*(p.flinch??0)
     const blink=(p.t+seed*3.192)%(3.34+seed*.91)
     const close=span(blink,.073,.136,.171,.296)
     u.expression.value.set(close,p.look+.129*sin(4*p.t+seed),p.dip,p.flinch??.11)
@@ -232,6 +236,9 @@ export class Cast extends Group{
   }
   release(){
     this.closed=true
-    for(const actor of this.people)actor.body.skeleton.dispose()
+    for(const actor of this.people){
+      actor.body.skeleton.dispose()
+      actor.outfit[0].geometry.dispose()
+    }
   }
 }

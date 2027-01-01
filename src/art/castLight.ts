@@ -4,6 +4,7 @@ import {
 } from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {wardrobe,type Player} from './castMotion'
+import {role,longCoat} from './castIdentity'
 
 const grain=`
   float hash(vec2 p){
@@ -47,7 +48,7 @@ export function tailorWard(ward:SkinnedMesh){
       const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
       const fold=Math.sin(4*y+9*x)*Math.cos(6*z+3*d)
       if(cuff)position.setXYZ(i,d*.232+x*.036,.857+y*.006,.014+z*.035)
-      else position.setXYZ(i,d*.179+x*(.063+.0033*fold),1.389+y*.058+fold*.002,z*(.073+.0041*fold))
+      else position.setXYZ(i,d*.167+x*(.063+.0033*fold),1.378+y*.053+fold*.002,z*(.071+.0041*fold))
       layer.setXY(i,cuff?8:2,cuff?28:99+17*fold+14*y)
       indices.setX(i,joint)
       weights.setX(i,1)
@@ -122,6 +123,7 @@ export function knuckles(mesh:SkinnedMesh){
 const shared=`
   uniform vec4 form,expression;
   uniform vec3 lamp;
+  uniform vec4 silhouette;
   uniform float focus,reveal,flip,identity,deck,grille;
   varying vec2 layer,tex,digit;
   varying vec3 norm,world,rest;
@@ -186,6 +188,31 @@ const vertex=`
         transformed.z+=.0017*lid*expression.x;
       }
     }
+    // Upper-back curvature, a fuller thorax or a narrow waist change
+    // both surfaces of the coat in bind space. Hands and ankles are exempt.
+    float coat=step(.5,_cloth.x)*step(.808,rest.y)*(1.-step(1.502,rest.y));
+    if(coat>.5&&abs(_cloth.x-1.)>.3){
+      float girth=falloff((rest.y-1.144)/.21)*silhouette.x;
+      float sleeve=smoothstep(.15,.256,abs(rest.x));
+      float upper=falloff((rest.y-1.422)/.092);
+      if(silhouette.y>.5&&abs(_cloth.x-2.)<.1){
+        float lining=falloff(rest.x/.179)*(1.-smoothstep(1.38,1.475,rest.y))*smoothstep(.85,.96,rest.y);
+        transformed.z*=1.-.136*lining;
+        transformed.x*=1.-.049*lining;
+      }
+      transformed.z+=rest.z*girth*.186;
+      transformed.x*=1.+.069*girth;
+      transformed.y-=sleeve*upper*(.012+.006*silhouette.x);
+      float gather=sin(97.*rest.y+18.*rest.x+26.*rest.z+identity)*falloff((rest.y-1.082)/.107);
+      float crease=sin(155.*rest.y+60.*rest.x-48.*rest.z)*falloff((rest.y-1.36)/.086);
+      float wrinkle=.0048*gather+.0038*crease;
+      transformed+=normal*wrinkle;
+    }
+    if(abs(_cloth.x-11.)<.1||abs(_cloth.x-15.)<.1||abs(_cloth.x-4.)<.1){
+      float tail=(1.-smoothstep(.59,.955,rest.y))*smoothstep(.27,.58,rest.y);
+      transformed.z+=tail*(.022*silhouette.w+.017*silhouette.z*sign(rest.x));
+      transformed.x+=.011*tail*silhouette.z;
+    }
     #include <skinning_vertex>
     norm=inverseTransformDirection(transformedNormal,viewMatrix);
     vec4 p=modelMatrix*vec4(transformed,1.);
@@ -221,9 +248,12 @@ const fragment=`
     vec3 back=normalize(vec3(-.6-world.x,2.2-world.y,-flip*18.-world.z));
     float face=material(1.),leather=material(4.),steel=material(6.),hair=material(5.);
     float eye=material(7.),skin=face+material(10.);
+    float wool=material(11.),harness=material(12.),lens=material(13.),grey=material(14.);
+    float canvas=material(15.),gum=material(16.);
     float textile=material(2.)+material(3.)+material(8.)+material(9.);
     float diffuse=face*.487+material(2.)*albedo.x+material(3.)*albedo.y+leather*.166+
       hair*albedo.z+steel*.365+eye*.7+material(8.)*(1.-albedo.x*.83)+material(9.)*.8+material(10.)*.24;
+    diffuse+=wool*(.165+.392*albedo.x)+harness*.213+lens*.034+grey*.37+canvas*.766+gum*.088;
     float occlusion=layer.y/127.;
     vec2 local=vec2(tex.x,rest.y);
     float wet=1.-smoothstep(.05,.35,rest.y-.08*noise(local*vec2(7.,18.)));
@@ -231,6 +261,22 @@ const fragment=`
     float detail=1.-smoothstep(.45,1.5,length(fwidth(local))*197.);
     float polish=.016*textile+.031*skin+eye*.41+material(10.)*.102+leather*.12+
       hair*.043+steel*.86+wet*.117;
+    polish+=.011*wool+.132*harness+.871*lens+.049*grey+.025*canvas+.089*gum;
+    if(harness+gum+wool+canvas+grey+lens>.5){
+      // Abrasion at raised seams, old water darkening the lower cloth
+      // and the heat-pitted leather of the working apron.
+      vec2 patchUV=vec2(rest.x+.463*rest.z,rest.y-.27*rest.z);
+      float lint=noise(patchUV*vec2(59.,75.)+identity);
+      float stain=noise(patchUV*vec2(18.,7.)-.713*identity);
+      float cut=falloff(sin(3.14159265*tex.x)/.16);
+      float strand=noise(rest.xz*253.+19.*rest.y);
+      float scorch=smoothstep(.734,.948,lint*.79+stain*.21);
+      float stitch=cut*(.4+.6*smoothstep(-.19,.13,sin(379.*rest.y)));
+      diffuse*=.79+.31*lint+.19*stain-.52*scorch+
+        (.23*harness+.17*canvas-.13*wool)*stitch+grey*(.59*strand-.29);
+      polish*=.53+.71*stain+.52*stitch;
+      polish+=.088*scorch*harness;
+    }
     float reflected=0.;
     if(digit.x< -2.5){
       float tendon=falloff((abs(rest.x)-.022-.27*(rest.y-1.5))/.006);
@@ -317,6 +363,12 @@ const fragment=`
       float stitch=seam*(.66+.34*sin(426.*rest.y));
       float distress=.41*stain+.063*(fleck-.5)+.095*fiber*detail+.13*wear;
       diffuse*=clamp((1.12-distress-.32*stitch+.17*button)*crease,.36,1.21);
+      if(leather>.5&&rest.y>.49){
+        float burn=noise(rest.xy*61.+identity);
+        float rubbed=smoothstep(.52,.96,burn)*smoothstep(.44,.82,fleck);
+        diffuse*=1.17-.52*burn+.63*rubbed;
+        polish+=.116*rubbed;
+      }
       float hem=falloff((rest.y-.127)/.005)+falloff((rest.y-.896)/.005);
       diffuse*=1.-.27*hem;
       polish+=.028*hem+.051*button+.063*stitch;
@@ -340,19 +392,23 @@ const fragment=`
       }
     }
     diffuse*=1.-.31*wet;
-    float enamel=1.+steel*2.+eye;
+    float enamel=1.+steel*2.+eye+lens*2.;
     float broad=clamp(.17+.86*dot(N,L),0.,1.);
     float rim=pow(max(0.,1.-max(0.,dot(N,V))),2.1);
     float lampGlow=pow(max(0.,dot(normalize(L+V),N)),enamel*32.);
     float nape=pow(max(0.,dot(normalize(back+V),N)),enamel*19.);
-    float bounce=.046+.069*max(0.,-N.y);
+    float bounce=.071+.069*max(0.,-N.y)+.082*skin;
+    float rear=clamp(dot(N,normalize(vec3(-.64,.52,-.43))),0.,1.);
+    bounce+=.17*rear*(.28+focus);
     float headlight=smoothstep(.06,.97,max(0.,dot(N,normalize(vec3(.71,.32,flip)))));
     float key=broad*(.51+focus*.36)*fence(lamp);
     float exitLight=max(0.,dot(N,back));
-    float edgeLight=exitLight*(.119+.36*rim);
+    float edgeLight=exitLight*(.119+.36*rim)+.026*headlight;
     float floorShade=.52+.48*smoothstep(.012,.277,world.y-deck);
     float lit=occlusion*diffuse*(bounce+key+edgeLight+.12+.069*headlight);
     lit+=polish*(lampGlow+nape*.71)+reflected;
+    lit+=lens*(.018+.52*pow(1.-clamp(dot(N,V),0.,1.),3.)+.31*falloff((N.y-.36)/.172));
+    lit+=.07*grey*rear;
     lit+=rim*(.014+.29*exitLight)*(.25+.75*occlusion);
     float fog=smoothstep(8.,23.,distance(cameraPosition,world));
     lit=mix(floorShade*lit,.278,fog*.58);
@@ -365,6 +421,7 @@ export function robe(id:number){
     vertexShader:vertex,fragmentShader:fragment,side:DoubleSide,transparent:true,forceSinglePass:true,
     uniforms:{albedo:{value:new Vector3(shirt,trousers,hair)},focus:{value:0},flip:{value:1},reveal:{value:1},identity:{value:id*.773},
       form:{value:new Vector4(...portraits[id])},expression:{value:new Vector4()},
+      silhouette:{value:new Vector4(role[id][2],Number(longCoat(id)),0,0)},
       derma:{value:null},mapped:{value:0},lamp:{value:new Vector3(-5.4,.56,-7.41)},deck:{value:-3.584},grille:{value:0}}
   })
 }

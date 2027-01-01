@@ -49,7 +49,8 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
       attribute vec2 paint;
       #ifdef GLOVE
         attribute vec2 restUV;
-        attribute vec3 section;
+        attribute vec3 tailor;
+        varying vec3 panel;
         varying vec2 cloth;
         varying vec3 sleeve;
       #endif
@@ -67,7 +68,8 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
         mark = paint;
         #ifdef GLOVE
           cloth = restUV;
-          sleeve = normalMatrix * section;
+          sleeve = normalMatrix * normal;
+          panel=tailor;
         #endif
         gl_Position = projectionMatrix * vec4(eye,1.);
       }
@@ -78,6 +80,7 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
       #ifdef GLOVE
         varying vec2 cloth;
         varying vec3 sleeve;
+        varying vec3 panel;
       #endif
       uniform sampler2D grain;
       uniform float moisture,haze,bank;
@@ -132,17 +135,32 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
           float pooled=n(uv*.11);
           float fibres=.32*n(uv*.48)+.45*n(uv*vec2(.31,.094))+.23*n(uv*1.23);
           float wet=.1*n(uv)+.255*fibres+.275*pooled+.37*(1.-mark.y);
-          float weave=.012*sin(uv.x*9.+sin(uv.y*.63))+.025*(lint-.5);
+          float weave=.008*sin(uv.x*9.+sin(uv.y*.63))+.036*(lint-.5);
+          // Curved compression creases in palm coordinates, independent
+          // of the camera and of the bend at the base of each finger.
+          float lateral=panel.x;
+          float height=panel.y;
+          float creaseA=height-1.026-.103*lateral-.069*lateral*lateral;
+          float creaseB=height-.825-.19*lateral+.097*lateral*lateral;
+          float creaseC=lateral-.253-1.22*(height-.48)*(height-.48);
+          float press=panel.z*smoothstep(.03,.31,height)*(1.-smoothstep(1.14,1.35,height));
+          vec3 folds=vec3(creaseA,creaseB,creaseC)*vec3(39.,47.,34.);
+          vec3 falloff=vec3(1.-smoothstep(.09,.65,lateral),smoothstep(-.9,-.15,lateral),1.-smoothstep(.73,1.13,height));
+          float dip=dot(exp(-folds*folds),falloff);
+          vec3 raised=folds-1.32;
+          float ridge=dot(exp(-raised*raised),falloff);
           float rolled=sin(uv.y*1.73+.38*uv.x+.98*sin(uv.x*.62));
-          float gathered=(1.-smoothstep(.07,.27,mark.y))*(.36+.64*lint);
+          float gathered=(1.-smoothstep(.052,.15,mark.y))*smoothstep(-1.32,-.35,height)*(.36+.64*lint);
           float seam=pow(max(0.,rolled),6.)*gathered;
-          float v=tone*(.354+key*.493+spec*.124+rim*.28+weave-.092*seam);
+          float v=tone*(.365+key*.445+spec*.112+rim*.252+weave-.089*seam);
+          v+=press*(.057*ridge-.134*dip)*(.69+.43*lint);
           v+=.056*gathered*pow(max(0.,-rolled),4.);
+          wet-=.035*dip*press;
           float film=gore>=1.?1.:gore<=0.?0.:smoothstep(wet-.022,wet+.022,gore);
           float edge=smoothstep(.15,.83,film)*(1.-smoothstep(.83,1.,film));
-          float fresh=smoothstep(.26,.86,pooled+.33*lint);
+          float fresh=smoothstep(.16,.76,pooled+.33*lint)*(1.-.52*smoothstep(.08,.47,gore-wet));
           float clots=.27+.39*fibres+.29*pooled+.16*fresh-.22*edge;
-          float gleam=pow(spec,4.)*(.12+.55*fresh)+.18*edge*rim;
+          float gleam=pow(spec,4.)*(.14+.62*fresh)+.20*edge*rim+.066*press*ridge*fresh;
           vec3 ink=blood(min(.95,.12+v*.78*clots))+vec3(gleam*.65);
           color=mix(vec3(v),ink,film)*(1.-echo*.77);
         #else

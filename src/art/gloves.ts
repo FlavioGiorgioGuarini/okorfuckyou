@@ -1,4 +1,5 @@
-import { BufferAttribute, type DataTexture } from 'three'
+import { Mesh, type DataTexture, type ShaderMaterial } from 'three'
+import { GloveSkin } from './gloveSkin'
 import { Ink, clamp, cross, lerp, pigment, plus, smooth, sub, unit, type P } from './ink'
 import { validLandmarks, type Hand } from '../gesture'
 import type { WorldState } from '../world'
@@ -72,7 +73,7 @@ const axisOf=(v:P,fallback:P)=>magnitude(v)>.0001 ? unit(v) : fallback
 function pinch(chain:P[],root:number,goal:P) {
   const base=chain[root], segments=bones[(root-1)/4]
   // Short backward/forward passes restore pad contact while fixing the knuckle.
-  for(let n=0;n<3;n++) {
+  for(let n=0;n<9;n++) {
     chain[root+3]=goal
     for(let i=2;i>=0;i--) {
       const j=root+i
@@ -114,13 +115,48 @@ export function rigGlove(p:P[],aspect:number):P[] {
       previous=d
     }
   }
+  // A fist viewed head on collapses the tips into the palm in the camera.
+  // Infer flexion from the three folded fingers together, independently of
+  // the verdict. Recover depth and seat the thumb against the curled index.
+  const projected=(i:number)=>{
+    const d=sub(p[i+3],p[i])
+    return d[0]*up[0]+d[1]*up[1]+d[2]*up[2]
+  }
+  const flex=smooth((.048-Math.max(projected(5),projected(13),projected(17)))/.075)
+  if(flex>0){
+    for(const f of [1,3,4,0]){
+      const root=1+4*f
+      for(let j=0;j<3;j++){
+        const i=root+j
+        const a=f ? [1.01,2.52,3.54][j]+(f-1)*.067 : 0
+        const aim=f ? plus(plus(plus([0,0,0],up,Math.cos(a)),curl,Math.sin(a)),across,(f-2)*.034)
+          : plus(plus(plus([0,0,0],across,[.31,-.26,-.88][j]),up,[.26,.68,.39][j]),curl,[.98,.78,.48][j])
+        const d=axisOf(lerp(unit(sub(q[i+1],q[i])),unit(aim),flex),unit(aim))
+        const offset=sub(plus(q[i],d,bones[f][j]),q[i+1])
+        for(let k=i+1;k<=root+3;k++)q[k]=plus(q[k],offset)
+      }
+    }
+  }
   const span=magnitude(sub(p[4],p[8]))
-  if(span<.06) {
-    const blend=smooth((.06-span)/.036)
-    const center=lerp(q[4],q[8],.5)
-    const direction=axisOf(sub(q[3],q[7]),across)
-    pinch(q,1,lerp(q[4],plus(center,direction,.016),blend))
-    pinch(q,5,lerp(q[8],plus(center,direction,-.016),blend))
+  if(span<.06&&flex<1) {
+    const blend=smooth((.06-span)/.036)*(1-flex)
+    // Close the pads on opposing tangents. The tracked midpoint remains the
+    // target, constrained to the common reach of the two digit chains.
+    const delta=sub(lerp(q[4],q[8],.5),q[0])
+    const project=(v:P)=>delta[0]*v[0]+delta[1]*v[1]+delta[2]*v[2]
+    const center=plus(plus(plus(q[0],across,clamp(project(across),.11,.128)),up,
+      clamp(project(up),.132,.146)),curl,clamp(project(curl),-.03,.042))
+    const direction=axisOf(plus(up,across,-.14),up)
+    const thumb=lerp(q[4],plus(center,direction,-.017),blend)
+    const index=lerp(q[8],plus(center,direction,.013),blend)
+    // Select the outward bending branch of the IK solution, rather than a
+    // zigzag of the thumb when the two fingertips coincide in the camera.
+    q[2]=lerp(q[2],plus(plus(lerp(q[1],thumb,.46),across,.019),up,-.026),blend)
+    q[3]=lerp(q[3],plus(thumb,direction,-.032),blend)
+    q[6]=lerp(q[6],plus(plus(q[5],up,.052),across,.026),blend)
+    q[7]=lerp(q[7],plus(plus(index,up,.028),across,-.015),blend)
+    pinch(q,1,thumb)
+    pinch(q,5,index)
   }
   // The sleeve can continue outside the view. Keep the fingertip caps visible.
   let dx=0,dy=0
@@ -231,70 +267,16 @@ export function finger(p:Ink,bones:P[],axis:P,width:number,col:number,dye=true){
   }
 }
 
-function sketch(p:Ink,points:P[],side:number) {
-  const wrist=points[0], axis=unit(sub(points[9],wrist))
-  const across=unit(sub(points[5],points[17]))
-  const size=clamp(Math.hypot(...sub(points[5],points[17]))/.115,.81,1.24)
-  const palm=loft(p)
-  const elbow:P=[wrist[0]+side*.115,-.79,-.063]
-  const forearm=unit(sub(wrist,elbow))
-  p.stain=.038
-  palm(elbow,forearm,across,.092,.081,.55)
-  const arc=plus(wrist,unit(plus(axis,forearm)),-.062*size)
-  palm(lerp(elbow,arc,.51),forearm,across,.076,.064,.63)
-  palm(lerp(elbow,arc,.86),forearm,across,.061,.049,.74)
-  palm(arc,unit(plus(axis,forearm)),across,.054,.044,.78)
-  for(const [h,w,d,l,tip] of [
-    [-.043,.051,.041,.72,.28],[-.037,.055,.043,.47,-.22],
-    [-.033,.061,.049,.76,-.8],[-.029,.062,.05,.97,0],[-.026,.061,.048,.97,.66],
-    [-.023,.055,.043,.69,.58],[-.014,.054,.041,.93,-.2],[-.009,.055,.042,.97,.22],
-    [-.003,.053,.04,.82,.4],[.003,.054,.042,.93,-.24],[.018,.054,.041,.99,.14],
-    [.039,.059,.044,.97,-.11],[.068,.071,.044,.965,-.02],[.096,.078,.04,.99,.07],
-    [.119,.077,.033,.96,.16],[.134,.068,.025,.91,.65],[.145,.052,.007,.76,1.8]
-  ]){
-    p.stain=.05+.22*smooth(h/.1)
-    const c=plus(plus(wrist,axis,h*size),across,.004*Math.sin(h*21))
-    palm(c,axis,across,w*size,d*size,l,.064,.005*Math.cos(h*95)+.011*smooth(h/.076),tip,.009*size*smooth(h/.068)*(1-smooth((h-.067)/.062)))
-  }
-  for(let i=0;i<5;i++){
-    const j=i*4+1
-    p.stain=.293
-    const knuckle=points[j]
-    const root=lerp(knuckle,plus(wrist,axis,i?.073:.036),i?.56:.9)
-    const cushion=loft(p), bridge=unit(sub(knuckle,root))
-    const breadth=size*[.031,.024,.024,.023,.019][i]
-    cushion(root,bridge,across,breadth*.73,breadth*.76,.87)
-    cushion(lerp(root,knuckle,.71),bridge,across,breadth,breadth*1.03,.96)
-    cushion(knuckle,bridge,across,breadth*.91,breadth*.9,.94,.045,0,.32)
-    cushion(plus(knuckle,bridge,.007),bridge,across,.002,.003,.94,.02,0,1.3)
-    finger(p,points.slice(j,j+4),i?across:axis,[.023,.0194,.0198,.0189,.016][i]*size,.968)
-  }
-}
-
-export class Gloves extends Ink {
+export class Gloves extends Mesh<GloveSkin,ShaderMaterial> {
   readonly cuffs: [P,P]=[[0,0,0],[0,0,0]]
   private left:P[]=[]
   private right:P[]=[]
   private tracked=[false,false]
-  private smooth=new BufferAttribute(new Float32Array(31680*3),3)
-  private index=0
-  override clearInk(){super.clearInk();this.index=0}
-  override tri(a:Sample,b:Sample,c:Sample,col:number){
-    for(const pt of [a,b,c])this.smooth.setXYZ(this.index++,...pt.surface!)
-    super.tri(a,b,c,col)
-  }
-  override finish(){super.finish();this.smooth.needsUpdate=true}
-  constructor(noise:DataTexture) {
-    super(pigment(noise,'GLOVE'),31680)
-    this.geometry.setAttribute('section',this.smooth)
-    // Fix the stains to the glove's surface before tracking deforms it.
-    for(const dir of [-1,1]) sketch(this,glovePose(undefined,1.77,dir,0),dir)
-    this.finish()
-    const vertices=this.geometry.getAttribute('position')
-    const uv=new BufferAttribute(new Float32Array(this.geometry.drawRange.count*2),2)
-    for(let i=0;i<uv.count;i++)
-      uv.setXY(i,vertices.getX(i)+.29*vertices.getZ(i),vertices.getY(i)+.63*vertices.getZ(i))
-    this.geometry.setAttribute('restUV',uv)
+  constructor(noise:DataTexture){
+    super(new GloveSkin(),pigment(noise,'GLOVE'))
+    this.frustumCulled=false
+    for(const dir of [-1,1])this.geometry.hand(glovePose(undefined,1.77,dir,0),dir)
+    this.geometry.end()
   }
   draw(s:Pick<WorldState,'deaths'|'phase'|'time'|'dt'|'reduced'|'hands'|'introId'|'event'>,aspect:number,cut?:Shot) {
     this.visible=s.phase!=='entry' && (s.phase!=='intro' || s.introId===10)
@@ -306,7 +288,7 @@ export class Gloves extends Ink {
       return
     }
     this.material.uniforms.gore.value=gloveMask(s.deaths)
-    this.clearInk()
+    this.geometry.begin()
     for(const dir of [-1,1]) {
       const first=dir<0
       const hand=s.hands.find(h=>h.side===(first?'left':'right'))
@@ -369,8 +351,8 @@ export class Gloves extends Ink {
       }
       const wrist=this.cuffs[i]
       wrist[0]=rendered[0][0];wrist[1]=rendered[0][1];wrist[2]=rendered[0][2]
-      sketch(this,rendered,dir)
+      this.geometry.hand(rendered,dir)
     }
-    this.finish()
+    this.geometry.end()
   }
 }

@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferAttribute, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Quaternion,
-  Vector3, type BufferGeometry
+  Vector3, SphereGeometry,type BufferGeometry
 } from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import type {WorldState} from '../world'
@@ -31,14 +31,21 @@ function fixture(id:3|11,base:boolean){
   function box(x:number,y:number,z:number,w:number,h:number,l:number,c:number){
     append(new BoxGeometry(w,h,l).translate(x,y,z),c)
   }
+  const hub=(x:number,y:number,z:number,r:number,width:number)=>
+    new CylinderGeometry(r,r,width,14).rotateZ(Math.PI/2).translate(x,y,z)
   if(base){
     const track=drawer?1.116:.741
     for(const d of [-1,1]){
       const x=d*(drawer?.523:.441)
       for(const depth of [-.22,-2.36]){
         const end=track+(drawer?0:-.294*depth)
-        append(rod(v(x,.098,depth),v(x,end,depth),.039),.18)
-        box(x,.082,depth,.11,.163,.17,.052)
+        append(rod(v(x,.132,depth),v(x,end,depth),.039),.18)
+        append(hub(x,.081,depth,.081,.064),.029)
+        append(hub(x,.081,depth,.048,.077),.164)
+        append(hub(x,.081,depth,.016,.136),.393)
+        for(const side of [-1,1])append(rod(v(x+side*.047,.083,depth),v(x+side*.047,.166,depth+.019),.015),.211)
+        box(x,.172,depth+.016,.116,.039,.096,.088)
+        if(!drawer)append(rod(v(x,.196,depth),v(x,.237,depth),.054),.423)
       }
       append(rod(v(x,.53,-.22),v(x,.53,-2.36),.022),.093)
       if(drawer){
@@ -50,21 +57,48 @@ function fixture(id:3|11,base:boolean){
       }
     }
     if(!drawer){
+      // The ventilator sits on its own rail off the mattress, with
+      // valves on the outward side and the hose terminating at Ivo's lips.
+      append(rod(v(-.441,1.411,-2.36),v(-.441,1.769,-2.36),.022),.271)
+      box(-.369,1.738,-2.43,.252,.047,.301,.084)
       box(-.369,1.907,-2.43,.235,.355,.281,.187)
+      append(rod(v(-.369,1.911,-2.293),v(-.369,1.911,-2.24),.036),.342)
+      for(let j=0;j<5;j++)box(-.49,1.831+.034*j,-2.433,.013,.017,.127,.013)
       box(-.369,1.967,-2.276,.173,.123,.039,.043)
       for(let j=0;j<3;j++)box(-.43+j*.054,1.834,-2.274,.026,.032,.019,.61)
     }
   }else{
     box(0,.923,-.153,.609,1.96,.053,.155)
     box(0,.919,-.112,.584,1.894,.059,drawer?.084:.337)
-    box(0,1.659,-.07,.327,.278,.078,drawer?.133:.454)
+    if(drawer)box(0,1.659,-.07,.327,.278,.078,.133)
+    else{
+      const pillow=new SphereGeometry(1,20,10)
+      const points=pillow.attributes.position
+      for(let i=0;i<points.count;i++){
+        const x=points.getX(i),y=points.getY(i),z=points.getZ(i)
+        const soft=(n:number)=>Math.sign(n)*Math.abs(n)**.46
+        const pinch=.012*Math.sin(14*x+4*y)*Math.abs(y)
+        const dent=.029*Math.exp(-4.3*(x*x+y*y))*Math.max(0,z)
+        points.setXYZ(i,.216*soft(x),1.654+.18*soft(y),-.077+.079*soft(z)+pinch-dent)
+      }
+      pillow.computeVertexNormals()
+      append(pillow,.472)
+      for(const d of [-1,1])append(rod(v(d*.29,-.019,-.084),v(d*.29,1.853,-.084),.013),.274)
+    }
     for(const d of [-1,1]){
       const x=d*.307
       if(drawer){
         box(x,.911,.011,.029,1.928,.337,.109)
         box(x,.911,.181,.036,1.928,.012,.346)
-        box(0,-.038,.01,.625,.028,.329,.096)
-        box(0,-.062,.037,.157,.021,.029,.49)
+        if(d>0){
+          box(0,-.038,.01,.625,.028,.329,.096)
+          box(0,-.078,.037,.157,.018,.024,.371)
+          box(.186,-.054,.018,.118,.008,.055,.566)
+          for(const pin of [-1,1]){
+            box(.067*pin,-.064,.037,.018,.046,.023,.274)
+            append(rod(v(.27*pin,-.049,.139),v(.27*pin,-.058,.139),.009),.429)
+          }
+        }
       }else{
         append(rod(v(x,.124,.062),v(x,1.552,.062),.016),.24)
         for(let j=0;j<4;j++)append(rod(v(x,.124+.47*j,-.125),v(x,.124+.47*j,.062),.011),.136)
