@@ -225,6 +225,16 @@ export class Ink extends Mesh<BufferGeometry, ShaderMaterial> {
   quad(a: P, b: P, c: P, d: P, col: number) {
     this.tri(a,b,c,col); this.tri(a,c,d,col)
   }
+  // A continuous surface chart for a strip following a deforming edge.
+  // The integer paint code selects the layer, its fraction is depth.
+  fold(a:P,b:P,c:P,d:P,u:number,v:number) {
+    const tag=this.stain
+    this.v(a,u); this.v(b,v)
+    this.stain=tag+.875; this.v(c,v)
+    this.stain=tag; this.v(a,u)
+    this.stain=tag+.875; this.v(c,v); this.v(d,u)
+    this.stain=tag
+  }
   disc(p: P, w: number, h: number, col: number, segments = 12) {
     let a: P = [p[0]+w,p[1],p[2]]
     for (let i=1; i<=segments; i++) {

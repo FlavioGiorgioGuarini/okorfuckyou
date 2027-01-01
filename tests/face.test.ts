@@ -143,6 +143,53 @@ test('Batch tessuti finito e contenuto anche su strappi, lacrime, ago, metamorfo
   }finally{rig.release();details.release();materials.dispose();noise.dispose()}
 })
 
+test('La piega della palpebra ha profondità continua e il velo lacrimale si ritrae a occhi chiusi',async()=>{
+  const noise=grainTexture(),materials=new FacialMaterials(512)
+  const details=new Tissues(noise,materials)
+  try {
+    for(const level of [0,1,2]){
+      const rig=await makeFace(level)
+      try {
+        const s=frame('play',1,1,1.55)
+        const {p}=animate(rig,s)
+        for(const blink of [0,.45,1]){
+          for(const tag of ['L','R'])rig.skin.morphTargetInfluences![rig.skin.morphTargetDictionary!['AU43_Blink_'+tag]]=blink
+          details.draw(rig,s,p,new Vector3(0,-1,0))
+          const geom=details.mesh.geometry,paint=geom.attributes.paint
+          let tears=0,pad=0
+          const lengths=[0,0]
+          for(let j=0;j<geom.drawRange.count;j+=3){
+            const tag=Math.floor(paint.getY(j))
+            if(tag<8 || tag>=12)continue
+            for(let k=j;k<j+3;k++)assert.equal(Math.floor(paint.getY(k)),tag)
+            if(tag===10){tears++;continue}
+            if(tag===11){
+              pad++
+              const pos=geom.attributes.position
+              for(let k=j;k<j+3;k++){
+                const r=Math.hypot(Math.abs(pos.getX(k))-.338,pos.getY(k)-.203,pos.getZ(k)-.468)
+                assert.ok(r>.215,'Dotto dentro il bulbo '+r)
+              }
+              continue
+            }
+            // The first triangle of a fold covers the outside of each arc
+            // exactly once. Its third corner sits against the eyeball.
+            if(paint.getY(j+1)!==tag)continue
+            assert.equal(paint.getY(j+2),tag+.875)
+            const a=paint.getX(j),b=paint.getX(j+1)
+            assert.ok(a>=0&&a<=1&&b>=0&&b<=1)
+            assert.equal(paint.getX(j+2),b)
+            lengths[tag-8]+=Math.abs(b-a)
+          }
+          for(const length of lengths)assert.ok(Math.abs(length-2)<1e-5)
+          assert.equal(tears>0,blink<1)
+          assert.equal(pad,blink<1?360:0)
+        }
+      }finally{rig.release()}
+    }
+  }finally{details.release();materials.dispose();noise.dispose()}
+})
+
 test('Sguardo binoculare verso la camera, pausa intenzionale e memoria delle persone',async()=>{
   const rig=await makeFace(1)
   try {

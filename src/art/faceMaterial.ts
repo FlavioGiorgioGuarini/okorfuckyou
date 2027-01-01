@@ -3,6 +3,7 @@ import {
   MeshPhysicalMaterial, MeshStandardMaterial, RGBAFormat, Vector2, Vector4, Texture, NoColorSpace,
 } from 'three'
 import { clamp, rng, smooth } from './ink'
+import { sclera } from './sclera'
 import { stitch } from './verdict'
 import type { ScarFocus } from './faceScore'
 import type { WorldState } from '../world'
@@ -123,37 +124,6 @@ function dermis(size:number){
     }
     legacy.dispose()
   }}
-}
-
-/** A pair of independently branching capillary beds, anchored to the eyeballs. */
-function sclera(){
-  const side=128,texels=new Uint8Array(side*side*2*4)
-  const rand=rng(391)
-  const value=(j:number)=>clamp(Math.round(j),0,255)
-  for(let n=0;n<side*side*2;n++){
-    const x=(n%side-64)/64,y=(Math.floor(n/(2*side))-64)/64
-    const radius=hypot(x,y)
-    const v=value(262+rand()*12-radius**2*203)
-    texels.set([v,v,v,255],n*4)
-  }
-  for(const eye of [0,1])for(let i=0;i<78;i++){
-    let angle=rand()*6.283
-    const limit=.39+.36*rand()
-    for(let d=.96;d>limit;d-=.008){
-      angle+=(rand()-.5)*.043
-      const x=Math.floor(64+64*d*cos(angle))+side*eye
-      const y=Math.floor(64+64*d*sin(angle))
-      const q=4*(x+y*side*2)
-      const v=value(texels[q]*(1-.47*(d-limit)))
-      texels.set([v,v,v,255],q)
-    }
-  }
-  const map=new DataTexture(texels,side*2,side,RGBAFormat)
-  map.magFilter=LinearFilter
-  map.minFilter=LinearMipmapLinearFilter
-  map.generateMipmaps=true
-  map.needsUpdate=true
-  return map
 }
 
 export function paintSurface(mesh:SkinnedMesh){
@@ -333,11 +303,19 @@ export class FacialMaterials {
         .replace('#include <opaque_fragment>', `
           float radius=length(irisCoord);
           float angle=atan(irisCoord.y,irisCoord.x);
-          float split=sin(57.*angle+2.7*sin(angle*14.)+radius*7.);
+          // Pigment breaks around the collarette, then fades into the limbus.
+          // Keep the irregularity in iris space as the globe moves.
+          float warp=sin(angle*7.+radius*2.7)+.42*cos(angle*15.-radius*4.);
+          float split=sin(57.*angle+2.7*sin(angle*14.)+radius*7.+warp);
           float leaf=sin(angle*128.+split*2.+3.*sin(12.*radius));
-          float spokes=.76+.28*split+.147*leaf;
-          float collarette=.43*exp(-abs(radius-.51-.048*split)*49.);
-          outgoingLight*=vColor.r*(spokes+collarette)*(1.-.6*smoothstep(.71,.95,radius));
+          float fine=1.-smoothstep(.012,.036,length(fwidth(irisCoord)));
+          float spokes=.78+.18*split+.14*warp+.127*leaf*fine;
+          float band=radius-.533-.051*warp-.026*split;
+          float collarette=.41*exp(-abs(band)*52.);
+          float pits=smoothstep(.41,.89,sin(23.*angle+2.*warp+split));
+          float crypt=exp(-92.*(band-.06)*(band-.06))*pits;
+          float fibres=spokes+collarette-.36*crypt;
+          outgoingLight*=vColor.r*max(.17,fibres)*(1.-.64*smoothstep(.69,.98,radius+.025*warp));
           #include <opaque_fragment>`)
     }
     // The lower arch disappears into the sides of the oral chamber. Shade
@@ -401,18 +379,45 @@ export class FacialMaterials {
       shader.fragmentShader='varying vec2 coat;\n'+shader.fragmentShader
         .replace('#include <color_fragment>',`
           float tone=abs(coat.x);
+          bool margin=coat.y>=8. && coat.y<10.;
+          bool meniscus=coat.y>=10. && coat.y<11.;
+          if(margin){
+            // A shaded groove between skin and globe. Keep the two
+            // corners recessed even when the head turns into the key.
+            float u=coat.x, depth=fract(coat.y)/.875;
+            float pocket=sin(3.141593*u);
+            float ridge=depth-.62+.041*sin(39.*u)+.016*sin(128.*u);
+            float line=exp(-ridge*ridge*46.);
+            float crease=exp(-38.*(depth-.18)*(depth-.18));
+            float glands=pow(.5+.5*cos(143.*u+1.6*sin(49.*u)),5.);
+            tone=(coat.y>=9.?.024:.065)*(.28+.72*pocket)*
+              (.66-.4*crease+line*(.66-.32*glands));
+          }
+          if(coat.y>=12.){
+            float d=fract(coat.y)/.875;
+            float depth=coat.y<13.?d:1.-d;
+            float weight=sin(3.141593*coat.x);
+            float crease=.44+.18*cos(coat.x*31.-.56*d);
+            tone=.018+weight*depth*(.053+.021*crease);
+          }
           diffuseColor.rgb=coat.x<0.?vec3(tone,.003* tone,.007*tone):vec3(tone);`)
         .replace('#include <roughnessmap_fragment>',`
-          float roughnessFactor=coat.y<.5?.71:coat.y<1.5?.24:coat.y<2.5?.145:coat.y<3.5?.64:coat.y<5.5?.106:coat.y>6.5?.164:.43;`)
+          float roughnessFactor=coat.y>=12.?.66:margin?.58:meniscus?.243:coat.y>=11.?.39:coat.y<.5?.71:coat.y<1.5?.24:coat.y<2.5?.145:coat.y<3.5?.64:coat.y<5.5?.106:coat.y>6.5?.164:.43;`)
         .replace('#include <metalnessmap_fragment>',`
           float metalnessFactor=coat.y>.5&&coat.y<1.5?.79:0.;`)
         .replace('#include <emissivemap_fragment>',`
-          if(coat.y>6.5){
+          if(coat.y>6.5 && coat.y<7.5){
             float wetEdge=1.-abs(dot(normal,normalize(vViewPosition)));
             totalEmissiveRadiance+=vec3(.078+.109*wetEdge*wetEdge);
           }
           if(coat.y>4.5&&coat.y<5.5)totalEmissiveRadiance+=vec3(.159);
           if(coat.y>1.5 && coat.y<2.5)totalEmissiveRadiance.r+=tone*.035;`)
+        .replace('#include <opaque_fragment>',`
+          if(margin || coat.y>=10.){
+            float ceiling=meniscus?.51:margin?.078:coat.y>=12.?.042:.112;
+            outgoingLight=outgoingLight/(1.+outgoingLight/ceiling);
+          }
+          #include <opaque_fragment>`)
     }
     for(const mat of [this.parts.Bulbi,this.parts.Pupille,iris,cap,this.details,skin]){
       const previous=mat.onBeforeCompile.bind(mat)

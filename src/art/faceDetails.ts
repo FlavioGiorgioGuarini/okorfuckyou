@@ -10,7 +10,7 @@ import type { FacialRig } from './faceRig'
 import { shackle } from './chains'
 
 const {sin,cos,abs,min,max,PI}=Math
-const wire=0,steel=1,plasma=2,clot=3,clear=4,shine=5,skin=6,saliva=7
+const wire=0,steel=1,plasma=2,clot=3,clear=4,shine=5,skin=6,saliva=7,lowerFold=8,upperFold=9,meniscus=10,caruncle=11,lowerRoll=12
 const advance=(a:P,d:number):P=>[a[0],a[1],a[2]+d]
 const point=(i:number,top:boolean)=>(i+.5+(top?.081:-.081))/14
 export const personAtStitch=Array.from({length:14},(_,i)=>stitch.indexOf(i))
@@ -62,51 +62,70 @@ export class Tissues {
           const u=i/(row.length-1)
           const a=row[i-1],b=row[i]
           const next=innerMargin(b,upper,u,open)
-          brush.stain=skin
-          brush.quad(a,b,next,inside,upper?.038:.15)
-          brush.stain=wire
-          const taper=.6+.4*sin(PI*u)
-          const rim=upper?.0065:.0047
-          brush.tube(advance(a,.003),advance(b,.003),rim,.014,rim*taper,4)
+          brush.stain=upper?upperFold:lowerFold
+          const v=(i-1)/(row.length-1)
+          brush.fold(a,b,next,inside,dir>0?v:1-v,dir>0?u:1-u)
           if(open>.06){
-            brush.stain=clear
-            const width=upper?.0019*open:swell
-            brush.tube(inside,next,width,upper?.09:.27,width*(.84+.24*taper),5)
+            brush.stain=meniscus
+            // A narrow tear bead collects along the lower lid. Taper at
+            // both corners and share the radius at each edge junction.
+            const width=upper?.0012*open:swell*.62
+            brush.tube(inside,next,width*(.41+.59*sin(PI*v)),upper?.057:.118,width*(.41+.59*sin(PI*u)),5)
           }
           inside=next
         }
       }
-      // A fleshy recessed tear duct, folded over the inner corner of the eye.
+      // The soft pad at the nasal corner follows both folds. A closed
+      // series of elliptical sections replaces two intersecting cones.
       if(open>.105){
-        const u=dir<0?.93:.07
-        const base=g.at('EyeLow'+tag,u)
-        const top=g.at('EyeHigh'+tag,u)
-        const mid=lerp(base,top,.314)
-        const crease=plus(mid,[-dir*.013,.002,.003])
-        const tip=plus(mid,[dir*.007,-.004,.003])
-        brush.stain=skin
-        brush.tube(crease,tip,.004*open,.139,.012*open,7)
-        brush.tube(tip,lerp(base,top,.526),.012*open,.087,.001,7)
-        brush.stain=clear
-        brush.tube(advance(crease,.005),advance(tip,.012),.002*open,.29,.003*open,5)
+        brush.stain=caruncle
+        const rise=smooth((open-.105)/.59)
+        let previous:P[]=[]
+        for(let i=0;i<=10;i++){
+          const v=i/10
+          const u=dir<0?1-.092*v:.092*v
+          const base=g.at('EyeLow'+tag,u),top=g.at('EyeHigh'+tag,u)
+          const axis=lerp(base,top,.415-.094*sin(PI*v))
+          const round=sin(PI*v)
+          const notch=Math.exp(-((v-.67)**2)*166)
+          const r=.0098*rise*round*(1-.23*notch)
+          const h=min(.29*rise*abs(top[1]-base[1]),r*1.25)
+          const ring:P[]=[]
+          for(let j=0;j<10;j++){
+            const angle=PI*.2*j
+            ring.push(plus(axis,[0,h*cos(angle),r*sin(angle)-.0025*rise]))
+          }
+          if(i)for(let j=0;j<10;j++){
+            const k=(j+1)%10
+            const shade=.051+round*(.051-.046*notch)
+            if(i===1)brush.tri(previous[j],ring[j],ring[k],shade)
+            else if(i===10)brush.tri(previous[j],ring[j],previous[k],shade)
+            else brush.quad(previous[j],ring[j],ring[k],previous[k],shade)
+          }
+          previous=ring
+        }
       }
       // The lower roll uses coordinates of the cheek, not the mobile rim.
       // Its crease deepens on the crushed side of the S6 grille.
       const squeeze=dir>0?p.tissue.bar:0
-      let below:P|undefined,peak:P|undefined
+      let below:P|undefined,peak:P|undefined,above:P|undefined
       for(let j=0;j<=12;j++){
         const u=j/12,x=dir*(.178+.315*u)
         const y=.047+.081*(2*u-1)**2+.035*u+.007*dir
         const k=sin(u*PI)
         const a=g.onSkin('furrow'+tag+j,x,y,.003)
-        const b=g.onSkin('fold'+tag+j,x,y+.015,.004)
-        if(below&&peak){
-          brush.stain=skin
-          brush.line(below,a,.003+.003*squeeze,.049,.004*k)
-          brush.tube(peak,b,.002+.003*k,.171,.002+k*(.006+.004*squeeze),4)
+        const b=g.onSkin('fold'+tag+j,x,y+.015,.002+k*(.006+.004*squeeze))
+        const c=g.onSkin('ledge'+tag+j,x,y+.025,.001)
+        if(below&&peak&&above){
+          const v=(j-1)/12
+          brush.stain=lowerRoll
+          brush.fold(below,a,b,peak,v,u)
+          brush.stain=lowerRoll+1
+          brush.fold(peak,b,c,above,v,u)
         }
         below=a
         peak=b
+        above=c
       }
       const scarStart=dir<0?.224:.476
       let current=g.onSkin('scar'+tag,scarStart*dir,.936,.003)
