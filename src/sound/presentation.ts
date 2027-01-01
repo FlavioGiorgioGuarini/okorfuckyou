@@ -13,12 +13,14 @@ export class Presentation {
   private windowEnd=0
   private refreshBy=0
   private reserveUntil=0
+  private peak=0
+  private contactUntil=0
   private caption=-1
   private captionUntil=0
 
   reset(){
     this.interval=this.cost=this.lastFrame=this.lastInput=0
-    this.caption=-1;this.captionUntil=0
+    this.caption=-1;this.captionUntil=this.peak=this.contactUntil=0
     this.criticalUntil=this.quietUntil=this.congestedUntil=this.windowEnd=this.refreshBy=this.reserveUntil=0
   }
 
@@ -30,6 +32,9 @@ export class Presentation {
     // next presentation. Repeated slow frames still influence the estimate.
     if(gap>0&&gap<MAX_GAP*1.5)this.interval+=.24*(gap-this.interval)
     this.cost+=.21*(Math.min(work,65)-this.cost)
+    // A very slow driver can stall on the next swap even when the last
+    // CPU submission was cheap. Decay the observed peak over several draws.
+    this.peak=Math.max(this.peak*.925,Math.min(280,Math.max(gap,work)))
     if(work>MAX_GAP*.48||gap>MAX_GAP*.68){
       this.congestedUntil=end+1300
       if(work>MAX_GAP*.54||gap>MAX_GAP*.64)this.criticalUntil=end+1300
@@ -42,6 +47,19 @@ export class Presentation {
     return Math.min(.073,(.5*this.interval+this.cost)/1000)
   }
 
+  /** A backed-up driver must be able to drain before the last attack
+   * hands the clock over to the first name. Only coalesce preparatory
+   * draws, never a contact or any part of the epilogue. */
+  yieldToImpact(now:number,remaining:number){
+    if(!(remaining>0)||this.interval<62&&this.cost<35)return false
+    const reserve=Math.min(210,Math.max(this.peak-32,this.interval*.86))
+    if(remaining*1000>reserve)return false
+    if(!this.contactUntil)this.contactUntil=now+reserve
+    if(now>=this.contactUntil)return false
+    this.lastFrame=0
+    return true
+  }
+
   /** A long draw can block both the alarm and the DOM observer that paints
    * the next name. On a struggling renderer leave the main thread free for
    * the pending alarm. This neither presents a name early nor retimes audio.
@@ -49,7 +67,7 @@ export class Presentation {
   yieldToCaption(now:number,index:number,untilAlarm:number){
     if(untilAlarm<=0||index<0||!Number.isFinite(untilAlarm))return false
     if(this.interval<57&&this.cost<34&&now>=this.congestedUntil)return false
-    const horizon=Math.min(116,Math.max(60,this.interval+this.cost))
+    const horizon=Math.max(Math.min(116,Math.max(60,this.interval+this.cost)),Math.min(210,this.peak-58))
     if(untilAlarm*1000>horizon)return false
     if(index!==this.caption){
       this.caption=index
@@ -82,6 +100,7 @@ export class Presentation {
   }
 
   release(){
+    this.contactUntil=0
     this.windowEnd=this.refreshBy=this.reserveUntil=0
     this.lastInput=0
   }

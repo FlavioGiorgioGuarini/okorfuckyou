@@ -426,7 +426,10 @@ function tick(now:number){
     eventState(event)
     sound.event(current!,data.torn)
     if(event.age>=event.duration)advance()
-    else progress=event.age/event.duration
+    else {
+      progress=event.age/event.duration
+      if(event.final&&display.yieldToImpact(performance.now(),event.impact-event.age))return
+    }
   }else if(phase==='ending'){
     if(age>=24)advance()
     else {
@@ -441,7 +444,7 @@ function tick(now:number){
     display.yieldToCamera(start))return
   // Protect scheduled caption changes from a blocking draw. A silent
   // ending has no audio alarm, and the final impact always has priority.
-  if(!resume&&phase==='ending'&&age>1.6&&nextAlarm>=0){
+  if(!resume&&phase==='ending'&&age>.76&&nextAlarm>=0){
     const t=sound.recallPosition()
     if(t!==undefined&&display.yieldToCaption(start,nextAlarm,recallTime(finalTrack,nextAlarm)-t-display.lead))return
   }
