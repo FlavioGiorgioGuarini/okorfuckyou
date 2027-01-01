@@ -1,15 +1,40 @@
 import type { WorldState } from '../world'
-import { clamp, smooth } from './ink'
+import { clamp, mix, smooth } from './ink'
+
+type Frame = Pick<WorldState,'phase'|'progress'|'deaths'|'hands'|'recall'|'reduced'>
+export type Closure = Readonly<{
+  at:number, since:number, from:number, target:number|null, bend:number
+}>
+const closureTarget=(s:Frame)=>s.hands.length
+  ? s.hands.reduce((sum,h)=>sum+Number(h.gesture!=='open'),0)/s.hands.length
+  : null
+const directed=(t:number)=>.5-.5*Math.cos((t-18)*2.65)
+
+/** Rebase each new gesture at the old curve's exact pose on the cutscene
+ * clock. On tracking loss blend into the moving fallback at that same time.
+ * The retry screen and recalibration render with dt=0 during a suspended run. */
+export function closureAt(previous:Closure|undefined,s:Frame & {dt:number}):Closure|undefined {
+  if(s.dt===0&&(s.phase==='entry'||s.phase==='calibration'))return previous
+  if(s.phase!=='ending'||s.deaths===0||s.deaths===14)return undefined
+  const at=24*clamp(s.progress)
+  if(previous&&(s.dt<=0||at===previous.at))return previous
+  const target=closureTarget(s)
+  if(!previous||at<previous.at){
+    const bend=target??directed(at)
+    return {at,since:at-.4,from:bend,target,bend}
+  }
+  const bend=mix(previous.from,previous.target??directed(at),smooth((at-previous.since)/.4))
+  if(previous.target!==target)return {at,since:at,from:bend,target,bend}
+  return {...previous,at,bend}
+}
 
 /** Poses are evaluated from the cutscene clock, including after a pause or seek. */
-export function shot(s:Pick<WorldState,'phase'|'progress'|'deaths'|'hands'|'recall'|'reduced'>) {
+export function shot(s:Frame,closure?:Closure) {
   if(s.phase!=='ending') return undefined
   const t=24*clamp(s.progress)
   const ramp=(a:number,b:number)=>smooth((t-a)/(b-a))
   const live=s.deaths===0, lost=s.deaths===14, mixed=!live&&!lost
-  const bend=s.hands.length
-    ? s.hands.reduce((sum,h)=>sum+Number(h.gesture!=='open'),0)/s.hands.length
-    : .5-.5*Math.cos((t-18)*2.65)
+  const bend=closure?.bend??closureTarget(s)??directed(t)
   const active=s.recall ?? Math.min(13,Math.floor(t*14/24))
   return {
     t,active,live,lost,mixed,calm:s.reduced,arrival:ramp(.1,1.3),

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Aftermath } from '../src/art/aftermath.ts'
-import { shot } from '../src/art/cinema.ts'
+import { closureAt, recession, shot, type Closure } from '../src/art/cinema.ts'
 import { Gloves } from '../src/art/gloves.ts'
 import { grainTexture } from '../src/art/ink.ts'
 import { gloveMask } from '../src/art/verdict.ts'
@@ -31,6 +31,54 @@ test('I quattro tempi dei tre epiloghi seguono il clock e il richiamo del suono'
   assert.equal(at(14,15).bite,1)
   assert.equal(at(14,22).reverse,true)
   for(let recall=-1;recall<14;recall++) assert.equal(shot({...state(5,9),recall})?.active,recall)
+})
+
+const palms:WorldState['hands']=[{gesture:'open',side:'left',points:[]},{gesture:'open',side:'right',points:[]}]
+const closed:WorldState['hands']=palms.map(h=>({...h,gesture:'none'}))
+
+test('La conta raccorda apertura, chiusura e perdita delle mani allo stesso tempo a 30 e 60 Hz',()=>{
+  const sweep=(fps:number)=>{
+    const ref=state(7,21),poses:number[]=[]
+    let closure:Closure|undefined
+    for(let i=0;i<3*fps;i++){
+      const t=21+i/fps
+      const hands=t<21.1?palms:t<21.7?closed:t<22.3?[]:t<22.5?palms:t<23?closed:palms
+      const current={...ref,progress:t/24,dt:1/fps,hands}
+      closure=closureAt(closure,current)!
+      const cut=shot(current,closure)!
+      assert.equal(closureAt(closure,current),closure)
+      assert.deepEqual(shot(current,closure),cut)
+      assert.ok(Math.abs((.15-recession(cut))/.16-cut.narrow)<1e-12)
+      if(i)assert.ok(Math.abs(cut.narrow-poses[i-1])<3/fps)
+      poses.push(cut.narrow)
+    }
+    return poses
+  }
+  const slow=sweep(30),fast=sweep(60)
+  slow.forEach((v,i)=>assert.ok(Math.abs(v-fast[i*2])<1e-12))
+  assert.equal(slow[3],.43)
+  assert.ok(Math.abs(slow[9]-.715)<1e-12)
+  assert.equal(slow[15],1)
+  assert.ok(Math.abs(slow[36]-shot(state(7,22.2))!.narrow)<1e-12)
+  assert.equal(slow.at(-1),.43)
+})
+
+test('La conta sospende la curva durante ripristino e calibrazione e la azzera alla corsa successiva',()=>{
+  const start=closureAt(undefined,{...state(1,21),hands:palms})
+  const closing=closureAt(start,{...state(1,21.1),hands:closed})
+  const current={...state(1,21.3),hands:closed}
+  const pose=closureAt(closing,current)!
+  assert.ok(Math.abs(pose.bend-.5)<1e-12)
+  for(const phase of ['entry','calibration','ending'] as const){
+    assert.equal(closureAt(pose,{...current,hands:[],phase,dt:0}),pose)
+  }
+  const resumed=closureAt(pose,{...state(1,21.4),hands:closed})!
+  assert.ok(Math.abs(resumed.bend-.84375)<1e-12)
+  assert.equal(shot({...current,reduced:true},pose)!.narrow,.42)
+  for(const phase of ['replay','intro','play'] as const){
+    assert.equal(closureAt(pose,{...current,phase,dt:0}),undefined)
+  }
+  for(const deaths of [0,14])assert.equal(closureAt(pose,{...current,deaths}),undefined)
 })
 
 test('Geometrie finite in 15 esiti e due modalità, tinta dei guanti conservata fino al replay',()=>{

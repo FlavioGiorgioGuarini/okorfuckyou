@@ -9,12 +9,17 @@ import assert from 'node:assert/strict'
 import {testHands} from './paths.mjs'
 import {probe} from './cutscene-qa.mjs'
 
-const quick=process.argv.includes('--solo-assalto')
-const dir=resolve('test-results/120/'+(quick?'recovery-assalto':'recovery'))
+// Optional, independent runs. Keep the existing pre-impact WebGL recovery
+// scenario intact. Use --s3=contatto or --s3=uscita to isolate camera loss.
+const edge=process.argv.find(arg=>arg.startsWith('--s3='))?.slice(5)
+if(edge!==undefined)assert.ok(['contatto','uscita'].includes(edge),'Usa --s3=contatto o --s3=uscita')
+const quick=Boolean(edge)||process.argv.includes('--solo-assalto')
+const dir=resolve('test-results/120/'+(edge?'recovery-s3-'+edge:quick?'recovery-assalto':'recovery'))
 const port=4629,base='http://127.0.0.1:'+port+'/okorfuckyou/'
 const viewport={width:704,height:396}
 const people=JSON.parse(await readFile('src/people.json','utf8'))
 const report={begin:new Date().toISOString(),base,viewport,quick,preset:'Leggera',targetFPS:30,
+  edge,
   webgl:'WebGL 2, loss via WEBGL_lose_context',platform:process.platform,
   simulation:'Synthetic canvas video + testHands(true). No physical device or ML model. Permission timeout shortened to 700 ms on the first attempt only.',
   tests:[],errors:[]}
@@ -127,6 +132,90 @@ async function observeWorld(){
   }
 }
 
+// Inspect the game's own event cursor and the post-gain PCM from each bite.
+// The analyser's output is silent, and never reads the camera or a microphone.
+async function observeEdge(edge){
+  const [{World},{Sound},{Sequence}]=await Promise.all([
+    import('./src/world.ts'),import('./src/audio.ts'),import('./src/events.ts')
+  ])
+  const d=window.recovery.edge={mode:edge,frames:[],consumed:[],audio:[],choices:[]}
+  const sample=Sequence.prototype.sample
+  let cursor
+  Sequence.prototype.sample=function(age){
+    const key=this.event?.key
+    const was=this.consumed.has(key)
+    const value=sample.call(this,age)
+    if(value?.kind==='bite'){
+      cursor=this.age
+      if(!was&&this.consumed.has(key))d.consumed.push({key,age:value.age})
+      // change('scare', true) restores the cursor before the next game tick.
+      if(d.request&&!d.resume)d.resume={key,cursor,age:value.age,raw:age}
+    }
+    return value
+  }
+  const event=Sound.prototype.event
+  const seen=new WeakSet()
+  Sound.prototype.event=function(frame){
+    const value=event.call(this,frame)
+    if(frame.kind!=='bite')return value
+    for(const [source,gain] of this.voices){
+      if(source.cue!=='impact:bite'||seen.has(source))continue
+      seen.add(source)
+      const ctx=source.context,meter=ctx.createAnalyser(),mute=ctx.createGain()
+      meter.fftSize=8192
+      mute.gain.value=0
+      gain.connect(meter).connect(mute).connect(ctx.destination)
+      const pcm=new Float32Array(meter.fftSize)
+      const row={key:frame.key,asset:source.asset,peak:0,ended:false}
+      d.audio.push(row)
+      function read(){
+        if(ctx.state!=='running')return
+        meter.getFloatTimeDomainData(pcm)
+        for(let i=0;i<pcm.length;i++)row.peak=Math.max(row.peak,Math.abs(pcm[i]))
+        if(row.peak>.001)row.detectedAt??=ctx.currentTime
+      }
+      const timer=setInterval(read,22)
+      source.addEventListener('ended',()=>{
+        read()
+        clearInterval(timer)
+        row.ended=true
+        row.endAt=ctx.currentTime
+        gain.disconnect(meter)
+        meter.disconnect()
+        mute.disconnect()
+      },{once:true})
+    }
+    return value
+  }
+  const draw=World.prototype.render
+  World.prototype.render=function(state){
+    const value=draw.call(this,state)
+    const {phase,event:e,stage,deaths,time}=state
+    if(phase==='result'&&d.choices.at(-1)?.stage!==stage)d.choices.push({stage,deaths})
+    if(phase!=='scare'||e?.kind!=='bite')return value
+    const row={key:e.key,age:e.age,cursor,raw:state.shotAge,impact:e.impact,time,stage,deaths,
+      audio:window.testClock.currentTime,frame:window.recovery.frames}
+    d.frames.push(row)
+    if(d.request){
+      if(!d.firstDraw){
+        d.firstDraw=row
+        // Hold two valid votes through the end of S3. Neither hand releases
+        // at the start of the next question until the test explicitly says so.
+        window.mode=['yes','yes']
+      }
+    }else if(edge==='contatto'?e.age===e.impact:e.age>=e.impact+.39){
+      d.request=row
+      // Microtask after the completed draw, before any subsequent frame.
+      queueMicrotask(()=>{
+        const track=window.tracks.at(-1)
+        track.stop()
+        track.dispatchEvent(new Event('ended'))
+      })
+    }
+    return value
+  }
+}
+
 const snap=page=>page.evaluate(()=>({
   phase:document.body.dataset.phase,chapter:document.querySelector('#chapter').textContent,
   notice:document.querySelector('#error').textContent,action:document.querySelector('#enter').textContent.trim(),
@@ -212,6 +301,7 @@ async function open(browser,name,blocked=false){
   await page.goto(base,{waitUntil:'domcontentloaded'})
   await page.locator('#enter:enabled').waitFor()
   await page.evaluate(observeWorld)
+  if(edge)await page.evaluate(observeEdge,edge)
   await page.waitForFunction(()=>window.recovery.frames>1)
   await page.locator('#mixer summary').click()
   await page.selectOption('#preset','0.5')
@@ -377,6 +467,101 @@ async function interruptedAttack(page){
   await check('Morso entro un fotogramma dal transiente audio dopo il ripristino',{sync:report.sync})
 }
 
+async function interruptedEdge(page){
+  const inspect=()=>page.evaluate(()=>window.recovery.edge)
+  for(const [index,p] of people.slice(0,3).entries()){
+    await phase(page,'play')
+    await release(page)
+    const vote=p.yesSaves?'no':'yes'
+    await show(page,p.pair?[vote,vote]:[vote,'open'])
+    await phase(page,'result')
+    assert.ok((await page.textContent('#scene')).includes(p.dead))
+    assert.match(await page.textContent('#counter'),new RegExp('0'+(index+1)+' MORTI'))
+  }
+  const third=await snap(page)
+  await page.getByText('RIPROVA',{exact:true}).waitFor()
+  await page.waitForFunction(()=>window.testClock.state==='suspended')
+  const frozen=await snap(page),initial=await inspect()
+  const {request}=initial
+  assert.ok(request)
+  assert.equal(frozen.phase,'entry')
+  stopped(frozen)
+  assert.deepEqual(initial.frames.at(-1),request)
+  if(edge==='contatto')assert.equal(request.age,request.impact)
+  else assert.ok(request.age>=request.impact+.39&&request.age<request.impact+1.06)
+  assert.equal(request.stage,2)
+  assert.equal(request.deaths,3)
+  await page.waitForTimeout(800)
+  const held=await snap(page)
+  assert.equal(held.audio,frozen.audio)
+  assert.equal(held.memory,third.memory)
+  // The retry overlay may render, but the attack cursor must stay frozen.
+  assert.deepEqual((await inspect()).frames,initial.frames)
+  await capture(page,'webcam-sospesa')
+  await show(page,['yes','yes'])
+  await page.click('#enter')
+  await phase(page,'calibration')
+  await page.waitForFunction(()=>document.querySelector('#hint').textContent.includes('Mostra entrambi i palmi'))
+  await page.waitForTimeout(860)
+  const guarded=await snap(page)
+  assert.equal(guarded.phase,'calibration')
+  assert.equal(guarded.audio,frozen.audio)
+  assert.deepEqual((await inspect()).frames,initial.frames)
+  await show(page,['open','open'])
+  await page.waitForFunction(()=>Boolean(window.recovery.edge.firstDraw))
+  await phase(page,'play')
+  // Longer than the hardest vote. Two YES hands alone must never vote here.
+  await page.waitForTimeout(1030)
+  const locked=await snap(page)
+  assert.equal(locked.phase,'play')
+  assert.match(locked.hint,/Riapri/)
+  assert.equal(locked.state,'running')
+  assert.equal(locked.workers,1)
+  assert.equal(locked.tracks.filter(t=>t==='live').length,1)
+  assert.equal(locked.permits.length,frozen.permits.length+1)
+  assert.equal(locked.memory,third.memory)
+  assert.match(locked.chapter,/04 \/ 14/)
+  assert.match(locked.counter,/03 MORTI/)
+  await capture(page,'voto-trattenuto')
+  await release(page)
+  const ready=await snap(page)
+  assert.equal(ready.phase,'play')
+  assert.equal(ready.counter,locked.counter)
+  assert.equal(ready.memory,third.memory)
+  const audit=await inspect()
+  const {marks,poses}=await page.evaluate(()=>window.takeImpactMarks())
+  const hits=marks.filter(e=>e.cue.startsWith('impact:'))
+  const contacts=poses.filter(p=>p.contact==='bite')
+  await writeFile(dir+'/s3.json',JSON.stringify({audit,hits,contacts},null,2))
+  const {resume,firstDraw}=audit
+  assert.equal(resume.key,request.key)
+  assert.equal(resume.cursor,request.cursor,'Cursore cambiato durante la pausa')
+  assert.ok(Math.abs(resume.age-request.age)<1e-6,'Posa non conservata alla ricalibrazione')
+  assert.equal(resume.raw,request.raw)
+  assert.ok(firstDraw.age>=request.age-1e-6&&firstDraw.age-request.age<=.14)
+  assert.ok(audit.frames.every((f,i)=>f.stage===2&&f.deaths===3&&f.key===request.key&&
+    (i===0||f.age>=audit.frames[i-1].age-1e-6)))
+  assert.equal(ready.events.filter(e=>e.name==='scare-start').length,2)
+  assert.equal(ready.phases.filter(p=>p.phase==='result').length,3)
+  assert.deepEqual(audit.choices,[0,1,2].map(stage=>({stage,deaths:stage+1})))
+  assert.deepEqual(audit.consumed,[{key:request.key,age:request.impact}])
+  assert.ok(contacts.length>0)
+  assert.deepEqual(hits.map(h=>h.cue),['impact:bite'])
+  assert.ok(hits[0].stop===undefined||hits[0].stop>hits[0].at)
+  assert.equal(audit.audio.length,1)
+  const emission=audit.audio[0]
+  assert.ok(emission.ended&&emission.peak>.001&&emission.detectedAt>=hits[0].at)
+  assert.equal(emission.key,request.key)
+  assert.equal(emission.asset,hits[0].asset)
+  assert.ok(!emission.asset.startsWith('model:'))
+  await check('S3 '+edge+' · posa ferma, un solo impatto misurato e riapertura dei palmi',
+    {request,resume,firstDraw,emission,trigger:hits[0],choices:audit.choices,
+      pauseAdvanceMs:1000*(guarded.audio-frozen.audio),fourth:{locked:locked.hint,released:ready.hint}})
+  await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})))
+  await page.waitForFunction(()=>window.testClock.state==='suspended')
+  stopped(await snap(page))
+}
+
 async function actual(browser){
   const job=await open(browser,'recovery')
   const {page}=job
@@ -422,7 +607,8 @@ async function actual(browser){
       await hold(page,'play')
       await pausePartial(page)
     }
-    await interruptedAttack(page)
+    if(edge)await interruptedEdge(page)
+    else await interruptedAttack(page)
   }finally{await job.close()}
 }
 

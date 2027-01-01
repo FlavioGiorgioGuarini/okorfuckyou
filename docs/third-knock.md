@@ -27,11 +27,21 @@ In questa scena un’unità equivale a un metro. Le specifiche degli appoggi e d
 * Ogni catena ha sette anelli. Le sei corde del poligono di sospensione hanno passo 0,525 m. La ricerca dell’angolo usa ventiquattro bisezioni. Il collaudo ammette 0,000003 m sul passo e 0,000005 m sull’ultimo centro. I tondini sono rappresentati con segmenti e raggio 0,048825 m. I fori rimangono vuoti. Le capsule tra anelli, snodi e perni devono restare separate. La posizione del volto viene vincolata alle quattro sfere di portata prima del disegno. La pulsazione ha un limite progressivo, indipendente dal contatto.
 * La prova usa stati intermedi fino a 240 Hz intorno agli assalti, alterna fotogrammi regolari e intervalli fino a 200 ms e verifica anche la pelle deformata. Il controllo della pelle confronta i vertici degli anelli con due profili laterali campionati a 156 celle per unità. È una misura per campioni. La corsia libera e la proiezione della posa prevengono l’invasione degli ostacoli fissi. Non c’è una dimostrazione di assenza di intersezioni fra tutti i triangoli in ogni istante possibile.
 
+### Piastra e passaggio sul giunto
+
+Il montante della piastra superiore destra parte dal fianco del telaio a 372 mm dal centro. Lo spessore di 38 mm lo porta all’asse della cerniera. Il ponte misura esattamente `450 × sin(0,315)` mm. Il cantonale della piastra raggiunge l’arresto dopo una rotazione di 0,315 radianti, senza oltrepassarlo. Per i quattro accoppiamenti fra telaio, montante, ponte, sostegno e arresto la tolleranza della misura sulle matrici delle istanze è di 2 micrometri sulla normale. La prova richiede anche un’area di contatto, con estensione maggiore di 10 mm in entrambe le altre direzioni.
+
+Nell’apertura l’evento di attraversamento emesso da ciascun asse alimenta insieme il suono e il moto. Il bullone vibra per 220 ms. L’occhiello recupera 12 mm di gioco con 13 ms di ritardo e torna in sede entro 260 ms. Le maglie sono risolte dopo questa variazione. Effetti ridotti conserva il passaggio sul giunto e toglie la vibrazione. Se il caricamento tarda, l’inquadratura della chiave si ferma a 1,34 s, prima del primo giunto. Il primo disegno dei modelli azzera il tempo trascorso da integrare. ENTRA rimane accessibile.
+
+Nel finale Neutral il restringimento passa in 400 ms alla posa richiesta dalle mani o a quella automatica. Il passaggio conserva l’ampiezza istantanea in caso di cambio di gesto o perdita del segnale. La pausa congela la posa. Il replay la azzera.
+
 ### Spazio tra le pose
 
 La prova `rail-sweep.ts` esamina gli intervalli dei sette assalti, sia normali sia ridotti. Per ogni istante ricostruisce le 28 maglie e i 20 tratti dei perni dalle matrici delle istanze. Se in 1/240 di secondo un centro si sposta di oltre 12 mm o la rotazione può far percorrere oltre 12 mm al profilo, il test calcola un’altra posa del meccanismo a metà intervallo. La distanza percorsa sulla guida avanza una sola volta.
 
 Fra pose così ravvicinate, la prova considera la traslazione lineare dei centri e la rotazione sferica delle basi. Dal margine a metà intervallo sottrae il massimo avvicinamento delle capsule, stimato con la traslazione relativa, il raggio dei profili moltiplicato per l’angolo, l’eventuale cambio di lunghezza dei perni e 5 micrometri di tolleranza. Suddivide gli intervalli incerti. Il registro conserva l’intervallo peggiore per carrello e famiglia di contatto. Il limite vale per i tratti interpolati delle traiettorie controllate. In gioco la posa è calcolata direttamente con i vincoli a ogni disegno.
+
+Con l’opzione `--entry` il banco percorre anche i primi cinque secondi di apertura in avanti a 480 Hz. Verifica gli otto passaggi sui giunti e i profili dei tondini e dei perni anche durante il recupero del gioco. Il tempo del caricamento a scena ferma si verifica separatamente con il ritardo artificiale di 3,5 s in Chrome.
 
 ## Ripetere i controlli in locale
 
@@ -44,10 +54,17 @@ npm run build
 RAIL_SWEEP=1 node --import tsx tools/rail-scan.ts
 RAIL_SWEEP=1 node --import tsx tools/rail-contact.ts 120
 node --import tsx tools/rail-sweep.ts
+node --import tsx tools/rail-sweep.ts --entry
 RAIL_SWEEP=1 node --import tsx tools/skin-clearance.ts 60
 RAIL_STRESS=1 RAIL_MOBILE=1 node --import tsx tools/rail-contact.ts 120
 node tools/contact-sheets.mjs angles angles
+node tools/entry-qa.mjs prima
+node tools/entry-qa.mjs dopo
 node tools/recovery-qa.mjs
+node tools/recovery-qa.mjs --s3=contatto
+node tools/recovery-qa.mjs --s3=uscita
+node tools/film.mjs Apertura
+node tools/film.mjs Condotta
 node tools/neutral-qa.mjs
 node tools/film.mjs Genocide
 node tools/film.mjs Neutral

@@ -22,7 +22,7 @@ const pad=(n:number)=>String(n).padStart(2,'0')
 const sound=new Sound(),gate=new Gate(),pacer=new FramePacer()
 let sequence:Sequence|undefined
 let current:EventFrame|undefined
-let entryStart=0,loaded=false,unavailable=false,inputSince=0
+let entryStart=0,loaded=false,presented=false,unavailable=false,inputSince=0
 function eventState(event:EventFrame|undefined){
   current=event&&event.reduced!==calm.checked?{...event,reduced:calm.checked}:event
   const body=document.body.dataset
@@ -350,7 +350,10 @@ function tick(now:number){
   const raw=last?(now-last)*.001:0
   last=now
   const dt=Math.min(.20,raw)
-  const delta=!loaded&&phase==='entry'&&rawAge>=2.79&&rawAge<3?0:dt
+  // Hold before the lens reaches the rail. The camera, joint audio and
+  // odometer must all use the same sub-frame interval, even on a cold load.
+  const delta=!presented&&phase==='entry'&&rawAge<3
+    ?Math.min(dt,1/30,Math.max(0,1.34-rawAge)):dt
   rawAge+=delta
   if(!resume)time+=delta
   measured+=raw;frames++
@@ -399,9 +402,15 @@ function tick(now:number){
   const accent=music.markers.some(b=>Math.abs(lvl.beat%64-b)<.12)
   const reaction=phase==='result'&&cue?reactionPose(cue,age,calm.checked):undefined
   if(!resume&&(phase==='entry'||phase==='play'))sound.omen(phase,age,calm.checked)
-  lastDraw={...data,...lvl,kick:Math.min(1,lvl.kick*(accent?1.12:1)),stage,phase,progress,recall,hands,time,dt:resume?0:dt,quality,reduced:calm.checked,
+  lastDraw={...data,...lvl,kick:Math.min(1,lvl.kick*(accent?1.12:1)),stage,phase,progress,recall,hands,time,dt:resume?0:delta,quality,reduced:calm.checked,
     reaction,event:current,shotAge:age,introId:director.take.id,variation:director.take.variation,lastWin:director.take.lastWin,previousMask:director.take.previousMask}
   world.render(lastDraw)
+  if(loaded&&!presented){
+    presented=true
+    // First draw may compile the material programs synchronously. Do not
+    // integrate that wait as a lurch out of the locked shot.
+    if(phase==='entry')last=0
+  }
   if(!resume){
     world.motion.seed=(Number(BigInt(director.take.number)%4294967296n)+1)*16777619
     sound.rail(world.motion)

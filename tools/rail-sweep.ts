@@ -2,7 +2,7 @@
 // consecutive 240 Hz poses of the real rig. All positions are in metres.
 import {Matrix4,Quaternion,Vector3,type InstancedMesh} from 'three'
 import {writeFile} from 'node:fs/promises'
-import {actor,actorViews} from './face-scan'
+import {actor,actorViews,frame} from './face-scan'
 import {scanRig} from './rail-scan'
 import {segment} from './rail-contact'
 
@@ -68,7 +68,8 @@ function interval(a:Item,b:Item,lo=0,hi=1,depth=0):number{
   return Math.min(interval(a,b,lo,time,depth+1),interval(a,b,time,hi,depth+1))
 }
 
-export async function sweep(rate=240){
+export async function sweep(rate=240,opening=false){
+  subdivisions=blocks=examined=0
   const sim=await scanRig()
   const parts=Array.from({length:48},(_,i)=>item(i))
   const matrix=new Matrix4()
@@ -80,9 +81,9 @@ export async function sweep(rate=240){
     // Solve the actual linkage again on short arcs. A long straight chord
     // between pin centres can cut through a bend the linkage never takes.
     const dt=s.dt
-    s.dt=0
-    sim.pose(s)
-    s.dt=dt
+    // Opening runs forwards only, so the real axle crossings and the
+    // delayed take-up of play reach the solver exactly once per sample.
+    sim.pose(opening?s:{...s,dt:0})
     for(const c of parts){
       const temp=c.from;c.from=c.to;c.to=temp
       const i=parts.indexOf(c)
@@ -93,7 +94,7 @@ export async function sweep(rate=240){
       if(previous)prepare(c)
     }
     if(!previous)return
-    if(depth<12&&parts.some(c=>c.dx.length()>.012||c.velocity>.012)){
+    if(!opening&&depth<12&&parts.some(c=>c.dx.length()>.012||c.velocity>.012)){
       for(const c of parts){const temp=c.from;c.from=c.to;c.to=temp}
       const e=s.event!,age=(s.shotAge!+previous.shotAge!)/2
       const mid={...s,time:s.time+age-s.shotAge!,progress:age/e.duration,shotAge:age,
@@ -103,7 +104,7 @@ export async function sweep(rate=240){
       evaluate({...s,dt:s.shotAge!-age},mid,depth+1)
       return
     }
-    sim.rail.advance(dt,1.63,1,1)
+    if(!opening)sim.rail.advance(dt,1.63,1,1)
     steps++
     for(let i=0;i<28;i++)for(let j=i+1;j<48;j++){
       const a=parts[i],b=parts[j]
@@ -111,15 +112,31 @@ export async function sweep(rate=240){
       if(!Number.isFinite(lower))throw Error('Intervallo non finito')
       pairs++
       const kind=b.ring?(a.cart!==b.cart?'incrocio':j===i+1?'adiacenti':'libere'):'anello e perno'
-      const key=[s.event!.kind,s.reduced,a.cart,kind].join('-')
+      const phase=s.event?.kind??s.phase
+      const key=[phase,s.reduced,a.cart,kind].join('-')
       if(lower<(data.get(key)?.lower??Infinity))data.set(key,{
-        room:s.stage,cart:a.cart,phase:s.event!.kind,reduced:s.reduced,position:sim.rail.distance,
+        room:s.stage,cart:a.cart,phase,reduced:s.reduced,position:sim.rail.distance,
         start:previous.shotAge!,end:s.shotAge!,kind,pair:a.id+' / '+b.id,lower
       })
     }
   }
   try{
-    for(const [kind,id,mask] of actorViews)for(const reduced of [false,true]){
+    if(opening){
+      let previous:State|undefined
+      const hits=new Set<string>()
+      for(let i=0;i<=rate*5;i++){
+        const age=i/rate
+        const s={...frame('entry',0,0,age),time:age,dt:i?1/rate:0}
+        evaluate(s,previous)
+        for(const h of sim.chains.motion.hits){
+          const id=h.cart+'-'+h.axle
+          if(hits.has(id))throw Error('Doppia battuta '+id)
+          hits.add(id)
+        }
+        previous=s
+      }
+      if(hits.size!==8)throw Error('Passaggio incompleto')
+    }else for(const [kind,id,mask] of actorViews)for(const reduced of [false,true]){
       const e=actor(kind,id,mask,0,reduced).event!
       let previous:State|undefined
       for(let i=0;i<=Math.ceil(e.duration*rate);i++){
@@ -133,8 +150,9 @@ export async function sweep(rate=240){
   } finally {sim.release()}
 }
 if(process.argv[1]?.endsWith('/rail-sweep.ts')){
-  const report=await sweep()
-  const dest='test-results/120/sweep-intervals'+(process.env.RAIL_LOD?'-lod'+Number(process.env.RAIL_LOD):'')+'.json'
+  const opening=process.argv.includes('--entry')
+  const report=await sweep(opening?480:240,opening)
+  const dest='test-results/120/sweep-intervals'+(opening?'-entry':'')+(process.env.RAIL_LOD?'-lod'+Number(process.env.RAIL_LOD):'')+'.json'
   await writeFile(dest,JSON.stringify(report,null,2))
   const {rows,...stats}=report
   const conflicts=rows.filter(v=>!(v.lower>0))

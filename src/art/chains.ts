@@ -109,6 +109,7 @@ export class Chains extends Group{
   private readonly hinge=new Matrix4()
   private readonly bolt=new Matrix4()
   private distance=0
+  private readonly jointAge=new Float64Array(4).fill(Infinity)
   private readonly rails=new InstancedMesh(new BoxGeometry(),new MeshStandardMaterial({
     color:0xaaaaaa,metalness:.71,roughness:.36,envMapIntensity:1.04,
   }),340)
@@ -138,7 +139,7 @@ export class Chains extends Group{
     }
     this.bracket(0,0)
   }
-  private bracket(give:number,twist:number){
+  private bracket(give:number,twist:number,detail=false){
     let n=0,h=0,r=0,jack=0
     const box=(x:number,y:number,z:number,w:number,height:number,l:number,grey=.63,roll=0)=>{
       this.hinge.makeRotationX(roll).scale(this.x.set(w,height,l)).setPosition(x,y,z)
@@ -190,6 +191,11 @@ export class Chains extends Group{
       }
       box(x,y+up*.06,z-.213,.744,.12,1.07,.26)
       const move=i===1?give:0
+      // The seam excites the captive stud first. Clearance in the eye
+      // takes up a little later, before solving the rigid chain.
+      const age=this.jointAge[i]
+      const tap=detail&&age<.22?Math.sin(72*age)*Math.exp(-15*age)*smooth(1-age/.22):0
+      const seat=detail&&age<.26?smooth((age-.013)/.05)*smooth((.26-age)/.18):0
       const angle=.315*move
       const pivot=this.centre.set(x+.41,y,z-.32)
       this.hinge.makeRotationZ(angle).setPosition(pivot)
@@ -201,8 +207,8 @@ export class Chains extends Group{
         const u=j===4?-side*.23:j%2?.315:-.315
         const v=j===4?-.226:j<2?-.077:-.373
         const radius=j===4?.082:loose?.061:.049
-        const len=j===4?.33:loose?.07+twist*.18:.07
-        this.m.copy(this.hinge).multiply(this.bolt.makeRotationZ(loose?twist*4.6:0))
+        const len=j===4?.33:loose?.07+twist*.18+.009*seat:.07
+        this.m.copy(this.hinge).multiply(this.bolt.makeRotationZ(loose?twist*4.6+.26*tap:0))
         this.m.scale(this.x.set(radius,radius,len))
         this.m.setPosition(local(u,v,.32+len*.5))
         this.studs.setMatrixAt(jack++,this.m)
@@ -210,23 +216,25 @@ export class Chains extends Group{
       // Captive washer, then the back of the secondary pivot. A welded lip
       // limits rotation even after the primary stud has backed out.
       const loose=i===1?twist:0
-      this.m.copy(this.hinge).multiply(this.bolt.makeRotationZ(loose*3.48))
-      this.m.scale(this.x.set(.058,.058,.022)).setPosition(local(-.315,-.077,.401+.18*loose))
+      this.m.copy(this.hinge).multiply(this.bolt.makeRotationZ(loose*3.48+(i===1?.37*tap:0)))
+      this.m.scale(this.x.set(.058,.058,.022)).setPosition(local(-.315,-.077,.401+.18*loose+(i===1?.009*seat:0)))
       this.studs.setMatrixAt(jack++,this.m)
       // The yielding upper-right yoke uses a longer throw so that a full
       // drop cannot swing a slack link beyond the edge of its lane.
       // The drop-forged elbow seats behind the swivel. Resolve it while
       // the hinge is still live (the following frame boxes reuse the matrix).
-      p.copy(local(-side*(i===1?.64:.50),-.226,1.08))
+      p.copy(local(-side*(i===1?.64:.50),-.226,1.08-.012*seat))
       this.levers[i].copy(local(-side*.23,-.226,.65))
       const neck=local(-side*.23,-.226,.74)
       this.shafts[i].copy(neck)
       if(i===1){
-        box(x+.33,y-.052,z-.37,.16,.344,.10,.41)
+        // Butt joints. The upright starts at the outboard chassis face,
+        // and the weld reaches the stop post exactly at full travel.
+        box(x+.391,y-.052,z-.37,.038,.344,.10,.41)
         const gap=.45*Math.sin(.315)
         box(x+.41+gap+.022,y-.45*Math.cos(.315)+.011,z-.16,.044,.022,.32,.62)
         box(x+.41+gap+.022,y-.202,z-.37,.044,.452,.10,.34)
-        box(x+.478,y+.044,z-.37,.136,.075,.10,.48)
+        box(x+.41+gap/2,y+.044,z-.37,gap,.075,.10,.48)
       }
 
     }
@@ -281,7 +289,11 @@ export class Chains extends Group{
     motion.stop=action.stop&&!this.lastLatch.stop
     motion.bolt=action.bolt&&!this.lastLatch.bolt
     this.lastLatch=action
-    this.bracket(action.give,action.twist)
+    if(rail&&rail.dt>0){
+      for(let i=0;i<4;i++)this.jointAge[i]+=rail.dt
+      for(const h of motion.hits)this.jointAge[h.cart]=h.ago
+    }
+    this.bracket(action.give,action.twist,s?.phase==='entry'&&!s.reduced&&(s.shotAge??t)<5)
     if(!this.visible){this.fresh=true;return}
     head.updateMatrixWorld(true)
     const pins=this.pins

@@ -15,7 +15,7 @@ import { Mask } from './art/mask'
 import {attackLens} from './art/attackLens'
 import { Chains } from './art/chains'
 import { attackAt,type Attack } from './art/attack'
-import {recession,shot } from './art/cinema'
+import {closureAt,recession,shot,type Closure} from './art/cinema'
 import {Bead} from './art/bead'
 import {Contacts} from './art/contacts'
 import {Alma} from './art/alma'
@@ -60,6 +60,7 @@ export class World {
   private width = 0
   private height = 0
   private scale = 1
+  private closure?:Closure
   private canvas:HTMLCanvasElement
   // Drop the render target's disposal listeners while the old context is still lost.
   // A later resize must never send its framebuffer, depth or texture to the new context.
@@ -169,7 +170,8 @@ export class World {
     cam.rotation.z+=lens.roll
     cam.projectionMatrix.elements[8]-=lens.pan*.10/cam.aspect
     cam.projectionMatrix.elements[9]-=lens.lift*.125
-    const cut=shot(s)
+    this.closure=closureAt(this.closure,s)
+    const cut=shot(s,this.closure)
     attackLens(s,cam)
     s.eye=cam.position.toArray()
     this.lighting.draw(s)

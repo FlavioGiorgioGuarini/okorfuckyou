@@ -163,6 +163,65 @@ test('la reazione alla dodicesima morte non sgancia la piastra, poi fermo unico 
   sim.release()
 })
 
+test('il fermo S12 è saldato da faccia a faccia senza invadere il telaio o la piastra',()=>{
+  const rig=new Chains(),head=new Group(),m=new Matrix4()
+  const solids=rig.children[3] as InstancedMesh
+  function box(id:number){
+    solids.getMatrixAt(id,m)
+    const p=new Vector3().setFromMatrixPosition(m)
+    const r=new Vector3().setFromMatrixScale(m).multiplyScalar(.5)
+    return {min:p.clone().sub(r),max:p.clone().add(r)}
+  }
+  for(let n=-480;n<=12;n++){
+    const s=actor('plate',11,4095,n/240)
+    rig.update(head,[],attackAt(s),n/240,s)
+    const parts=[87,88,91,90,89].map(box)
+    for(let i=0;i<parts.length;i++)for(let j=i+1;j<parts.length;j++){
+      const a=parts[i],b=parts[j]
+      const overlap=a.max.clone().min(b.max).sub(a.min.clone().max(b.min)).toArray().sort((x,y)=>x-y)
+      assert.ok(overlap[0]<2e-6)
+      if(j===i+1)assert.ok(overlap[0]>-2e-6&&overlap[1]>.01)
+    }
+    ;(rig.children[1] as InstancedMesh).getMatrixAt(1,m)
+    const corner=new Vector3(.5,-.5,.5).applyMatrix4(m)
+    const pad=parts[4]
+    assert.ok(corner.x<=pad.min.x+2e-6)
+    if(s.event!.age>=s.event!.impact)assert.ok(Math.abs(corner.x-pad.min.x)<2e-6&&Math.abs(corner.y-pad.min.y)<2e-6)
+  }
+  rig.release()
+})
+
+test('in apertura la ruota scuote il bullone e poi recupera il gioco, senza avanzare in pausa',()=>{
+  const sim=new Chains(),rail=new RailTravel(),head=new Group(),m=new Matrix4()
+  const stud=sim.children[2] as InstancedMesh
+  const pose=(dt:number,reduced=false)=>{
+    rail.advance(dt,1.8,1,1)
+    const state={...menu(2.4),reduced}
+    sim.update(head,[],attackAt(state),2.4,state,rail)
+    stud.getMatrixAt(6,m)
+    const home=trolley(1,rail.distance).z+.76
+    return {spin:Math.atan2(m.elements[1],m.elements[0]),play:home-sim.stops[1].z}
+  }
+  let hit=false
+  for(let i=0;i<240&&!hit;i++){
+    pose(1/60)
+    hit=sim.motion.hits.some(h=>h.cart===1)
+  }
+  assert.ok(hit)
+  const first=pose(.008)
+  assert.ok(first.spin>.095)
+  assert.deepEqual(pose(0),first)
+  assert.equal(sim.motion.hits.length,0)
+  const second=pose(.05)
+  assert.ok(second.play>.011&&second.play>first.play)
+  assert.deepEqual(pose(0),second)
+  assert.ok(Math.abs(pose(0,true).play)<1e-6)
+  pose(.12)
+  const quiet=pose(.1)
+  assert.ok(quiet.spin===0&&Math.abs(quiet.play)<1e-6)
+  sim.release()
+})
+
 test('sette contatti, centro degli occhielli vincolato e sei passi costanti anche durante la corsa obliqua',async()=>{
   const sim=await scanRig()
   for(const [kind,id,mask]of actorViews)for(const reduced of [true,false]){
