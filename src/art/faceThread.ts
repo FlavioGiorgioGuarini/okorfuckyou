@@ -55,11 +55,14 @@ export function puncture(pen:Ink,site:P,along:P,across:P,width:number,pressure:n
 /** Separation follows necking. The central strand tears last, just after the
  * incisors meet. The preparatory gape stretches the strands without tearing
  * and rejoining before the actual contact. */
-export function ligament(d:number,limit:number,bite:boolean,delay:number,age:number,soft:boolean){
+export function ligament(d:number,limit:number,bite:boolean,delay:number,age:number,soft:boolean,swallow?:number){
   const tension=smooth((d-limit+.092)/.125)
   const recoil=bite?smooth((age-delay)/(soft?.34:.123)):0
-  const tear=bite?recoil:smooth((tension-.7)/.3)
-  const size=clamp(smooth((d-.034)/.109)+.42*recoil)*(1-.18*tear)
+  // During the final pull the lip slips out of the grip. Once the bridge
+  // has parted it must not reform as the jaw oscillates back past its limit.
+  const part=swallow===undefined?0:smooth((swallow-.13-4*delay)/(soft?.54:.25))
+  const tear=bite?recoil:swallow===undefined?smooth((tension-.7)/.3):part
+  const size=clamp(smooth((d-.034)/.109)+.42*recoil)*(1-.18*tear)*(swallow===undefined?1:1-smooth((swallow-.52-4*delay)/.51))
   const neck=size*(1-tear)*(.00164-.00124*tension)
   return {tear,neck,size,tension}
 }

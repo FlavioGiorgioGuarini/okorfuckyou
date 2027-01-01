@@ -86,6 +86,14 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
       uniform float moisture,haze,bank;
       uniform float gore, time, kick, bass, stage, echo;
       float n(vec2 p){return texture2D(grain,(floor(p)+.5)/256.).r;}
+      #ifdef GLOVE
+      float soak(vec2 p){
+        vec2 axis=fract(p);
+        axis=axis*axis*(3.-2.*axis);
+        return mix(mix(n(p),n(p+vec2(1.,0.)),axis.x),
+                   mix(n(p+vec2(0.,1.)),n(p+vec2(1.)),axis.x),axis.y);
+      }
+      #endif
       vec3 blood(float l) {return vec3(l,l*.026,l*.046);}
       void main(){
         vec3 N = normalize(cross(dFdx(eye),dFdy(eye)));
@@ -159,9 +167,18 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
           float film=gore>=1.?1.:gore<=0.?0.:smoothstep(wet-.022,wet+.022,gore);
           float edge=smoothstep(.15,.83,film)*(1.-smoothstep(.83,1.,film));
           float fresh=smoothstep(.16,.76,pooled+.33*lint)*(1.-.52*smoothstep(.08,.47,gore-wet));
-          float clots=.27+.39*fibres+.29*pooled+.16*fresh-.22*edge;
-          float gleam=pow(spec,4.)*(.14+.62*fresh)+.20*edge*rim+.066*press*ridge*fresh;
-          vec3 ink=blood(min(.95,.12+v*.78*clots))+vec3(gleam*.65);
+          // Matte, nearly black remnants collect in the fabric. The newer
+          // wet layer breaks into narrow streaks along the weave and folds.
+          vec2 drip=vec2(uv.x+.82*sin(uv.y*.19)+.23*sin(uv.y*.76),uv.y);
+          float runoff=soak(drip*vec2(.74,.12));
+          float skin=soak(drip*vec2(.16,.18));
+          float run=runoff*.57+.25*skin+.12*fibres+.06*lint;
+          float rivulet=smoothstep(.34,.81,run+.081*ridge);
+          float clots=.29+.15*fibres+.28*skin+.18*fresh-.22*edge;
+          float oxidized=(.063+v*.73*clots)*(.76+.31*rivulet);
+          float gleam=pow(spec,3.)*(.061+.53*fresh)*(.17+.83*rivulet);
+          gleam+=.098*edge*rim+.055*press*ridge*fresh;
+          vec3 ink=blood(min(.71,oxidized))+vec3(gleam*.69);
           color=mix(vec3(v),ink,film)*(1.-echo*.77);
         #else
           float v = tone>1. ? tone-1. : tone*(.68+key*.39+spec*.27);

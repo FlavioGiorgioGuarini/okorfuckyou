@@ -127,3 +127,17 @@ test('I materiali usano la stessa sorgente per la grata e gli stessi margini mob
     assert.equal((origin as {value:Vector3}).value.x,0)
   }finally{surfaces.dispose();rig.release()}
 })
+
+test('La saliva sul labbro cede una volta e rimane ritratta a mandibola mobile',()=>{
+  for(const soft of [true,false])for(const delay of [.016,.044,.077]){
+    let torn=0
+    for(let i=-150;i<600;i++){
+      const t=i/120
+      const {tear,size,neck}=ligament(.28+.14*Math.sin(t*21),.214,false,delay,t,soft,t)
+      assert.ok(tear>=torn&&tear<=1&&size>=0&&neck>=0)
+      if(t<0)assert.equal(tear,0)
+      if(t>=1.4)assert.deepEqual([tear,size,neck],[1,0,0])
+      torn=tear
+    }
+  }
+})

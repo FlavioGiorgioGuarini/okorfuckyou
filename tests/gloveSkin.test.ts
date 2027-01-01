@@ -1,7 +1,7 @@
 import test from 'node:test'
 import {Box3,Vector3} from 'three'
 import assert from 'node:assert/strict'
-import {Gloves,glovePose,rigGlove} from '../src/art/gloves'
+import {Gloves,glovePose,rigGlove,lipGrip} from '../src/art/gloves'
 import {grainTexture,sub} from '../src/art/ink'
 import type {Hand} from '../src/gesture'
 
@@ -147,7 +147,7 @@ test('Il controllo riconosce attraversamenti e sovrapposizioni complanari, esclu
   assert.equal(collisions([a,new Face(1,v(.9,.9),v(.9,.3),v(.3,.9))]).length,0)
 })
 
-test('Autointersezioni dei due guanti indicizzati, quattro pose, inversione del gesto e riacquisizione',()=>{
+test('Autointersezioni dei due guanti indicizzati, quattro pose, inversione del gesto, riacquisizione e presa sul labbro',()=>{
   const noise=grainTexture(),gloves=new Gloves(noise)
   const g=gloves.geometry,pos=g.getAttribute('position'),idx=g.index!.array
   try{
@@ -177,6 +177,33 @@ test('Autointersezioni dei due guanti indicizzati, quattro pose, inversione del 
       inspect(from)
       for(let frame=1;frame<=6;frame++)inspect(to,frame,from)
     }
+    // Real mesh on both sides of the final pull, including departure.
+    for(const t of [-2,-1.47,-1.09,-.42,-.01,.31,.89,1.48,1.79,2.4,3.3,4.2,5.17]){
+      const age=t+2.28
+      const event={key:'test',kind:'reverse',age,impact:2.28,duration:2.28,final:true,
+        stage:13,deaths:14,seed:.42,rush:.138,direction:-1,reduced:false} as const
+      gloves.draw({deaths:14,phase:t<0?'scare':'ending',time:age,dt:.5,reduced:false,hands:[],introId:0,event},16/9)
+      for(let j=0;j<points.length;j++)points[j].fromBufferAttribute(pos,j)
+      for(const [side,faces] of sides.entries()){
+        const hits=collisions(faces)
+        if(hits.length)failures.push('presa '+t+' lato '+side+' '+hits.length+' '+JSON.stringify(hits.slice(0,3)))
+      }
+    }
     assert.deepEqual(failures,[])
   }finally{g.dispose();gloves.material.dispose();noise.dispose()}
+})
+
+test('Presa sul labbro · lunghezze e svincolo delle falangi su entrambi i lati',()=>{
+  for(const soft of [true,false])for(const dir of [-1,1]){
+    const measures=(t:number)=>{
+      const p=lipGrip(dir,t+2.28,t,soft)
+      return p.flatMap((v,i)=>i%4===0?[]:[Math.hypot(...sub(v,p[i+1]))])
+    }
+    const before=measures(-2.28)
+    assert.equal(before.length,15)
+    for(let i=0;i<460;i++){
+      const m=measures(i/60-2.28)
+      assert.ok(m.every((v,j)=>Math.abs(v-before[j])<1e-6&&v>.02))
+    }
+  }
 })

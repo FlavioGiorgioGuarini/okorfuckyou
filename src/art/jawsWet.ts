@@ -14,13 +14,45 @@ export function archLoad(gape:number,age:number,soft=false){
   return [clamp(gape*(1-touch)+touch*stretch),flex] as const
 }
 
-// One tile in material space. Mipmaps resolve fine enamel striae and tongue
-// papillae into sheen at distance instead of flicker between consecutive pixels.
-function tile(){
-  const size=256
+// A single periodic field for both actors. A carries diffuse stains, B rounded
+// papillae and RG the signed relief slopes. The mip chain averages slopes to
+// flat, so a distant crown loses texture without glittering as the jaw turns.
+let tissuePixels: Uint8Array<ArrayBuffer> | undefined
+const size=256
+function tissueTile(){
   const cells=new Uint8Array(size*size*4), rand=rng(391723)
-  for(let i=0;i<cells.length;i++)cells[i]=Math.floor(rand()*256)
-  const map=new DataTexture(cells,size,size,RGBAFormat)
+  const stains=new Float32Array(size*size), bumps=new Float32Array(size*size)
+  function dab(count:number,lo:number,span:number,amount:number){
+    for(let i=0;i<count;i++){
+      const u=rand()*size,v=rand()*size,r=lo+rand()*span
+      const gain=amount?(2*rand()-1)*amount:.58+rand()*.42
+      for(let y=Math.ceil(v-r);y<v+r;y++){
+        const dy=(y-v)/r, row=(y&255)*size
+        for(let x=Math.ceil(u-r);x<u+r;x++){
+          const dx=(x-u)/r,d=1-dy*dy-dx*dx
+          if(d<=0)continue
+          const index=row+(x&255)
+          if(amount)stains[index]+=gain*d*d*d
+          else bumps[index]=Math.max(bumps[index],gain*d*d)
+        }
+      }
+    }
+  }
+  dab(540,5,12,.34)
+  dab(2700,2,5,.22)
+  dab(5200,1.8,1.8,0)
+  for(let i=0;i<bumps.length;i++){
+    const x=i&255,row=i-x
+    const l=row+((x-1)&255),r=row+((x+1)&255),u=(i-256)&65535,d=(i+256)&65535
+    cells[4*i]=Math.round(255*clamp(.5+.53*(bumps[l]-bumps[r])+.46*(stains[l]-stains[r])))
+    cells[4*i+1]=Math.round(255*clamp(.5+.53*(bumps[u]-bumps[d])+.46*(stains[u]-stains[d])))
+    cells[4*i+2]=Math.round(255*bumps[i])
+    cells[4*i+3]=Math.round(255*clamp(.5+stains[i]))
+  }
+  return cells
+}
+function tile(){
+  const map=new DataTexture(tissuePixels??=tissueTile(),size,size,RGBAFormat)
   map.wrapS=map.wrapT=RepeatWrapping
   map.generateMipmaps=true
   map.magFilter=LinearFilter
@@ -116,10 +148,6 @@ export function wax(){
       vec3 v=normalize(eye-live);
       vec3 n=normalize(N);
       if(dot(n,v)<0.)n=-n;
-      vec2 uv=rest.xy+vec2(.73,.41)*rest.z;
-      vec4 coarse=texture2D(pores,.22*uv)-.5;
-      vec4 fine=texture2D(pores,2.1*uv+.006*coarse.rg)-.5;
-      vec3 mottling=coarse.xyz+.52*fine.xyz;
       vec3 source=normalize(vec3(-.31,-.34,1.14)-live);
       vec3 sidelight=normalize(vec3(.79,-.67,.33));
       vec3 bounce=normalize(vec3(.51,-.47,-.74));
@@ -135,74 +163,126 @@ export function wax(){
       float film=0.;
       float albedo=.25;
       float scatter=.01;
-      if(type<.5||type>5.5){
+      float polish=1., strip=1.;
+      if(type<4.5||type>5.5){
         if(type>5.5&&(shard<0.||shard>.41))discard;
         float c=tissue.y, h=tissue.z, seed=tissue.w;
-        float thin=1.-smoothstep(.0,.54,h);
-        float enamel=1.-smoothstep(.58,1.11,h+.21*abs(c));
-        float lines=texture2D(pores,vec2(c*.221+seed,.032*h)).r;
-        float calc=coarse.g*.43+.61+.20*lines+.19*fine.y;
-        float age=.04+.48*smoothstep(.57,1.02,h+.36*abs(c)+.16*coarse.r);
-        float notch=0.;
-        if(seed>1.){
-          float fault=abs(c-.075-h*.219-sin(17.*h)*.087-.051*coarse.b);
-          notch=chip*(1.-smoothstep(.007,.017+fwidth(c),fault))*(1.-smoothstep(.24,.71,h));
-          notch+=chip*thin*.41*smoothstep(-.18,.21,c);
-        }
-        albedo=(.374+.23*enamel+.057*seed)*calc*(1.-age)*(1.-.91*sat(notch));
-        n=normalize(n+vec3(.033*(lines-.5),0.,0.)+.034*mottling);
-        wet=.27+.078*coarse.y;
-        scatter=(.093*thin+.03*fres)*(.46+.54*sat(-n.z));
-        // Blood collects in the fissure and at the neck. Preserve the edge.
-        pigment=blood*sat(age*1.72-.35+.48*mottling.x+notch*.72);
-        fresh=.51*notch;
-        light*=.37+.63*sat(.89+coarse.g*.17-abs(live.x)*1.47);
-      }else if(type<4.5){
-        float ridges=sin(rest.y*324.+sin(rest.x*77.)+coarse.r);
-        float phase=58.*uv.x+8.*sin(13.*uv.y)+coarse.z*1.8;
-        float vein=sin(phase)+.61*sin(37.*uv.y-23.*uv.x)+.31*cos(41.*uv.x);
-        float capillary=bell(vein/.14)*sat(.11+coarse.b+.48*fine.x);
-        float mucosa=.74+.48*coarse.r+.37*fine.z+.05*ridges-.21*capillary;
-        float occlusion=1.;
-        n=normalize(n+.17*fine.xyz+.10*coarse.xyz);
-        if(type<1.5){
-          occlusion=.49+.47*tissue.y+.21*abs(tissue.z);
-          pigment=blood*sat(.57+.59*mottling.y+.39*capillary);
-          albedo=.18;
-          fresh=sat(.51+.57*coarse.w);
-          scatter+=.013;
-        }else if(type<2.5&&tissue.z<-.5){
-          float fold=smoothstep(.22,1.,tissue.y);
-          albedo=.139;
-          pigment=blood*sat(.57+.37*mottling.x+capillary);
-          occlusion=1.-.86*fold;
-          wet=.17*(1.-fold);
-          scatter=.005*(1.-fold);
-        }else if(type<2.5){
-          float fold=.29*bell((rest.z-.1)/.11)*tissue.y;
-          albedo=.169+.035*tissue.z;
-          pigment=blood*sat(.23+.35*mottling.y+capillary);
-          occlusion=.61+.37*tissue.w-fold;
-        }else if(type<3.5){
-          float papilla=texture2D(pores,vec2(1.47,1.8)*rest.xz).b;
-          float sulcus=bell((rest.x+.004*sin(21.*rest.z))/.017);
-          albedo=.18+.007*ridges+.039*papilla;
-          occlusion=.72-.27*sulcus;
-          pigment=blood*sat(.34+.29*coarse.r+.33*coarse.z+.21*sulcus);
-          fresh=.62;
-          wet=.17+.28*papilla;
+        // Anatomical charts. The wrap direction has an integer period on
+        // closed surfaces. Use the actual labial span on the capped crowns.
+        vec2 uv=atlas*vec2(1.,.79);
+        if(type<.5||type>5.5){
+          // Radial depth keeps the occlusal texture perpendicular to the
+          // arch even where the molars turn ninety degrees into the cheek.
+          float radial=length(rest.xz-vec2(0.,.136));
+          uv=vec2(.107*c+.017*h,.212*h+2.18*radial-.437)+seed;
+        }else if(type<1.5)uv=atlas*vec2(3.21,1.)+seed*.13;
+        else if(type<2.5)uv=atlas*(h<-.5?vec2(3.21,.31):vec2(4.,1.77));
+        // A dorsal projection avoids the pole of the tongue's closed tip.
+        else if(type<3.5)uv=vec2(2.46*rest.x,2.38*rest.z-2.06*rest.y);
+        uv+=.21*rest.xy+.14*rest.zy;
+        vec4 field=texture2D(pores,uv);
+        // Rotate the fine relief relative to the stain field. Integer
+        // coefficients preserve the period, also at the palatal midline.
+        vec4 detail=texture2D(pores,mat2(3.,-2.,2.,3.)*uv+.043*field.aa+.011*field.rg);
+        float stain=field.a-.5, fleck=detail.a-.5;
+        float top=field.b+.45*detail.b;
+        vec2 slope=(field.rg-.5)+.165*vec2(3.*detail.r-2.*detail.g-.5,2.*detail.r+3.*detail.g-2.5);
+        // Transport the slope into the posed surface frame, including the
+        // tongue as it retracts, without adding tangents or skin attributes.
+        vec3 a=cross(dFdy(live),n),b=cross(n,dFdx(live));
+        vec2 dx=dFdx(uv),dy=dFdy(uv);
+        vec3 U=a*dx.x+b*dy.x,V=a*dx.y+b*dy.y;
+        vec3 relief=(U*slope.x+V*slope.y)*inversesqrt(max(1.e-20,max(dot(U,U),dot(V,V))));
+        float bump=.36;
+        if(type<.5||type>5.5){
+          float thin=1.-smoothstep(.0,.39,h);
+          float side=smoothstep(.57,1.,abs(c));
+          float edge=h+.24*side+.26*stain+.097*fleck;
+          float root=smoothstep(.49,1.05,edge);
+          // Curved rods over the dentine. Labial lobes peter out by
+          // the neck. Cooler, worn incisal rims transmit more light.
+          float drift=c+.063*sin(5.*h+seed*9.)+.078*stain+.023*fleck;
+          vec4 rods=texture2D(pores,vec2(.165*drift+seed,.049*h+.31*seed));
+          float lobe=bell((abs(drift)-.39)/.14)*bell((h-.27)/.32);
+          float silt=smoothstep(.59,.83,rods.a+.45*stain+.12*top);
+          float pit=silt*(.16+.84*sat(side+root+.76*thin));
+          float notch=0.;
+          if(seed>1.){
+            float fault=abs(c-.075-h*.219-sin(17.*h)*.087-.051*stain);
+            notch=chip*(1.-smoothstep(.007,.017+fwidth(c),fault))*(1.-smoothstep(.24,.71,h));
+            notch+=chip*thin*.41*smoothstep(-.18,.21,c);
+          }
+          float ivory=.424+.051*clamp(seed,-.5,.5)+.19*stain+.072*fleck+.074*(rods.a-.5);
+          albedo=ivory*(1.-.52*root-.24*side)*(1.-.16*lobe-.31*pit-.17*thin)*(1.-.91*sat(notch));
+          bump=.119+.135*root+.21*pit;
+          n=normalize(n+vec3(.049*rods.r-.0245,.019*fleck,0.));
+          polish=sat(.64+.93*stain+.39*fleck-.39*root-.41*pit);
+          wet=(.088+.238*polish+.093*fres)*(1.-.5*sat(notch));
+          strip=.16+.36*polish;
+          scatter=(.093*thin+.03*fres)*(.46+.54*sat(-n.z))*(1.-.68*side);
+          // Fluid stays in interdental pockets and along the chipped edge.
+          pigment=blood*sat(.89*root-.23+.54*stain+.47*pit+.46*side*root+notch*.72);
+          fresh=.51*notch;
+          light*=.37+.63*sat(.89+fleck*.17-abs(live.x)*1.47);
         }else{
-          albedo=.17;
-          wet=.38;
-          pigment=blood*.42;
+          // Vessels branch with the mottled tissue. Fade the narrow
+          // channels as soon as the footprint exceeds their width.
+          float vessel=stain+.097*fleck+.021*top;
+          float span=fwidth(vessel);
+          float capillary=bell((vessel-.09)/(.021+.33*span))*sat(.095+.94*fleck-.67*span+.149*top);
+          float mucosa=.76+.54*stain+.33*fleck+.11*top-.21*capillary;
+          float occlusion=1.;
+          polish=sat(.49+1.31*stain+.56*fleck+.28*top);
+          strip=.22+.4*polish;
+          wet=.157+.202*polish;
+          if(type<1.5){
+            float valley=1.-c;
+            float cuff=bell((h-.72-.22*stain)/.23);
+            occlusion=.48+.45*c+.17*abs(h)-.14*cuff;
+            pigment=blood*sat(.42+.51*stain+.39*capillary+.23*valley+.21*cuff);
+            albedo=.186;
+            fresh=sat(.51+.57*fleck+.29*cuff);
+            scatter+=.013;
+            wet+=.18*cuff;
+          }else if(type<2.5&&h<-.5){
+            float fold=smoothstep(.22,1.,c);
+            albedo=.139;
+            pigment=blood*sat(.57+.37*stain+capillary);
+            occlusion=1.-.86*fold;
+            wet=.17*(1.-fold);
+            scatter=.005*(1.-fold);
+          }else if(type<2.5){
+            float fold=.29*bell((rest.z-.1)/.11)*c;
+            albedo=.169+.035*h;
+            pigment=blood*sat(.23+.35*stain+capillary);
+            occlusion=.61+.37*seed-fold;
+          }else if(type<3.5){
+            float sulcus=bell((rest.x+.005*sin(12.*h)+.009*stain)/.018)*c;
+            float papilla=c*sat(top-.13*stain+.17*(detail.b-.34));
+            albedo=.181+.063*papilla+.032*fleck;
+            occlusion=.76-.31*sulcus;
+            pigment=blood*sat(.34+.29*stain+.18*fleck+.27*sulcus-.122*papilla);
+            fresh=.62;
+            wet=.19+.26*papilla+.16*sulcus;
+            bump=.28+.38*c;
+            scatter+=.013*papilla;
+          }else{
+            albedo=.17;
+            wet=.21+.28*polish;
+            pigment=blood*.42;
+          }
+          albedo*=max(.15,mucosa)*occlusion;
+          wet*=occlusion;
+          scatter+=.006+.012*fres;
+          light*=.39+.61*gape+.17*exposure;
         }
-        albedo*=max(.15,mucosa)*occlusion;
-        wet*=occlusion;
-        scatter+=.006+.012*fres;
-        light*=.39+.61*gape+.17*exposure;
+        n=normalize(n+bump*relief);
       }else{
         float strand=tissue.w;
-        float cut=smoothstep(.33,.61,drag.x+.21*cos(strand*3.1));
+        // The last films retract onto the molars as the tongue lifts, before
+        // the eye travels between them. Do not cut them with the near plane.
+        float retract=smoothstep(.04,.79,exposure-.17*sin(strand*3.84));
+        float cut=max(smoothstep(.33,.61,drag.x+.21*cos(strand*3.1)),2.29*retract);
         if(max(gape,drag.y)<.035||abs(tissue.z-.41-.08*sin(strand*4.))<.31*cut)discard;
         float meniscus=1.-smoothstep(.41,.999,tissue.y);
         film=.025+.11*meniscus+fres*.57;
@@ -210,11 +290,11 @@ export function wax(){
         albedo=.023;
       }
       float glossy=shine(n,v,source,47.)*.32+shine(n,v,sidelight,91.)*.63;
-      glossy+=shine(n,v,bounce,68.)*.54+shine(n,v,source,258.)*1.73;
+      glossy+=shine(n,v,bounce,68.)*.54+shine(n,v,source,81.+177.*polish)*(.39+1.34*polish);
       glossy+=shine(n,v,normalize(vec3(.33,.51,-.85)),134.)*.67;
       // Wet film picks up an oblong fluorescent strip in the corridor.
       vec3 refl=reflect(-v,n);
-      glossy+=bell((refl.y-.13)/.048)*bell((refl.x+.34)/.57)*sat(refl.z)*1.18;
+      glossy+=bell((refl.y-.13)/.048)*bell((refl.x+.34)/.57)*sat(refl.z)*1.18*strip;
       float diffuseValue=albedo*diffuse+scatter;
       vec3 base=mix(vec3(diffuseValue),vec3(.124+.186*fresh,.014,.014)*(.21+.83*irr),sat(pigment));
       vec3 val=base*light+(film+wet*glossy)*(.13+.87*light);

@@ -10,7 +10,9 @@ La sala contiene spoiler. Per ogni sequenza puoi saltare al contatto, rallentare
 
 ## Come giocare
 
-Nella 1.4.0 attraversi quattordici reparti collegati. In Condotta segui la mano di Dario sotto il filtro, le barre e la pressione sul quadrante. Al terzo decesso guarda il dente che si scheggia. Se raggiungi le grate, cerca chi hai salvato. Il gioco disegna ogni sequenza in tempo reale. La sala conserva i confronti delle versioni precedenti.
+Attraversi quattordici reparti collegati. In Condotta segui la mano di Dario sotto il filtro, le barre e la pressione sul quadrante. Al terzo decesso guarda il dente che si scheggia. Se raggiungi le grate, cerca chi hai salvato. Il gioco disegna ogni sequenza in tempo reale. La sala conserva i confronti delle versioni precedenti.
+
+Nella 1.6.0 puoi seguire la crepa dell’incisivo dal primo morso fino all’interno della bocca. Il sangue penetra nel tessuto dei guanti. Davanti alle grate le dita del doppio stringono i polsini, mentre nel finale con quattordici morti le tue dita cercano presa sul labbro. Le scene usano geometrie animate in tempo reale.
 
 Il profilo Cinema adatta il dettaglio al dispositivo. Usa Leggera se l’animazione rallenta. L’apertura parte prima della webcam. Nel menu il volto può avvicinarsi, ma i veri assalti dipendono dalle tue scelte. Attiva **Effetti ridotti** per attenuare il movimento e il suono dei contatti.
 

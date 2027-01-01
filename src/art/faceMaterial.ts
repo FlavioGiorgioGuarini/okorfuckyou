@@ -197,8 +197,22 @@ export function paintSurface(mesh:SkinnedMesh){
   }
   if(mesh.name==='Maschera'){
     const z=mesh.userData.zones
-    for(const i of z.cavity)color.setXYZ(i,.004,.004,.004)
-    for(const i of z.lips)color.setXYZ(i,.29,.29,.29)
+    const mouth=mesh.userData.anchors
+    const outer=new Set<number>([...mouth.LipTop,...mouth.LipBottom,...mouth.Upper,...mouth.Lower])
+    // The exported lips include an inward roll behind the red margin.
+    // Keep an independent depth field as the jaw changes the colour map.
+    const lining=new BufferAttribute(new Float32Array(pos.count),1)
+    for(const i of z.cavity){
+      color.setXYZ(i,.004,.004,.004)
+      lining.setX(i,1)
+    }
+    for(const i of z.lips){
+      const visible=outer.has(i)
+      const l=visible?.232:.124
+      color.setXYZ(i,l,l,l)
+      lining.setX(i,visible?.193:1)
+    }
+    mesh.geometry.setAttribute('lining',lining)
     for(const i of z.rim)color.setXYZ(i,.026,.026,.026)
   }
   if(posterior&&fracture){mesh.geometry.setAttribute('posterior',posterior);mesh.geometry.setAttribute('fracture',fracture)}
@@ -343,9 +357,9 @@ export class FacialMaterials {
     skin.onBeforeCompile=(shader,renderer)=>{
       base(shader,renderer)
       shader.uniforms.uSkinData=this.dermis.uniform
-      shader.vertexShader='attribute float compression; varying float vLoad,vFront;\n'+shader.vertexShader
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n vLoad=compression; vFront=smoothstep(.02,.23,position.z);')
-      shader.fragmentShader='uniform sampler2D uSkinData; varying float vLoad,vFront;\n'+shader.fragmentShader
+      shader.vertexShader='attribute float compression,lining; varying float vLoad,vFront,vLining;\n'+shader.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n vLoad=compression; vLining=lining; vFront=smoothstep(.02,.23,position.z);')
+      shader.fragmentShader='uniform sampler2D uSkinData; varying float vLoad,vFront,vLining;\n'+shader.fragmentShader
         .replace('#include <roughnessmap_fragment>',`
           vec4 dermal=texture2D(uSkinData,vRoughnessMapUv);
           vec4 weeping=texture2D(roughnessMap,vRoughnessMapUv);
@@ -358,7 +372,8 @@ export class FacialMaterials {
           float freshBlood=smoothstep(.34,.96,exudate.y);
           vec3 blood=vec3(.056+.33*freshBlood,.0006,.002);
           roughnessFactor=mix(roughnessFactor,mix(.765,.113,freshBlood),exudate.x);
-          diffuseColor.rgb=mix(diffuseColor.rgb,blood,exudate.x);`)
+          diffuseColor.rgb=mix(diffuseColor.rgb,blood,exudate.x);
+          roughnessFactor=max(roughnessFactor,.54*vLining);`)
         .replace('#include <normal_fragment_maps>',`
           vec2 gradient=(dermal.ba*255.-128.)/127.;
           gradient*=mix(.67,1.,smoothstep(.1,.5,vColor.r))*(1.-.56*pinching);
@@ -368,11 +383,15 @@ export class FacialMaterials {
           normal=normalize(mix(normal,forwardFace*underLoad,.44*pinching));`)
         .replace('#include <opaque_fragment>',`
           // Limit environment and rear-light leakage into the recessed oral lining.
+          float liningDepth=smoothstep(.0,.21,vLining);
           float occlusion=.079+.921*smoothstep(.03,.52,vColor.r);
           outgoingLight*=occlusion*mix(.24,1.,smoothstep(.004,.124,vColor.r));
           // The far rim receives light from the service door. Keep the
           // grazing edge legible without reproducing a white bar over the teeth.
           outgoingLight=mix(outgoingLight/(1.+3.*outgoingLight),outgoingLight,smoothstep(.292,.6,vColor.r));
+          vec3 shaded=outgoingLight/(1.+(gl_FrontFacing?28.:59.)*outgoingLight);
+          float liningWet=weeping.g*.41+.71*dermal.r;
+          outgoingLight=mix(outgoingLight,shaded*liningWet,liningDepth);
           #include <opaque_fragment>`)
     }
     this.details.onBeforeCompile=shader=>{
@@ -384,10 +403,14 @@ export class FacialMaterials {
           float tone=abs(coat.x);
           diffuseColor.rgb=coat.x<0.?vec3(tone,.003* tone,.007*tone):vec3(tone);`)
         .replace('#include <roughnessmap_fragment>',`
-          float roughnessFactor=coat.y<.5?.71:coat.y<1.5?.24:coat.y<2.5?.145:coat.y<3.5?.64:coat.y<5.5?.106:.43;`)
+          float roughnessFactor=coat.y<.5?.71:coat.y<1.5?.24:coat.y<2.5?.145:coat.y<3.5?.64:coat.y<5.5?.106:coat.y>6.5?.164:.43;`)
         .replace('#include <metalnessmap_fragment>',`
           float metalnessFactor=coat.y>.5&&coat.y<1.5?.79:0.;`)
         .replace('#include <emissivemap_fragment>',`
+          if(coat.y>6.5){
+            float wetEdge=1.-abs(dot(normal,normalize(vViewPosition)));
+            totalEmissiveRadiance+=vec3(.078+.109*wetEdge*wetEdge);
+          }
           if(coat.y>4.5&&coat.y<5.5)totalEmissiveRadiance+=vec3(.159);
           if(coat.y>1.5 && coat.y<2.5)totalEmissiveRadiance.r+=tone*.035;`)
     }

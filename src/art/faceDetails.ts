@@ -10,7 +10,7 @@ import type { FacialRig } from './faceRig'
 import { shackle } from './chains'
 
 const {sin,cos,abs,min,max,PI}=Math
-const wire=0,steel=1,plasma=2,clot=3,clear=4,shine=5,skin=6
+const wire=0,steel=1,plasma=2,clot=3,clear=4,shine=5,skin=6,saliva=7
 const advance=(a:P,d:number):P=>[a[0],a[1],a[2]+d]
 const point=(i:number,top:boolean)=>(i+.5+(top?.081:-.081))/14
 export const personAtStitch=Array.from({length:14},(_,i)=>stitch.indexOf(i))
@@ -245,16 +245,18 @@ export class Tissues {
         const v=sin(p.t*3.17+j+.24*p.breath)*arc
         const whip=index===2?.178:0
         const scarShift=index===6?-.034:index===10?.061:0
-        const tornEnd=.019+.055*random()
-        const q=plus(plus(a,gravity,tornEnd*.61),[.011+scarShift+v+(.091+whip)*snap,.012+.11*snap,.039+.112*snap])
-        const w=plus(plus(b,gravity,tornEnd),[-.017-v+scarShift-(.079+whip)*snap,-.072*snap,.049])
+        const tornEnd=.012+.067*random()
+        const curl=.5+.5*sin(j*12.713+index*2.83)
+        const q=plus(plus(a,gravity,tornEnd*.61),[.011+scarShift+v+(.091+whip)*snap,.012+.11*snap,.014+.021*curl+.112*snap])
+        const w=plus(plus(b,gravity,tornEnd),[-.017-v+scarShift-(.079+whip)*snap,-.072*snap,.017+.022*(1-curl)])
         brush.stain=wire
         for(const top of [true,false]){
           const thread=tornThread(a,b,m,top,mark?time:3,gravity,top?q:w,s.reduced)
           let last=top?a:b
           for(let n=1;n<=5;n++){
             const t=n/5,now=thread(t)
-            brush.tube(last,now,.0085-.004*(t-.2),.009,.0085-.004*t,5)
+            const radius=(x:number)=>.0085-.0042*x-.0034*smooth((x-.59)/.41)
+            brush.tube(last,now,radius(t-.2),.009,radius(t),5)
             last=now
           }
         }
@@ -267,10 +269,21 @@ export class Tissues {
           const gash=plus(lerp(anchor,edge,.57),[.011*(random()-.5)+.39*scarShift,.002,.003+.014*snap])
           const color=fresh?-.51:-.141
           const width=.004+.005*random()+.003*p.strain+.004*snap
-          brush.tube(anchor,gash,.007,color,width,7)
-          brush.tube(gash,edge,width,color,.002,7)
+          // Follow the face into the margin. A shallow curved wet cut, never
+          // a stiff spike sticking out toward the lens at grazing angles.
+          const lipFold=advance(lerp(anchor,edge,.49),-.002+.008*snap)
+          const line=lerp(gash,lipFold,.54)
+          let from=anchor,r=.0053
+          for(let n=1;n<=3;n++){
+            const t=n/3
+            const to=lerp(lerp(anchor,line,t),lerp(line,edge,t),t)
+            const taper=n===3?.00081:width*(n===1?.71:.48)
+            brush.tube(from,to,r,color,taper,6)
+            from=to
+            r=taper
+          }
           for(let n=0;n<3;n++){
-            const start=lerp(anchor,gash,.17+n*.24)
+            const start=lerp(anchor,line,.17+n*.24)
             const branch=plus(start,[(random()-.5)*.035,.007*dir,-.006])
             brush.line(start,branch,.002,color,.0004)
           }
@@ -330,28 +343,36 @@ export class Tissues {
     if(p.jaw>.079||s.event?.kind==='bite'){
       const surge=s.event?s.event.age-s.event.impact:-1
       const bite=s.event?.kind==='bite'
+      const swallow=s.phase==='ending'&&s.deaths===14?24*s.progress:
+        s.event?.kind==='reverse'?surge:undefined
       for(const [u,limit,offset,lag] of [[.157,.19,.021,.016],[.554,.324,-.049,.077],[.794,.214,.024,.044]]){
         const a=advance(g.at('Upper',u),.006)
         const b=advance(g.at('Lower',u+offset),.006)
         const d=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])
-        const {tear,neck,size:k,tension}=ligament(d,limit,bite,lag,surge,s.reduced)
+        const {tear,neck,size:k,tension}=ligament(d,limit,bite,lag,surge,s.reduced,swallow)
         if(k<.002)continue
         const shear=s.reaction?.dead&&s.stage===10?.061*p.amount:0
         const flutter=p.micro*p.breath
         const mid=plus(plus(lerp(a,b,.41+.078*flutter*sin(p.t*1.32+u*5)),gravity,.018+.022*tension),
           [.009*flutter*cos(p.t*3.1+u)+shear+.026*p.attack.rattle,0,.004])
-        brush.stain=clear
+        brush.stain=saliva
         const color=.175+.035*flutter*sin(5*p.t+u)
         const curve=(x:number)=>lerp(lerp(a,mid,x),lerp(mid,b,x),x)
-        const top=curve(.47-.408*tear)
-        const low=curve(.47+.431*tear)
-        for(const [root,end,t] of [[a,top,0],[b,low,1]] as const){
-          const arc=curve(t===0?.241-.212*tear:.74+.211*tear)
-          brush.tube(root,arc,.0037*k,color,neck+.00083,5)
-          brush.tube(arc,end,neck+.00083,color,neck+.00021,5)
+        // The narrow capillary neck extends on a continuous wet curve. Most
+        // of the volume stays in the meniscus, then recoils to either rim.
+        const top=.47-.408*tear,low=.47+.431*tear
+        for(const [root,tip] of [[0,top],[1,low]]){
+          let last=curve(root),radius=k*.00211
+          for(let j=1;j<=4;j++){
+            const t=j*.25,next=curve(mix(root,tip,t))
+            const to=k*(.000103+.00181*(1-t)**5)+.31*neck*(1.34-.45*t)
+            brush.tube(last,next,radius,color,to,6)
+            last=next
+            radius=to
+          }
         }
-        const bead=k*(.00082+.0026*tear)
-        if(tear>0)for(const point of [top,low]){
+        const bead=k*(.00033+.00173*tear)
+        if(tear>0)for(const point of [curve(top),curve(low)]){
           const drop=plus(point,gravity,bead)
           brush.tube(point,drop,.00041,color,bead,6)
           brush.tube(drop,plus(drop,gravity,bead),bead,color,.00013,6)

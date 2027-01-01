@@ -1,7 +1,8 @@
 import type {DataTexture} from 'three'
 import {Ink,lerp,plus,rng,smooth,pigment,type P} from './ink'
 import type {WorldState} from '../world'
-import {finger,type Gloves} from './gloves'
+import type {Gloves} from './gloves'
+import {DrownedGrip} from './drownedGrip'
 import {approach} from './attack'
 import {JawsLid} from './jawsLid'
 
@@ -10,10 +11,12 @@ const {PI,sin,cos,min,max,exp,abs}=Math
  * All movements use the same local clock as the scored contact. */
 export class Contacts extends Ink{
   private readonly aperture:JawsLid
+  private readonly grasp:DrownedGrip
   constructor(noise:DataTexture){
     super(pigment(noise,'INK'),42500)
     this.aperture=new JawsLid(noise)
-    this.add(this.aperture)
+    this.grasp=new DrownedGrip(noise)
+    this.add(this.aperture,this.grasp)
   }
   private ring(x:number,y:number,z:number,r:number,h:number,w:number,col:number,tilt=0){
     const sample=(a:number):P=>[x+r*cos(a),y+h*sin(a)+tilt*cos(a),z+.009*sin(a)]
@@ -109,32 +112,10 @@ export class Contacts extends Ink{
       this.tube(p,plus(p,[r,.004+min(t*.085,i<8?.065:.011),.004]),r,i<8?.91:rand()*.51+.22,.0012,4)
     }
   }
-  private claws(t:number,gloves:Gloves){
-    const lift=smooth((t+.15)/.15)
-    const release=smooth((t-2.27)/1.44)
+  private claws(t:number,gloves:Gloves,reduced:boolean){
+    this.grasp.draw(t,gloves.cuffs,reduced)
     const rand=rng(1134)
-    for(const d of [-1,1]){
-      const wrist=gloves.cuffs[d<0?0:1]
-      const x=wrist[0]+d*(.015+.23*release)
-      const y=wrist[1]-.59*(1-lift)-.65*release
-      const p:P=[x*.97,y-.082,-.074]
-      const elbow:P=[d*.147,-.73,-.215]
-      this.tube(elbow,p,.079,.32,.053,9)
-      this.tube(p,plus(p,[0,.114,0]),.065,.42,.056,8)
-      for(let i=0;i<5;i++){
-        const thumb=i===4,dir=d*(thumb?-1:1)
-        const k=smooth((t+.127-i*.031-(d>0?.019:0))/.169)*(1-release)
-        const lag=.0037*sin(16*t-i)*exp(-6*max(t,0))
-        const a=plus(p,[dir*.049,thumb?.016:.113-i*.027,.034])
-        const b=plus(a,[dir*(thumb?.031:.039),.092*(1-k)+(thumb?.006:.012),.089])
-        const c=plus(b,[-dir*(.017+.024*k),.065*(1-k)+(thumb?.009:-.004)+lag,.038+.004*k])
-        const q=plus(c,[-dir*(thumb?.029:.044-.002*i),.016-(thumb?.016:.027)*k,-.011*k])
-        finger(this,[a,b,c,q],[0,1,0],thumb?.019:.0159-.00085*i,.397+.052*sin(i*8),false)
-        const tip=plus(q,[dir*.012,.003,.013])
-        this.tube(tip,plus(q,[-dir*.006,0,.01]),.008,.245,.003,8)
-      }
-    }
-    for(let i=0;i<147;i++){
+    for(let i=0;i<(reduced?37:147);i++){
       const age=t+.063-rand()*.23
       if(age<0||age>1.46)continue
       const a=(rand()-.5)*2.71
@@ -145,7 +126,7 @@ export class Contacts extends Ink{
     }
   }
   draw(s:WorldState,aspect:number,gloves:Gloves){
-    this.visible=false
+    this.visible=this.grasp.visible=false
     const age=s.shotAge??s.time
     const e=s.event
     this.clearInk()
@@ -154,10 +135,10 @@ export class Contacts extends Ink{
       const {u,reach}=approach(e)
       if(e.kind==='eye')this.grille(u,reach,s.reduced)
       if(e.kind==='fall')this.beam(u,reach)
-      if(e.kind==='double')this.claws(u,gloves)
+      if(e.kind==='double')this.claws(u,gloves,s.reduced)
     }
     this.aperture.draw(this,s,aspect)
     this.finish()
-    this.visible=this.aperture.visible||this.geometry.drawRange.count>0
+    this.visible=this.aperture.visible||this.grasp.visible||this.geometry.drawRange.count>0
   }
 }
