@@ -167,3 +167,50 @@ test('Alma · gli unici bordi aperti delle braccia sono i due innesti alle spall
     body.grip.material.dispose()
   }
 })
+
+test('Maniche · uno strato solidale al gomito al posto dei cilindri rigidi',async()=>{
+  const cast=await fromDisk()
+  try{
+    for(const [id,material] of [[1,1],[4,2],[11,3],[6,4]]){
+      const actor=cast.people[id],body=actor.body
+      const {finger,skinIndex}=body.geometry.attributes
+      const costume=actor.outfit[0].geometry.attributes.skinIndex
+      assert.equal((body.material as ShaderMaterial).uniforms.gauntlet.value,material)
+      for(const side of ['L','R']){
+        const bone=body.skeleton.bones.findIndex(b=>b.name==='elbow'+side)
+        let count=0
+        for(let i=0;i<skinIndex.count;i++)if(skinIndex.getX(i)===bone){
+          assert.equal(finger.getY(i),-1)
+          count++
+        }
+        assert.ok(count>200)
+        for(let i=0;i<costume.count;i++)assert.notEqual(costume.getX(i),bone)
+      }
+    }
+  }finally{cast.release()}
+})
+
+test('Obitorio · le due maniche restano fra le sponde e sopra il fondo in entrambe le reazioni',async t=>{
+  const cast=await fromDisk(),actor=cast.people[11],v=new Vector3()
+  const body=actor.body,skin=body.geometry.attributes.skinIndex
+  const indices=Array.from({length:skin.count},(_,k)=>k)
+    .filter(k=>/^(upper|elbow|wrist)/.test(body.skeleton.bones[skin.getX(k)].name))
+  // Same rest coordinates as the travelling tray in castSupport. Extend
+  // the top edge down to the deck and reserve space for cloth wrinkles.
+  let side=Infinity,bed=Infinity,count=0
+  try{
+    for(const mode of [0,1,2])for(let f=0;f<=210;f++){
+      const s=frame(mode?'result':'play',11,mode===2?16383:0,f/60)
+      actor.pose(wardPose(s,-3.584))
+      actor.frame.updateMatrixWorld(true)
+      for(const k of indices){
+        body.getVertexPosition(k,v)
+        side=Math.min(side,.289-Math.abs(v.x))
+        bed=Math.min(bed,v.z+.0825)
+        count++
+      }
+    }
+    t.diagnostic(JSON.stringify({count,side,bed}))
+    assert.ok(count>1e6&&side>.017&&bed>.05)
+  }finally{cast.release()}
+})

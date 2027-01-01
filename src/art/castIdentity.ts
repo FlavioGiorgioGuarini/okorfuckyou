@@ -37,7 +37,6 @@ type R=[number,number,number,number]
 type Sample=(u:number,v:number)=>[V,number]
 const D=[-1,1]
 const shoulder=(side:number)=>side<0?'upperR':'upperL'
-const sleeve=(side:number)=>side<0?'elbowR':'elbowL'
 
 class Pattern{
   readonly positions:number[]=[]
@@ -569,10 +568,6 @@ function collar(g:Pattern,id:number){
         return [[x,y,z-.006*d],u===.5?.92:1.34]
       })
       g.oval([d*.115,1.034,-.112],[.013,.011,.004],metal,torso,1.25,8,4)
-      g.grid(16,6,id===4?hide:id===1?wool:rubber,sleeve(d),(u,v)=>{
-        const a=TAU*u,r=.052+.014*v+.005*sin(14*v+3*a)
-        return [[d*.233+r*sin(a),.869+.202*v,.012-.024*v+r*cos(a)],.74+.37*v+.16*cos(11*a)]
-      })
     }
     g.oval([0,1.293,-.157],[.021,.021,.006],metal,rib,.99)
     g.path([[-.009,1.29,-.163,.003],[.009,1.296,-.163,.003]],rubber,rib)
@@ -675,10 +670,6 @@ function trade(g:Pattern,id:number){
       })
       break
     }
-    case 6:
-      for(const d of D)for(const y of [.91,.968])
-        g.grid(16,3,hide,sleeve(d),(u,v)=>[[d*.233+.056*sin(TAU*u),y+.041*v,.008+.058*cos(TAU*u)],1.12])
-      break
     case 7:
       for(const d of D)g.grid(4,11,wool,torso,(u,v)=>{
         const x=d*(.087+(u-.5)*.064+.019*sin(5*v))

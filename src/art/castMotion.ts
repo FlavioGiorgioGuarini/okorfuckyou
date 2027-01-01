@@ -225,6 +225,22 @@ export class Player {
       // would fold the arm across Dario's chin at full grip.
       const pole:P=ward&&d===1&&this.id===1?[.21,-.89,.02]:
         ward&&d===1&&this.id===2?[.23,-.56,.31]:[d*(.092+.101*grab),-.593,-1]
+      if(ward&&p.recline&&this.id===11){
+        // Bruno has no room to swing an elbow behind his back. Let the
+        // humerus follow the sidewall and the forearm fold over the bib.
+        // Set the pole and wrist together, using the two actual bone lengths.
+        const reach=d===p.lateral?(p.extend??0):0
+        const lift=.235+.24*rise+.14*reach
+        const bend=.41+2.17*rise-.24*reach
+        const u=this.joints['elbow'+n].bone.position.length()
+        const l=this.joints['wrist'+n].bone.position.length()
+        const first=v((d*.206-shoulder.x)/u,-cos(lift),sin(lift)).normalize()
+        const second=v(-d*(.11+.229*rise),-cos(bend),sin(bend)).normalize()
+        goal.copy(shoulder).addScaledVector(first,u).addScaledVector(second,l)
+        first.toArray(pole)
+        // Pronate to catch the rail, supinate as the fingers give way.
+        hand.multiply(rot(.09-.22*rise,-d*(.28+.58*rise),d*.29*rise))
+      }
       const flex=this.hinge('upper'+n,'elbow'+n,'wrist'+n,goal,pole)
       if(grab<1)hand.slerp(new Quaternion().setFromUnitVectors(down,goal.sub(this.joints['elbow'+n].p).normalize()),.51*(1-grab))
       this.set('wrist'+n,hand)

@@ -86,6 +86,10 @@ export function knuckles(mesh:SkinnedMesh){
   }
   if(mesh.name==='Ward')for(const side of ['L','R']){
     const wrist=mesh.skeleton.bones.findIndex(b=>b.name==='wrist'+side)
+    const elbow=mesh.skeleton.bones.findIndex(b=>b.name==='elbow'+side)
+    // Negative longitudinal coordinate marks the deforming sleeve. Keep
+    // both layers on the same triangles across the elbow and cuff.
+    for(let i=0;i<src.count;i++)if(src.getX(i)===elbow)fingers.setY(i,-1)
     const members=[]
     for(let i=0;i<src.count;i++)if(src.getX(i)===wrist)members.push(i)
     for(const [j,id] of members.slice(-500).entries()){
@@ -103,7 +107,7 @@ const shared=`
   uniform vec4 form,expression,effort;
   uniform vec3 lamp;
   uniform vec4 silhouette;
-  uniform float focus,reveal,flip,identity,deck,grille;
+  uniform float focus,reveal,flip,identity,deck,grille,gauntlet;
   varying vec2 layer,tex,digit;
   varying vec3 norm,world,rest;
   float falloff(float x){return exp(-x*x);}
@@ -122,6 +126,9 @@ const vertex=`
     #include <begin_vertex>
     #include <morphtarget_vertex>
     layer=_cloth;
+    // Avoid interpolating unrelated material numbers (including steel
+    // and eyes) between the trim and the sleeve on one strip of faces.
+    if(finger.y<-.5)layer.x=2.;
     tex=uv;
     digit=finger;
     rest=position;
@@ -216,6 +223,10 @@ const vertex=`
       float gather=sin(97.*rest.y+18.*rest.x+26.*rest.z+identity)*falloff((rest.y-1.082)/.107);
       float crease=sin(155.*rest.y+60.*rest.x-48.*rest.z)*falloff((rest.y-1.36)/.086);
       float wrinkle=.0048*gather+.0038*crease;
+      if(gauntlet>.5&&gauntlet<3.5&&finger.y<-.5){
+        float binding=falloff((rest.y-1.066)/.009)+falloff((rest.y-.889)/.005);
+        wrinkle+=.0026*binding+.0015*(1.-smoothstep(1.058,1.076,rest.y));
+      }
       transformed+=normal*wrinkle;
     }
     if(abs(_cloth.x-11.)<.1||abs(_cloth.x-15.)<.1||abs(_cloth.x-4.)<.1){
@@ -391,10 +402,36 @@ const fragment=`
         if(material(22.)>.5)polish=0.;
       }
     }else if(digit.x>.1||skin>.5){
-      float fold=falloff((digit.y-.33)/.038)+falloff((digit.y-.68)/.036);
-      float nail=smoothstep(.695,.79,digit.y)*(1.-smoothstep(.925,.99,digit.y))*falloff((tex.x-.25)/.169);
-      diffuse*=.92-.31*fold+.17*nail-.08*noise(87.*rest.yz);
-      polish+=.127*nail;
+      // Coordinates ride on the unposed hand. The thumb and four pads
+      // meet the crease at individual heights, even on a flexed wrist.
+      float hand=sign(rest.x);
+      float grain=noise(rest.yz*286.+rest.x*151.);
+      float marble=noise(rest.yz*89.+identity);
+      if(digit.x>.1){
+        float arc=sin(6.283185*tex.x)*hand;
+        float bed=falloff((digit.y-.847)/.131)*smoothstep(.34,.83,arc);
+        float phalanx=digit.y+.013*arc;
+        float fold=falloff((phalanx-.346)/.026)+falloff((phalanx-.674)/.023);
+        float pleat=falloff((phalanx-.301)/.018)+falloff((phalanx-.635)/.015);
+        diffuse*=.79-.28*fold-.116*pleat+.18*bed+.102*grain-.127*marble;
+        polish+=.119*bed;
+      }else{
+        vec2 p=vec2(rest.z-.015,.848-rest.y)*1000.;
+        float back=smoothstep(-.012,.011,hand*rest.x-.232);
+        float muscle=falloff((p.x-24.+.007*(p.y-41.)*(p.y-41.))/16.)*falloff((p.y-47.)/32.);
+        float pad=falloff((p.y-81.+.004*p.x*p.x)/13.);
+        float crest=cos(.307*p.x*(1.34-.004*p.y)+.43*sin(p.y*.067));
+        float ridge=falloff((p.y-61.)/37.)*crest;
+        float tendon=falloff((p.y-52.)/31.)*falloff((p.x-2.-.26*p.y-2.*marble)/2.4);
+        float palm=falloff((p.y-72.+.11*p.x+2.7*sin(p.x*.122))/.97)
+          +falloff((p.y-55.-.28*p.x+3.*marble)/1.4)
+          +falloff((p.x-11.+.012*(p.y-41.)*(p.y-41.)+marble)/1.6)*falloff((p.y-38.)/24.);
+        float joint=falloff((p.y-3.-.003*p.x*p.x)/1.52)+falloff((p.y-8.+.06*p.x)/.83);
+        float age=.078*grain+.133*marble;
+        diffuse*=.635+age+.11*muscle-.206*joint+.12*pad-.23*smoothstep(83.,103.,p.y)
+          +mix(-.242*palm-.102*crest*pad,-.124*ridge-.096*tendon,back);
+        polish+=.054*muscle+.053*pad*(.5-.5*crest);
+      }
     }else if(textile+leather>.5){
       float fiber=sin(1196.*local.x)*cos(1340.*local.y);
       float seam=falloff((tex.x-.25)/.007)+falloff((tex.x-.75)/.007);
@@ -414,6 +451,27 @@ const fragment=`
       float hem=falloff((rest.y-.127)/.005)+falloff((rest.y-.896)/.005);
       diffuse*=1.-.27*hem;
       polish+=.028*hem+.051*button+.063*stitch;
+      if(digit.y<-.5){
+        float band=1.-smoothstep(.885,.89,rest.y);
+        diffuse=mix(diffuse,(1.-albedo.x*.83)*(.79+.13*wear+.09*fiber*detail),band);
+      }
+      if(gauntlet>.5&&digit.y<-.5){
+        // Welded binding on Bruno's rubber, topstitch on wool and leather.
+        float edge=min(rest.y-.875,1.071-rest.y);
+        if(gauntlet>3.5)edge=.0205-abs(abs(rest.y-.9595)-.029);
+        float mask=smoothstep(-.0016,.0016,edge);
+        float welt=falloff((edge-.004)/.0026);
+        float line=falloff((edge-.009)/.0011);
+        float rubber=float(abs(gauntlet-3.)<.1);
+        float woolen=float(gauntlet<1.5);
+        float tone=mix(.199,.165+.392*albedo.x,woolen);
+        tone=mix(tone,.089,rubber);
+        float scuff=noise(vec2(53.*local.x,81.*local.y)+identity);
+        float nap=.84+.19*wear+.07*scuff+.09*fiber*detail*woolen;
+        float thread=mix(.41+.51*cos(145.*tex.x),.43,rubber);
+        diffuse=mix(diffuse,tone*(nap+.46*welt+thread*line-.31*seam),mask);
+        polish+=mask*(.028+.095*rubber+.046*scuff+.083*welt)*(1.-.91*woolen);
+      }
       if(leather>.5&&rest.y<.14){
         float welt=falloff((rest.y-.022)/.007);
         float creases=falloff((rest.z-.091)/.044)*pow(.5+.5*cos(rest.z*332.+sin(rest.x*81.)),7.);
@@ -505,6 +563,7 @@ export function robe(id:number){
   return new ShaderMaterial({
     vertexShader:vertex,fragmentShader:fragment,side:DoubleSide,transparent:true,forceSinglePass:true,
     uniforms:{albedo:{value:new Vector3(shirt,trousers,hair)},focus:{value:0},flip:{value:1},reveal:{value:1},identity:{value:id*.773},
+      gauntlet:{value:id===1?1:id===4?2:id===11?3:id===6?4:0},
       form:{value:new Vector4(...portraits[id])},expression:{value:new Vector4()},effort:{value:new Vector4()},
       silhouette:{value:new Vector4(role[id][2],Number(longCoat(id)),0,0)},
       derma:{value:null},mapped:{value:0},lamp:{value:new Vector3(-5.4,.56,-7.41)},deck:{value:-3.584},grille:{value:0}}
