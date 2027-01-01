@@ -15,6 +15,9 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
  // gesture thresholds, audio clock and every scene intact.
  const page=await pageFor({hasTouch:true,viewport:landscape,deviceScaleFactor:software?.5:1})
  await page.addInitScript(probe)
+ // The menu smoke test must keep sending video even when SwiftShader
+ // monopolizes the compositor. Use a paced, independent, in-memory track.
+ if(software&&!wins.length)await page.addInitScript(()=>{window.rawTestCamera=true})
  await page.addInitScript(testHands,process.env.QA_REALTIME==='1')
  await load(page)
  if(cuts||software||process.env.QA_LIGHT==='1'){
@@ -90,6 +93,7 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
      await release()
      await show(['no','open'])
      await phase(page,'entry')
+     if(software)console.log('Fotogrammi prodotti, inviati e tempi del gesto No in ms',await page.evaluate(()=>window.cameraCounts))
      assert.deepEqual(await captureState(),[0,'ended','ended'])
      console.log('Menu con input simulato. Consenso tardivo, calibrazione, discordanza, perdita del segnale e uscita con stream chiuso.')
      return
@@ -237,7 +241,7 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    console.log('Memoria invariata dopo reload, doppia conferma e cancellazione riuscite.')
  }catch(e){
    await shot(page,'failed')
-   console.error(await page.evaluate(()=>[document.body.dataset.phase,...['hint','scene','error'].map(id=>document.getElementById(id).textContent)]))
+   console.error(await page.evaluate(()=>[document.body.dataset.phase,...['hint','scene','error'].map(id=>document.getElementById(id).textContent),window.cameraCounts]))
    throw e
  }finally{await page.close()}
 }
@@ -252,10 +256,35 @@ export function testHands(realtime){
        cb(time+offset)
      })
    }
-   const canvas=document.createElement('canvas')
-   canvas.width=640;canvas.height=480
-   const c=canvas.getContext('2d')
-   setInterval(()=>c.fillRect(0,0,1,1),35)
+   const counts=window.cameraCounts={sent:0,posted:0,maxGap:0,noSamples:0,noDelay:0,noGap:0}
+   let lastFrame=0,lastNo=0
+   function camera(){
+     if(window.rawTestCamera){
+       const track=new MediaStreamTrackGenerator({kind:'video'})
+       const writer=track.writable.getWriter()
+       const data=new Uint8Array(640*480*3/2).fill(128)
+       const tick=setInterval(async()=>{
+         if(track.readyState!=='live'){clearInterval(tick);return}
+         if(!writer.desiredSize)return
+         data.fill(32+(counts.sent++%180),0,640)
+         const frame=new VideoFrame(data,{format:'I420',codedWidth:640,codedHeight:480,
+           timestamp:Math.round(performance.now()*1000)})
+         try{await writer.write(frame)}catch(e){if(track.readyState==='live')throw e}
+         finally{frame.close()}
+       },40)
+       return new MediaStream([track])
+     }
+     const canvas=document.createElement('canvas')
+     canvas.width=640;canvas.height=480
+     const c=canvas.getContext('2d')
+     const stream=canvas.captureStream(25)
+     const tick=setInterval(()=>{
+       if(!stream.active){clearInterval(tick);return}
+       c.fillStyle=counts.sent++%2?'#111':'#222'
+       c.fillRect(0,0,640,1)
+     },35)
+     return stream
+   }
    const delay=window.setTimeout.bind(window)
    // Speed up only the explicit permission watchdog. Give its late result a real video track.
    // Only the deliberately late first permission should time out quickly.
@@ -264,7 +293,7 @@ export function testHands(realtime){
    window.tracks=[]
    Object.defineProperty(MediaDevices.prototype,'getUserMedia',{value:async config=>{
      if(config.audio!==false)throw Error('audio requested')
-     const source=canvas.captureStream(25)
+     const source=camera()
      window.tracks.push(source.getVideoTracks()[0])
      if(window.tracks.length===1)await new Promise(r=>delay(r,1000))
      return source
@@ -287,9 +316,22 @@ export function testHands(realtime){
    window.Worker=class {
      constructor(){window.workers++}
      postMessage({base,frame,time,epoch}) {
-       frame?.close()
+       if(frame){
+         counts.posted++
+         if(lastFrame)counts.maxGap=Math.max(counts.maxGap,Math.round(time-lastFrame))
+         lastFrame=time
+         frame.close()
+       }
        const data=base?{ready:true}:{time,epoch,hands:window.mode.map((g,i)=>pose(g,i?'right':'left'))}
-       setTimeout(()=>this.onmessage?.({data}),2)
+       setTimeout(()=>{
+         if(data.hands?.[0]?.gesture==='no'&&data.hands[1]?.gesture==='open'){
+           counts.noSamples++
+           counts.noDelay=Math.max(counts.noDelay,Math.round(performance.now()-time))
+           if(lastNo)counts.noGap=Math.max(counts.noGap,Math.round(time-lastNo))
+           lastNo=time
+         }else lastNo=0
+         this.onmessage?.({data})
+       },2)
      }
      terminate(){window.workers--}
    }
