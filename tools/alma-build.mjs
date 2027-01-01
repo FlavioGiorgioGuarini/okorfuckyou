@@ -3,14 +3,11 @@
 import * as T from 'three'
 import {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js'
 import {writeFile,mkdir} from 'node:fs/promises'
-import {spawnSync} from 'node:child_process'
-const {sqrt,abs,min,max,sin,cos,exp,PI,pow,sign,atan2}=Math
+const {sqrt,abs,min,max,sin,cos,exp,PI,pow,sign}=Math
 const TAU=2*PI,V=T.Vector3, sq=x=>x*x, bell=x=>exp(-x*x)
 const clamp=x=>max(0,min(1,x)),lerp=(a,b,t)=>a+(b-a)*t
 const ease=x=>sq(clamp(x))*(3-2*clamp(x)),rise=(a,b,x)=>ease((x-a)/(b-a))
-let seed=910422
-const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-const directory='public/art/alma'
+const directory='public/art/v7'
 await mkdir(directory,{recursive:true})
 const scene=new T.Scene()
 const head=new T.Bone(),jaw=new T.Bone(),locks=new T.Bone()
@@ -93,7 +90,7 @@ class Sculpture {
 // Rounded mandibular angle at the sides, frontal eminence below the hairline.
 const sections=[
   [-96,.3,58,57],[-94,13,70,21],[-89,23,77,2],[-82,34,81,-11],
-  [-73,43,80,-29],[-59,56.4,82,-49],[-46,61.2,82.6,-63],[-32,64.7,83,-73],
+  [-73,43,80,-29],[-59,53.7,82,-49],[-46,59.8,82.6,-63],[-32,64.7,83,-73],
   [-15,67.7,84,-81],[0,67,84,-85],[16,68.6,84.8,-89],[32,69.5,85,-91],
   [48,70.2,81,-89],[65,67,72,-81],[80,57,58,-67],[94,39,39,-49],
   [102,18,16,-24],[104,.1,-5,-6]]
@@ -106,27 +103,42 @@ function profile(y,k){
   return lerp(b[k],c[k],ease(t))+h*t*(1-t)*((1-t)*l-t*r)
 }
 const n=68,phi=i=>i*PI/(2*n),angleX=i=>67*sin(phi(i))
-const ix=10,ox=32,cx=(angleX(ix)+angleX(ox))*.5,rx=(angleX(ox)-angleX(ix))*.5
-const cz=64.7,rad=15.82
+const ix=11,ox=31,cx=(angleX(ix)+angleX(ox))*.5,rx=(angleX(ox)-angleX(ix))*.5
+const cz=63.05,rad=14.55
 const aperture=17
+function browArch(x,d,fear){
+  const inner=bell((x-19)/12)
+  return 13.6+3.55*bell((x-34)/13)-3.36*bell((x-53)/8)
+    +d*(.66-.82*inner)+fear*(.95+.19*d)*inner*4.3
+}
 function relief(x,y,d,brow){
   const spot=(u,v,a,b)=>bell((x-u)/a)*bell((y-v)/b)
-  const ala=x-11.7-.115*(y+34)
-  const cheek= x-18+.37*(y+36)
-  const arch=14.2+3.1*bell((x-36)/11)-2*bell((x-51)/8)+brow*(.87+.28*d)*bell((x-23)/13)*5
-  return 3.13*spot(0,12,10,14)+3.6*spot(29,arch,21,6)
-    -7.9*spot(cx,1,19,10.5)-3.2*spot(49,4,11,14)
-    +5.29*spot(40,-18,19.5,16)+3.1*spot(17,-23,10,12)
-    -.84*spot(27,-9+.23*(x-26),13,2.1)-1.42*spot(47,-43,14,18)
-    +10.67*spot(.47*d,-14,8.7,22)+15.32*spot(1.38*d,-30.5+.69*d,10.6,8.9)
-    +8.46*spot(11.9+.67*d,-34+.71*d,5.1,5.2)-3.4*spot(16,-34,1.7,6)
-    +2.11*spot(0,-37,3.8,4.4)-3.45*spot(8.7+.51*d,-37-.23*ala+.61*d,4.45,1.95)
-    -1.65*spot(6,-40,10,1.6)+1.*spot(4.4,-45,2.3,6)-.84*spot(0,-45,2.4,6)
-    -1.17*bell(cheek/3.3)*bell((y+45)/11)
-    +3.9*spot(0,-54,22,10)-2.3*spot(0,-69,15,3.6)+4.2*spot(0,-81,20,7)
-    +d*(1.34*spot(34,-18,14,12)-.53*spot(16,-43,18,13)+.58*spot(42,-67,17,18))
-    +2.8*spot(48,-59,13,9)-1.09*spot(35,-67,14,11)
-    -.64*spot(29,-9+.12*(x-26),14,1.86)+.77*spot(29,-11,11,2.7)
+  const arch=browArch(x,d,brow)
+  // Brow pads, corrugator, forehead compression and the temporal hollow.
+  const pad=spot(29,arch,20,7)
+  const browFold=bell((x-4.1-.12*(y-12))/1.61)*bell((y-14)/9)
+  const frontalis=bell(x/33)*bell((y-28-.004*x*x-.35*d)/1.39)
+  const socket=2.14*spot(0,12,10,14)+3.46*pad
+    -(brow*.91+.18)*browFold-brow*.58*frontalis
+    -9.32*spot(cx,1,18.3,10.5)-3.81*spot(49,4,11,14)-2.15*spot(58,12,10,16)
+  // The fat pad rises above a hollow, leaving an oblique tear trough.
+  const trough=-10.89+.016*sq(x-33)+.025*(x-26)+d*.48
+  const fold=x-16.4+.49*(y+35)+.007*sq(y+36)-d*.71
+  const malar=6.01*spot(43,-16.2,17.1,13.4)+2.45*spot(21,-22,13,12)
+    -.99*spot(29,trough,15,1.73)+.77*spot(29,trough+2.35,12.6,2.1)
+    -4.58*spot(43,-42,14,19)-1.12*spot(54,-32,8,11)
+    -1.02*bell(fold/1.94)*bell((y+45)/12)+1.08*bell((fold-4)/4.2)*bell((y+44)/12)
+  // Tip, two distinct alar cartilages, columella and recessed nostril beds.
+  const nostril=-36.36-.4*d+.28*(x-8.42)
+  const nose=10.92*spot(.46*d,-14,7.3,21)+15.84*spot(.62*d,-29.65+.43*d,8.52,8.36)
+    +2.17*spot(4.44-.22*d,-30.5,3.8,4.7)
+    +7.53*spot(11.57+.42*d,-32.35+.44*d,4.36,5.63)-1.78*spot(15.97,-33,1.93,6)
+    +2.85*spot(.26*d,-36.64,3.41,4.1)-4.21*spot(8.65+.44*d,nostril,4.28,1.84)
+    -1.68*spot(6,-39.73,10,1.95)+.91*spot(4.4,-45,2.21,6)-.71*spot(0,-45,2.49,6)
+  const chin=3.64*spot(0,-53,22,10)-2.61*spot(0,-69,15,3.9)
+    +4.32*spot(1.22*d,-80,18,8)-.57*spot(0,-81,3.8,5.2)
+    +1.29*spot(49,-59,13,8)-1.3*spot(33,-67,15,12)
+  return socket+malar+nose+chin+d*(.84*spot(34,-18,14,12)-.55*spot(16,-43,18,13)+.58*spot(42,-67,17,18))
 }
 const steps=[[-96,-76,8],[-76,-65,8],[-65,-56,12],[-56,-45,13],[-45,-30,18],[-30,-14,11],[-14,0,15],[0,15,16],[15,34,11],[34,71,13],[71,104,11]]
 const rows=steps.flatMap(([a,b,count])=>Array.from({length:count},(_,i)=>a+(b-a)*i/count))
@@ -145,7 +157,7 @@ function headPoint(j,i,pose={}){
   if(!rear&&y>-95&&y<102){
     const front=ease(cos(angle)*3)
     const brow=pose.fear??0,soft=pose.relief??0,blink=pose[d<0?'blinkL':'blinkR']??0
-    const arch=14.2+3.1*bell((x-36)/11)-2*bell((x-51)/8)+brow*(.87+.28*d)*bell((x-23)/13)*5
+    const arch=browArch(x,d,brow)
     let extra=0
     if(abs(j)>=ix&&abs(j)<=ox&&y0>-30&&y0<30){
       const u=(angleX(abs(j))-cx)/rx
@@ -157,12 +169,14 @@ function headPoint(j,i,pose={}){
       y+=edge*sq(1-abs(y0)/30)
       const q=abs(y-edge),d2=sq(x-cx)+sq(y-.44*d)
       const ball=cz+sqrt(max(.01,rad*rad-d2))
-      const mount=.98+.32*bell((q-1.6)/1.8)
+      const mount=1.02+.43*bell((q-1.56)/1.2)+.37*bell((u+.58)/.43)
       const bed=z+relief(x,y,d,brow)
       const contact=rise(9.4,2.7,q)*rise(rad+1,rad-.55,sqrt(d2))
       const fitted=max(bed,ball+mount)
       extra=lerp(bed,lerp(fitted,ball+mount,rise(5.2,1.4,q)),contact)-bed
-      extra+=w*(upper?-1.68*bell((q-4.1)/1.14)+1.39*bell((q-6.1)/2.16):.54*bell((q-2)/2.1))
+      const crease=4.32-.55*u-.5*blink
+      extra+=w*(upper?-1.35*bell((q-crease)/1.21)+1.22*bell((q-crease-2.2)/2.06)
+        :.73*bell((q-2)/1.69)-.44*bell((q-3.85)/.91))
       albedo*=1-w*((upper?.87:.5)*bell(q/1.49)+(upper?.32:.13)*bell((q-4.5)/1.53))
     }
     if(y0>-85&&y0< -36){
@@ -185,9 +199,9 @@ function headPoint(j,i,pose={}){
       }
     }
     const orbit=bell((x-cx)/20)*bell(y/12.3)
-    const nostril=bell((x-8.8)/4.3)*bell((y+37+.21*(x-10))/2.1)
+    const nostril=bell((x-8.65-.44*d)/4.45)*bell((y+36.36+.4*d-.28*(x-8.42))/1.9)
     const browLine=bell((y-arch-1)/2.03)*bell((x-30)/17)
-    albedo*=clamp(1-front*(.69*orbit+.62*browLine+.92*nostril+.27*bell((y+39)/4)*bell(x/16)
+    albedo*=clamp(1-front*(.61*orbit+.62*browLine+.92*nostril+.27*bell((y+39)/4)*bell(x/16)
       +.22*bell((x-15)/3)*bell((y+34)/6)+.27*bell((x-24)/4)*bell((y+55)/4)
       +.21*bell((x-22+.26*(y+44))/5)*bell((y+44)/11)+.16*bell((y+68)/5)*bell(x/19)))
     // Vascular shadows follow the socket, not the theatre lighting.
@@ -204,7 +218,7 @@ function headPoint(j,i,pose={}){
     if(orbital<sq(rad+1)){
       const shell=cz+sqrt(max(0,sq(rad+.71)-orbital))
       const q=z-shell
-      z=shell+.5*(q+sqrt(q*q+.74))
+      z=shell+.5*(q+sqrt(q*q+1.79))
     }
     z+=front*soft*1.5*bell((x-31)/12)*bell((y+15)/14)
   }
@@ -272,7 +286,19 @@ function rim(pose){
         path.push([x,y,z+.04])
       }
       const taper=t=>sqrt(max(.001,sin(PI*t)))
-      sweep(s,path,t=>taper(t)*(upper?.53:.23),t=>taper(t)*.49,()=>upper?.019:.29,34,6)
+      sweep(s,path,t=>taper(t)*(upper?.47:.19),t=>taper(t)*.36,()=>upper?.012:.067,34,6)
+      // Roll each margin inward to meet the globe instead of drawing a flat line.
+      s.grid(ox-ix,3,(u,v,k)=>{
+        const [x,y,z]=path[k]
+        const w=taper(u)
+        const inside=cz+sqrt(max(0,sq(rad+.12)-sq(x-d*cx)-sq(y-.44*d)))
+        return {x,y:y+(upper?-.18:.17)*w*sin(v*PI),z:lerp(z,inside,v),
+          albedo:(upper?.024:.085)*(1-.81*v)}
+      })
+      if(!upper){
+        const [x,y,z]=path[1]
+        oval(s,x+.29*d,y+.12,z+.09,1.31,.55,.47,.088,0,10,6)
+      }
       const blink=pose[d<0?'blinkL':'blinkR']??0
       for(let k=1;k<path.length-1;k++){
         if(!upper&&k%2)continue
@@ -284,21 +310,22 @@ function rim(pose){
       }
     }
     for(let i=0;i<87;i++){
-      const u=i/86,x=13.7+u*36
-      const arch=15.3+3.1*bell((x-36)/11)-2*bell((x-51)/8)+(pose.fear??0)*(.87+.28*d)*bell((x-23)/13)*5
-      const y=arch+1.54*sin(3.41*i)*(.97-.61*u)
+      const u=i/86,x=12.9+u*35.2+.49*sin(2.42*i)
+      const arch=browArch(x,d,pose.fear??0)+.71
+      const y=arch+(1.51*sin(3.41*i)+.43*sin(.72*i))*(.97-.61*u)
       const line=[]
       for(let k=0;k<3;k++){
-        const a=x+k*(.57+u*2.15),b=y+(k-1)*(.13+1.64*cos(u*3.1))
-        const f=profile(b,2),z=(f-profile(b,3))*.397
-        line.push([a*d,b,f-z+z*sqrt(max(0,1-sq(a/profile(b,1))))+relief(a,b,d,pose.fear??0)+.23])
+        const a=x+k*(.57+u*2.15),b=y+(k-1)*(.13+1.42*cos(u*3.1)+.33*sin(i*1.6))
+        const f=profile(b,2),back=profile(b,3),c=sqrt(max(0,1-sq(a/profile(b,1))))
+        const z=lerp(back,f,.603)+(.5-.103*c)*(f-back)*c
+        line.push([a*d,b,z+relief(a,b,d,pose.fear??0)+.15+.16*sin(k*PI*.5)])
       }
-      sweep(s,line,t=>.211*(1-.83*t),t=>.16*(1-.83*t),()=>.027+.025*sq(sin(i)),2,4)
+      sweep(s,line,t=>.165*(1-.83*t),t=>.16*(1-.83*t),()=>.027+.025*sq(sin(i)),2,4)
     }
   }
   return s
 }
-rim({}).mesh(.41,morph(rim))
+rim({}).mesh(.65,morph(rim))
 const eyes=new T.SphereGeometry(rad*.001,48,32)
 for(let i=0;i<eyes.attributes.uv.count;i++)eyes.attributes.uv.setX(i,clamp(eyes.attributes.uv.getX(i)))
 for(const d of [-1,1]){
@@ -310,24 +337,69 @@ for(const d of [-1,1]){
 const mouth=new Sculpture('Alma_mouth'),teeth=new Sculpture('Alma_enamel')
 for(let i=0;i<2;i++){
   const lower=!!i
+  const arch=lower?[0,5.35,11.02,17.33,23.79]:[0,8.24,14.73,21.13,27.23]
+  const edgeY=lower?[-59.91,-60.17,-59.87,-59.44]:[-59.45,-58.81,-59.4,-58.77]
   for(const d of [-1,1])for(let j=0;j<4;j++){
-    const x=(j+.5)*7.42*d,y=(lower?-63.4:-53.9)+(j>1?.63:0)
-    const z=76.3-.019*sq(x)
-    const w=3.85-.15*j,h=(lower?4.6:5.7)-j*.34
-    teeth.grid(16,12,(u,v)=>{
-      const a=TAU*u,b=PI*(v-.5),curv=q=>sign(q)*pow(abs(q),.58)
-      const dx=w*curv(sin(a))*curv(cos(b))
-      return {x:x+dx,y:y+h*curv(sin(b))+.37*dx*sin(j),
-        z:z+3.35*curv(cos(a))*curv(cos(b))-.035*x*dx,
-        albedo:(lower?.136:.305)*(.64+.36*pow(max(0,cos(b)),.33))*(1-.16*j),jaw:i}
+    const x=(arch[j]+arch[j+1])*.5*d
+    const z=(lower?72.84:77.02)-.0162*sq(x)
+    const w=(arch[j+1]-arch[j])*.484,h=(lower?8.21:10.1)-j*.36
+    const tip=edgeY[j]+d*.14*cos(j*2.7),dir=lower?-1:1
+    const skew=.07*sin(3.43*j+d)
+    // Sections run from the incisal edge into the gum. Central crowns
+    // flatten towards the edge and narrow towards the neck.
+    teeth.grid(18,14,(u,v)=>{
+      const a=TAU*u,t=(1-cos(v*PI))*.5
+      const curv=q=>sign(q)*pow(abs(q),.72)
+      const shoulder=sqrt(max(0,1-sq(max(0,1-t/.094))))
+      const end=sqrt(max(0,1-sq(max(0,(t-.79)/.21))))
+      const side=curv(sin(a))*shoulder*end
+      const dx=w*side*(.98-.19*t+.064*sin(PI*t))
+      const dy=h*t+((j===2?1.57:.49)*sq(side)+dx*skew)*(1-t)
+      const dz=(.73+1.97*sin(PI*t*.84))*curv(cos(a))*shoulder*end
+      const shade=(lower?.113:.213)*(1-.14*j)*(.78+.18*sin(PI*t)-.56*t*t)
+      return {x:x+dx+skew*t*3,y:tip+dir*dy,z:z+dz-.033*x*dx+.62*sin(t*PI)-.45*t,
+        albedo:shade*(1+.05*cos(3*a+j)),jaw:i}
     })
+    oval(mouth,x,tip+dir*(h+.97),z-1.6,w*1.29,3.8,4.23,.037,i,14,8)
   }
-  oval(mouth,0,lower?-68:-46,56,29,9,21,.056,i)
+  oval(mouth,0,lower?-71:-46,56,28.2,8.4,19.5,.034,i)
 }
 oval(mouth,0,-59,45,33,27,20,.003,.55)
-oval(mouth,.1,-65,63,18,4.4,11,.043,.94)
+// The mouth needs a closed inner surface, even seen past the corner of
+// the lips. Duplicate the precise lip seam with the same skin weights, then
+// sweep it back into a vaulted palate. The paired corners converge exactly.
+function lining(pose){
+  const lining=new Sculpture('Alma_palate')
+  for(const upper of [false,true]){
+    const rim=lipRow+Number(upper),dir=upper?1:-1
+    lining.grid(2*aperture,10,(u,v,k)=>{
+      const p=headPoint(k-aperture,rim,pose)
+      const w=sin(PI*u),deep=rise(0,.63,v),arc=cos(PI*u)
+      const width=28+2*sin(PI*v)
+      const x=lerp(p.x,-width*arc,v)
+      const z=lerp(p.z,36+3*sq(arc),v)
+      const vestibule=rise(0,upper?.16:.23,v)*w*(1-deep)
+      const y=lerp(p.y,-56+dir*w*(upper?14:16),deep)+dir*vestibule*(upper?5.36:7.74)
+      const jaw=lerp(p.jaw,.5-dir*w*.48,deep)
+      const albedo=.004+.008*bell(v/.062)+.004*bell((v-.52)/.13)*w
+      return {x,y,z,jaw,albedo}
+    },upper)
+  }
+  // The tongue retracts during the cry and its tip lifts as the jaw closes.
+  const forward=(pose.word??0)*2.9-(pose.fear??0)*3.3
+  lining.grid(28,16,(u,v)=>{
+    const a=TAU*u,b=PI*(v-.5),r=cos(b)
+    const x=17.55*sin(a)*r,z=53.38+(14.8+forward)*cos(a)*r
+    const apex=rise(53,66,z)
+    const y=-65.3+4.46*sin(b)+apex*forward*1.41-.71*bell(x/2.1)*max(0,sin(b))
+    return {x,y,z,jaw:.86+apex*.125,albedo:(.033+.01*sq(sin(x*5.7)))*(.51+.49*apex)}
+  })
+  return lining
+}
+lining({}).mesh(.81,morph(lining))
+
 for(const d of [-1,1]){
-  oval(mouth,d*8.6,-37.25,85,3.8,1.52,2.1,.008)
+  // The nostril is sculpted directly into the continuous alar surface.
   // Helix, antihelix, tragus, concha and ear lobe.
   oval(mouth,68*d,-8,2,8.1,26,13,.166)
   oval(mouth,73.43*d,-8,6,4.21,17,9,.087)
@@ -338,102 +410,18 @@ for(const d of [-1,1]){
   oval(mouth,74*d,-11,11,3.8,5.4,3.1,.24)
   oval(mouth,71*d,-27,4,4.61,8,6.41,.2)
 }
-mouth.mesh(.35)
-teeth.mesh(.3)
+mouth.mesh(.60)
+teeth.mesh(.47)
 
-// A fitted cap follows the occiput and leaves a curved, off-centre hairline.
-// Dense locks near the part, much finer flyaways at the temples and free ends.
+// Keep just the scalp and the lock armature. The wet strands are grown
+// on this skeleton once by wetLocks, with per-strand tangents and weights.
 const hair=new Sculpture('Alma_hair')
-hair.grid(96,24,(u,v)=>{
+hair.grid(24,8,(u,v)=>{
   const a=TAU*u,h=rise(-.42,.97,cos(a)),root=-65+125*h-.092*sq(6*sin(3*a))+.07*sq(7*sin(6*a))
   const y=lerp(root,107,v),k=rise(107,99,y)
   const f=profile(y-3,2),b=profile(y-3,3),mid=lerp(b,f,.603)
   return {x:sin(a)*(profile(y-3,1)+6*k),y,z:mid+cos(a)*(cos(a)>0?f-mid+8*k:mid-b+8*k),albedo:.022}
 })
-for(const d of [-1,1]){
-  for(let i=0;i<118;i++){
-    const u=i/117,a=u*2.58+.04,part=-15+3*sin(i)
-    const z0=lerp(75,-88,u),y0=109-.0056*sq(z0)
-    const w=.32+random()**1.8*3.86,base=.008+random()**3*.029
-    const x1=d*(67+random()*12),x2=x1+random()*9*d
-    const z=83-163*u
-    const l=124+random()*73
-    const swept=d>0?.94:0
-    const front=smoothFront(z)
-    function smoothFront(x){return rise(-43,64,x)}
-    const tuck=swept*front
-    const curve=[
-      [part,y0,z0],[d*21,y0+1.52*sin(2*a),z0+5],
-      [x1*.735,89-abs(z)*.25+3*sin(2.6*a),z*.98],
-      [x1*.91,50+9*random(),z*.87-17*tuck],
-      [x1*1.004,19+7*random(),z*.75-55*tuck],
-      [x1,-8-random()*18,z*.68-79*tuck],
-      [x2,-65-random()*13,z*.84+10*sin(7*a)-64*tuck],
-      [x2+d*4*sin(i),-l*.79,z+10*sin(i*1.1)-37*tuck],
-      [x2+d*(random()-.5)*14,-l,z+7*cos(i*.64)+9-33*tuck]]
-    const shape=t=>(.39+rise(0,.27,t)*.61)*pow(max(.0001,1-pow(t,4)),1.12)
-    sweep(hair,curve,t=>w*shape(t),t=>w*.56*shape(t),(t,r)=>base*(.55+.45*sin(TAU*r)**2),21,4,{lock:1,twist:random()*3})
-  }
-  for(let i=0;i<31;i++){
-    const w=random()**3*1.29+.10,dx=(random()-.5)*17,front=i<11
-    const path=front?
-      [[-12+dx,75,73],[d*(19+dx),68,81],[d*(38+dx),44,81],[d*(51+dx),16,76],[d*(54+dx),-16,73],[d*(49+dx),-49-random()*41,76]]:
-      [[d*40,76,58],[d*(56+dx),52,68],[d*(57+dx),19,63],[d*(60+dx),-24,67],[d*(59+dx),-59,53],[d*(55+dx),-75-random()*81,49]]
-    sweep(hair,path,t=>w*(1-t*t),t=>.75*w*(1-t*t),()=>.029,16,4,{lock:.64,twist:1.75})
-  }
-}
-// The heavy, wet underlayer continues beneath the occiput and over the neck.
-hair.grid(72,20,(u,t)=>{
-  const a=(u-.5)*(u>.5?2.54:4.41),fold=sin(21*a+3.1*t)
-  const w=76+3*fold+5*cos(a*8-t*3)-14*sq(1-t)
-  const y=lerp(56,-163+14*sin(16*a),t)
-  return {x:w*sin(a),y,z:-88*cos(a)+17*t+5*fold,
-    albedo:.014+.006*fold,lock:rise(.34,1,t)*.73}
-})
-// Wisps crossing the irregular widow's peak. A longer lock frames her
-// right cheek. The left ear remains exposed beneath the swept parting.
-for(let i=0;i<115;i++){
-  const t=i/114,d=i%3===0?1:-1,h=random()*9
-  const path=[
-    [-14+5*random(),89+h,49],[-12+4*random(),79+h,72],
-    [d*14,71+h-15*t,82+3*t],[d*34,63+h-29*t,76+3*t],
-    [d*(53-2*t),46-28*t,66+t*9],[d*(64-7*t),24-32*t,49+t*14],
-    [d*(66-3*t),8-46*t,29+t*23]]
-  const r=.15+.68*random()**3
-  const tone=.014+.025*random()
-  sweep(hair,path,v=>r*(1-v**4),v=>r*.77*(1-v**4),()=>tone,17,3,{lock:.27})
-}
-for(const d of [-1,1])for(let i=0;i<45;i++){
-  const phi=(i/44-.5)*2.65
-  const z=91*sin(phi)-4
-  const xs=73*cos(phi),ys=58*cos(phi)
-  const path=[]
-  for(let j=0;j<=7;j++){
-    const f=j/7
-    path.push([-13*(1-f)+d*xs*sin(f*PI*.54),53+ys*cos(f*PI*.54)+2*random(),z+sin(7*f)*1.3])
-  }
-  path.push([d*71,27,z*.73-11])
-  const width=1.1+2.44*random(),shade=.015+.027*random()
-  sweep(hair,path,t=>width*(1-t*t),t=>.74*width*(1-t*t),()=>shade,14,4)
-}
-// The crown hugs the measured transverse sections rather than radiating
-// from a single parting. A second family arcs behind the ear to the nape.
-for(const d of [-1,1])for(let i=0;i<68;i++){
-  const phase=i/67,phi=.31+phase*2.35
-  const path=[]
-  for(let j=0;j<=10;j++){
-    const u=j/10,y=106-u**1.62*(76+25*phase)
-    const a=phi+.371*u+.036*sin(5*u+.61*i)
-    const extent=profile(y-3,1)+7.1*rise(107,99,y)
-    const f=profile(y-3,2),b=profile(y-3,3),mid=lerp(b,f,.603)
-    const z=mid+(cos(a)>0?f-mid+9:mid-b+9)*cos(a)
-    path.push([d*extent*sin(a),y,z])
-  }
-  const last=path.at(-1)
-  path.push([last[0]*1.01,5,last[2]-16],[last[0],-21,last[2]-22])
-  const width=1.84+2.3*random(),shade=.008+.019*random()
-  sweep(hair,path,t=>width*(1-t*t),t=>width*.45*(1-t*t),()=>shade,14,4)
-}
 hair.mesh(.82)
 globalThis.FileReader=class{
   async readAsArrayBuffer(blob){
@@ -502,41 +490,3 @@ function sparseShapes(bytes){
 const bytes=sparseShapes(Buffer.from(await new GLTFExporter().parseAsync(scene,{binary:true,onlyVisible:false})))
 await writeFile(directory+'/alma.glb',Buffer.from(bytes))
 console.log('Alma',bytes.byteLength,'bytes',morphed,'cranial centre',cx,'rim radius',rx)
-
-// Bake pore slope XY, subtle diffuse/roughness pigment in B, all linear.
-// Generated after the geometry so the colour channels remain unambiguous in
-// Blender as well. A single shared 2K map avoids a second colour transform.
-const w=2048
-const field=new Float32Array(w*w)
-for(const [size,weight] of [[64,5.3],[15,3.8],[5,4.7],[2,5.3],[1,6.6]]){
-  const k=Math.ceil(w/size)+1
-  const grid=Float32Array.from({length:k*k},()=>random()-.5)
-  for(let y=0;y<w;y++){
-    const i=Math.floor(y/size),v=ease(y/size-i)
-    for(let x=0;x<w;x++){
-      const j=Math.floor(x/size),u=ease(x/size-j),m=i*k+j
-      field[y*w+x]+=weight*lerp(lerp(grid[m],grid[m+1],u),lerp(grid[m+k],grid[m+k+1],u),v)
-    }
-  }
-}
-for(let j=0;j<62000;j++){
-  const x=6+Math.floor(random()*(w-12)),y=6+Math.floor(random()*(w-12)),r=.43+1.4*random()
-  for(let i=-3;i<=3;i++)for(let k=-3;k<=3;k++)field[(y+i)*w+x+k]-=17*bell(k/r)*bell(i/(r*1.35))
-}
-const bytes2=Buffer.alloc(w*w*3)
-for(let i=0;i<w*w;i++){
-  const tone=field[i]
-  bytes2[i*3]=clamp(.5+(tone-field[(i+1)%(w*w)])*.018)*255
-  bytes2[i*3+1]=clamp(.5+(tone-field[(i+w)%(w*w)])*.018)*255
-  bytes2[i*3+2]=clamp(.64+tone*.014)*255
-}
-const ppm=Buffer.concat([Buffer.from('P6\n'+w+' '+w+'\n255\n'),bytes2])
-const {mkdtemp,unlink,rmdir}=await import('node:fs/promises')
-await mkdir('test-results/130/alma',{recursive:true})
-const scratch=await mkdtemp('test-results/130/alma/alma-')
-const source=scratch+'/alma.ppm'
-await writeFile(source,ppm)
-const encoded=spawnSync('cwebp',['-quiet','-q','83',source,'-o',directory+'/alma-derma.webp'])
-await unlink(source)
-await rmdir(scratch)
-if(encoded.status)throw Error(encoded.stderr)

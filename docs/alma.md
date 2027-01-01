@@ -4,16 +4,27 @@
 
 Il modello è originale. [Lo scultore parametrico](../tools/alma-build.mjs) costruisce le sezioni del cranio in millimetri, le orbite, il bordo delle palpebre, il profilo dei padiglioni auricolari e la cavità orale. Le arcate sono separate dalla pelle. Il generatore usa Three.js e il suo esportatore glTF. Le unità del GLB sono metri. La scala di regia è applicata dal gioco.
 
-Si può rigenerare il modello su una macchina con le dipendenze del progetto e `cwebp` nel percorso dei comandi. L'esportatore esegue il proprio disegno delle superfici. Non richiede connessioni, fotografie o un servizio di generazione.
+Il modello richiede le sole dipendenze del progetto. Per riprodurre separatamente la mappa condivisa occorre anche `cwebp`. L'esportatore esegue il proprio disegno delle superfici. Non richiede connessioni, fotografie o un servizio di generazione.
 
 ```sh
 node tools/alma-build.mjs
-node --import tsx --test tests/alma.test.ts tests/face-events.test.ts
+node tools/alma-derma.mjs
+node --import tsx --test tests/alma*.test.ts tests/face-events.test.ts
 node tools/alma-camera.mjs --head
 node tools/alma-camera.mjs
 ```
 
-Gli output di distribuzione sono [alma.glb](../public/art/alma/alma.glb) e [alma-derma.webp](../public/art/alma/alma-derma.webp). L'esportatore conserva posizioni e normali in virgola mobile. Usa pesi e coordinate UV a 16 bit, colore lineare normalizzato, indici delle ossa su un byte e accessori sparsi glTF standard per le forme. La carta del derma 2048 × 2048 è un dato lineare. R e G contengono le pendenze dei pori, B il dettaglio di pigmento e rugosità. Il seme fisso consente di ripetere l'esportazione. Il file di lavoro per la compressione WebP è temporaneo.
+Gli output di distribuzione sono [alma.glb](../public/art/v7/alma.glb) e [alma-derma.webp](../public/art/alma/alma-derma.webp). L'esportatore conserva posizioni e normali in virgola mobile. Usa pesi e coordinate UV a 16 bit, colore lineare normalizzato, indici delle ossa su un byte e accessori sparsi glTF standard per le forme. La carta del derma 2048 × 2048 è un dato lineare. R e G contengono le pendenze dei pori, B il dettaglio di pigmento e rugosità. Il seme fisso consente di ripetere l'esportazione. Il file di lavoro per la compressione WebP è temporaneo.
+
+L'esportatore della pelle scrive una copia di confronto sotto `test-results/alma`. La mappa pubblicata e il [modello precedente](../public/art/alma/alma.glb) rimangono invariati per chi ha già aperto una partita.
+
+## Intervento al vetro · 1.5.0
+
+Il cranio ora comprende la fossa temporale, i cuscinetti delle guance e il solco tra naso e labbra. Sul margine mobile di ciascuna palpebra si ripiegano tre anelli di vertici. La caruncola segue il canto interno. Il materiale della cornea misura la distanza dal bordo nell'orbita mentre la pupilla si gira. Il riflesso si attenua quando la camera si allontana.
+
+Incisivi, canini e premolari hanno sezioni differenti dal colletto al bordo. Una superficie di mucosa prosegue da 70 campioni sulle labbra verso il palato. I vertici di attacco conservano posizione, pesi e spostamenti della pelle durante il grido e il tentativo di parola. La punta della lingua sale quando la mandibola si chiude.
+
+Il GLB contiene una calotta leggera e le ossa. Il gioco costruisce una sola volta le [ciocche bagnate](../src/art/almaLocks.ts). I due passaggi di disegno di mani e braccia condividono i vertici. Durante la presa il secondo invia alla scheda grafica solo i triangoli che raggiungono il piano del polso, inclusi quelli che lo attraversano. Il raccordo tra dita e palmo condivide le normali sui bordi delle isole UV.
 
 ## Recitazione
 

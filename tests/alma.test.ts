@@ -9,7 +9,7 @@ import {shot} from '../src/art/cinema.ts'
 import type {P} from '../src/art/ink.ts'
 
 test('Alma · asset riproducibile, peso su ossa, UV, normali e cinque forme lette dal GLB',async()=>{
-  const buffer=await readFile(new URL('../public/art/alma/alma.glb',import.meta.url))
+  const buffer=await readFile(new URL('../public/art/v7/alma.glb',import.meta.url))
   const {scene}=await new GLTFLoader().parseAsync(new Uint8Array(buffer).buffer,'')
   const face=scene.getObjectByName('Alma_skin') as SkinnedMesh
   assert.ok(face.isSkinnedMesh)

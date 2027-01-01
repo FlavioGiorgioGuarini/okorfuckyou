@@ -35,7 +35,8 @@ const load=async page=>{
  await page.waitForTimeout(380)
 }
 const phase=(page,p)=>page.locator('body[data-phase='+p+']').waitFor({timeout:p==='replay'?34000:p==='play'?24000:p==='ending'?22000:15000})
-const shot=async(page,id)=>page.screenshot({path:output+'/'+id+'.png',timeout:8000})
+// Allow the Windows software compositor to complete PNG readback.
+const shot=async(page,id)=>page.screenshot({path:output+'/'+id+'.png',timeout:process.platform==='win32'?18000:8000})
 async function ui(){
  const page=await pageFor({hasTouch:true})
  await load(page)

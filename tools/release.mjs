@@ -9,7 +9,7 @@ const allowed=/^(?:index\.html|mark\.svg|(?:art|sound|vision|assets|licenses)\/(
 const version=JSON.parse(await readFile('package.json')).version
 const gallery=['bite','eye','fall','plate','palms','double','reverse']
 const required=new Set(['art/alma/alma.glb','art/alma/alma-derma.webp','art/cast.glb',
- 'art/v6/carter.glb','art/v6/fasce.glb',
+ 'art/v7/alma.glb','art/v6/carter.glb','art/v6/fasce.glb',
  'art/v5/derma-2048.png','art/v5/jaws.glb','sala/index.html',
  ...['sala.css','sala.js','catalogo.js',...gallery.flatMap(key=>
    ['-prima.jpg','-dopo.jpg','-hd.mp4','-uhd.mp4'].map(suffix=>key+suffix))].map(file=>'sala/v130/'+file)])
