@@ -13,6 +13,18 @@ export function recallTime(track: number, index: number) {
   return Math.round(target/step)*step
 }
 
+/** Predict the display, never the sound or input. A card boundary can
+ * fall inside a slow frame, just before its first sixteenth-note attack.
+ * Neither a timer nor a drop in the measured lead may undo a shown name. */
+export function recallFrame(track:number,at:number,lead:number,lastCard:number,shown:number){
+  const pictured=at+lead
+  const card=Math.max(lastCard,Math.min(3,Math.floor(pictured/6)))
+  const from=boundaries[card],to=boundaries[card+1]
+  let next=card===lastCard?shown:-1
+  for(let i=Math.max(from,next+1);i<to&&pictured>=recallTime(track,i);i++)next=i
+  return {card,from,to,next}
+}
+
 /** Once graphics take over, a late decode cannot rewind or skip the cards. */
 export class CutClock {
   seconds = 0

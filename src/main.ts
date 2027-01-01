@@ -6,7 +6,7 @@ import {Gate,Tracker,type Hand,type Startup} from './tracking'
 import {Sound} from './audio'
 import {FramePacer} from './pacing'
 import {Sequence, plan, type EventFrame} from './events'
-import {recallTime} from './sound/recall'
+import {recallFrame,recallTime} from './sound/recall'
 import {Presentation} from './sound/presentation'
 import {resolve,ledger,people,epilogue,callback,type Verdict,type Answer} from './story'
 import {needle,music} from './cues.json'
@@ -190,7 +190,7 @@ function change(next:WorldState['phase'],restore=false){
         // caption to the booked master now, before another GPU submission.
         age=sound.cinematic(0,data.torn)
       }
-      memory(age)
+      memory(age,display.lead)
       break
     }
     case 'replay':
@@ -354,13 +354,12 @@ function armMemory(index:number){
     nextAlarm=-1
     if(paused||phase!=='ending')return
     const stamp=sound.recallPosition()
-    if(stamp!==undefined)memory(stamp)
-  },Math.max(4,(due-t)*1000))
+    if(stamp!==undefined)memory(stamp,display.lead)
+  },Math.max(4,(due-t-display.lead)*1000))
 }
-function memory(at:number,lead=0){
+function memory(at:number,lead:number){
   if(!ending)return
-  const card=Math.min(3,Math.floor(at/6))
-  const from=[0,4,7,11][card],to=[4,7,11,14][card]
+  const {card,from,to,next}=recallFrame(finalTrack,at,lead,lastCard,recall)
   if(card!==lastCard){
     lastCard=card
     recall=-1
@@ -368,11 +367,6 @@ function memory(at:number,lead=0){
     scene.innerHTML=over('Vittoria · '+ending.win+' / '+(card+1)+' di 4')+title(ending.book[0])+lines(ending.book[card+1])+
       '<ol>'+rows.map(v=>'<li class="'+(v.dead?'lost':'')+'"><b>'+v.word+' · '+escape(v.name)+'</b> '+escape(v.memory)+'</li>').join('')+'</ol>'
   }
-  // A caption already presented in the same card cannot roll back on a
-  // shorter frame or a transition from the audio to the graphics clock.
-  let next=recall
-  const pictured=at+lead
-  for(let i=from;i<to;i++)if(pictured>=recallTime(finalTrack,i))next=i
   if(next!==recall){
     recall=next
     scene.querySelector('li[aria-current]')?.removeAttribute('aria-current')
@@ -453,6 +447,12 @@ function tick(now:number){
     reaction,event:current,shotAge:age,introId:director.take.id,variation:director.take.variation,lastWin:director.take.lastWin,previousMask:director.take.previousMask}
   world.render(lastDraw)
   display.measure(start,performance.now())
+  // A blocking draw may have crossed a name while its timer was queued.
+  // Check again before the browser paints the HTML alongside this frame.
+  if(phase==='ending'&&nextAlarm>=0){
+    const t=sound.recallPosition()
+    if(t!==undefined&&t+display.lead>=recallTime(finalTrack,nextAlarm))memory(t,display.lead)
+  }
   frames++
   if(loaded&&!presented){
     presented=true

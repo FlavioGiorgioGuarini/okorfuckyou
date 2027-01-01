@@ -99,7 +99,7 @@ export async function verifyCues(page,win,people){
       massimo:+gaps.at(-1)?.toFixed(2),oltreUnFrame:error>gaps[Math.floor(gaps.length/2)]
     })
   }
-  let maxSkew=0,maxDelay=0
+  let maxSkew=0,maxDelay=0,latest
   for(const [i,p] of people.entries()){
     const sound=sfx[i],label=labels[i]
     const dead=win==='Genocide'||(win==='Neutral'&&i%2===0)
@@ -109,9 +109,13 @@ export async function verifyCues(page,win,people){
     assert.equal(sound.asset,'v3/'+recordId('object'+i),'Timbro diverso per '+p.name)
     assert.equal(sound.cue,'foley:'+(dead?'echo:':'save:')+i)
     if(i>0)assert.ok(sound.at>=sfx[i-1].at+sfx[i-1].duration,'Richiami sovrapposti')
-    maxSkew=Math.max(maxSkew,Math.abs(label.at-sound.at))
+    const skew=label.at-sound.at
+    if(Math.abs(skew)>maxSkew){
+      latest={name:p.name,deltaMs:+(1000*skew).toFixed(2)}
+      maxSkew=Math.abs(skew)
+    }
     maxDelay=Math.max(maxDelay,Math.abs(sound.at-loops[0].at-recallTime(track,i)))
   }
-  console.log(win,'14/14 timbri e nomi, massimo scarto in ms',{label:Math.round(maxSkew*1000),grid:Math.round(maxDelay*1000)})
+  console.log(win,'14/14 timbri e nomi, massimo scarto in ms',{label:Math.round(maxSkew*1000),grid:Math.round(maxDelay*1000),latest})
   assert.ok(maxSkew<.12&&maxDelay<.08,'Richiami fuori tempo')
 }

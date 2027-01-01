@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {Sound} from '../src/audio.ts'
 import {plan} from '../src/events.ts'
-import {recallTime} from '../src/sound/recall.ts'
+import {recallFrame,recallTime} from '../src/sound/recall.ts'
 
 function rehearsal(mask:number,available=14){
   const sound=new Sound()
@@ -80,4 +80,29 @@ test('Un salto durante la rincorsa ferma ogni oggetto prenotato e la musica fina
   assert.deepEqual(cancelled,['loop:'+track,...onsets.map(row=>'foley:'+row.name+':'+row.i)])
   sound.cinematic(1,lost)
   assert.equal(onsets.length,14)
+})
+
+test('Un fotogramma lento può attraversare la scheda e il suo primo nome insieme',()=>{
+  const ready=recallFrame(16,5.988,.073,0,3)
+  assert.deepEqual(ready,{card:1,from:4,to:7,next:4})
+  // A shorter estimate on the timer callback cannot undo the prediction.
+  assert.deepEqual(recallFrame(16,5.99,.001,ready.card,ready.next),ready)
+  assert.equal(recallFrame(18,.045,.066,0,-1).next,0)
+  assert.equal(recallFrame(18,.052,0,0,0).next,0)
+})
+
+test('Nomi in ordine anche con tempi di presentazione irregolari a cavallo dei sei secondi',()=>{
+  for(const track of [16,17,18]){
+    let card=-1,shown=-1
+    const names:number[]=[]
+    for(let i=0,ms=0;ms<24000;i++,ms+=[94,168,25,142,98,57,84,55][i%8]){
+      const lead=[.073,.022,.054,.041][i%4]
+      const frame=recallFrame(track,ms/1000,lead,card,shown)
+      assert.ok(frame.card>=card)
+      if(frame.next>=0&&frame.next!==shown)names.push(frame.next)
+      card=frame.card
+      shown=frame.next
+    }
+    assert.deepEqual(names,Array.from({length:14},(_,i)=>i))
+  }
 })
