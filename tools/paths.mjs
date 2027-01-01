@@ -11,7 +11,9 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
  // preset for gameplay there. The UI test still covers all 12 viewport sizes.
  const software=process.env.QA_SOFTWARE==='1'
  const landscape=software?{width:667,height:375}:{width:1100,height:620}
- const page=await pageFor({hasTouch:true,viewport:landscape})
+ // Limit pixel fill on the CPU-only VM. Keep CSS layout, timing assertions,
+ // gesture thresholds, audio clock and every scene intact.
+ const page=await pageFor({hasTouch:true,viewport:landscape,deviceScaleFactor:software?.5:1})
  await page.addInitScript(probe)
  await page.addInitScript(realtime=>{
    if(!realtime){
