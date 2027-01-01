@@ -44,7 +44,10 @@ export function witnessLens(s:WorldState,camera:PerspectiveCamera,actor?:Player)
   const cut=witnessWindow(s)
   if(!cut||!actor?.frame.visible)return false
   const {dead,t}=cut
-  const [offset,height,reach,focal,seat]=bearings[s.stage]
+  // Look just past Bruno's raised forearm as the drawer retracts.
+  const [offset,height,reach,focal,seat]=s.stage===11&&dead
+    ?[-1.19,1.51,0.91,2.22,-0.23]
+    :bearings[s.stage]
   aim.set(0,.086,.061)
   actor.joints.head.bone.localToWorld(aim)
   const d=Math.sign(aim.x)

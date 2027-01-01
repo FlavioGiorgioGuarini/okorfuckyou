@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {PerspectiveCamera,Vector3} from 'three'
+import {PerspectiveCamera,Ray,Vector3} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {frame} from '../tools/face-scan'
 import {Cast} from '../src/art/cast'
@@ -82,5 +82,42 @@ test('Condotta · montatura e naso fuori dalla mensola durante il rilascio del f
     }
     t.diagnostic(JSON.stringify({min,checks,worst}))
     assert.ok(min>.03)
+  }finally{cast.release()}
+})
+
+test('Obitorio · la manica e le dita di Bruno lasciano visibile lo sguardo al rientro del cassetto',async t=>{
+  const cast=await build(),rail=new RailTravel(),cam=new PerspectiveCamera(65,16/9,.055,41)
+  const actor=cast.people[11],body=actor.body,g=body.geometry
+  const indices=g.index!,bones=g.attributes.skinIndex
+  const arm=new Set(body.skeleton.bones.flatMap((b,i)=>/^(upper|elbow|wrist)/.test(b.name)?[i]:[]))
+  const ids=new Map<number,Vector3>(),faces:Vector3[][]=[]
+  const ray=new Ray(),target=new Vector3(),hit=new Vector3()
+  let count=0
+  try{
+    for(let i=0;i<indices.count;i+=3){
+      const tri=[indices.getX(i),indices.getX(i+1),indices.getX(i+2)]
+      if(!tri.some(k=>arm.has(bones.getX(k))))continue
+      for(const k of tri)if(!ids.has(k))ids.set(k,new Vector3())
+      faces.push(tri.map(k=>ids.get(k)!))
+    }
+    assert.ok(faces.length>1000)
+    for(let i=0;i<420;i++){
+      const s=frame('result',11,16383,i/120)
+      if(!witnessWindow(s))continue
+      cast.draw(s,undefined,cam,rail)
+      assert.ok(witnessLens(s,cam,actor))
+      for(const [k,v] of ids)body.localToWorld(body.getVertexPosition(k,v))
+      for(const x of [-.03,0,.03]){
+        actor.joints.head.bone.localToWorld(target.set(x,.114,.098))
+        ray.origin.copy(cam.position)
+        ray.lookAt(target)
+        const depth=ray.origin.distanceToSquared(target)
+        const covered=faces.some(([a,b,c])=>ray.intersectTriangle(a,b,c,false,hit)&&ray.origin.distanceToSquared(hit)<depth)
+        assert.ok(!covered,'Bruno, posa '+i+' occhio '+x)
+        count++
+      }
+    }
+    assert.ok(count>=177)
+    t.diagnostic(JSON.stringify({rays:count,triangles:faces.length}))
   }finally{cast.release()}
 })

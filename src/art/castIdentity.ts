@@ -47,6 +47,7 @@ class Pattern{
   readonly bounds:number[]=[]
   readonly weights:number[]=[]
   readonly triangles:number[]=[]
+  private readonly curved:[number,number,number,number][]=[]
   private readonly joints:Record<string,number>={}
   constructor(private readonly rig:Skeleton){
     rig.bones.forEach((b,i)=>this.joints[b.name]=i)
@@ -90,7 +91,8 @@ class Pattern{
   // before the body is placed. Arc length serves as seam coordinate.
   oval(at:V,size:V,mat:number,bone:string,value=1,n=10,m=6){
     this.grid(n,m,mat,bone,(u,v)=>{
-      const a=u*TAU,b=(v-.5)*PI
+      const a=(u===1?0:u)*TAU,b=(v-.5)*PI
+      if(mat===glass)this.curved.push([this.positions.length/3,sin(a)*cos(b)/size[0],sin(b)/size[1],cos(a)*cos(b)/size[2]])
       return [[at[0]+size[0]*sin(a)*cos(b),at[1]+size[1]*sin(b),at[2]+size[2]*cos(a)*cos(b)],value*(.86+.21*v)]
     })
   }
@@ -113,7 +115,15 @@ class Pattern{
     })
   }
   ring(at:V,rx:number,ry:number,width:number,mat:number,bone:string,value=1,n=16){
-    this.path(Array.from({length:n+1},(_,i):R=>[at[0]+rx*sin(TAU*i/n),at[1]+ry*cos(TAU*i/n),at[2],width]),mat,bone,value,5)
+    // A transported frame can twist or split where a closed loop meets
+    // itself. Use the exact ellipse normal at both sides of the UV cut.
+    this.grid(5,n,mat,bone,(u,v)=>{
+      const a=(v===1?0:v)*TAU,b=(u===1?0:u)*TAU
+      const k=cos(b)/Math.hypot(ry*sin(a),rx*cos(a))
+      const x=k*ry*sin(a),y=k*rx*cos(a),z=sin(b)
+      this.curved.push([this.positions.length/3,x,y,z])
+      return [[at[0]+rx*sin(a)+width*x,at[1]+ry*cos(a)+width*y,at[2]+width*z],value]
+    })
   }
   fit(material:Material,bind:Matrix4,actor:number){
     const g=new BufferGeometry()
@@ -125,6 +135,10 @@ class Pattern{
     g.setAttribute('skinIndex',new Uint16BufferAttribute(this.bounds,4))
     g.setAttribute('skinWeight',new Float32BufferAttribute(this.weights,4))
     g.computeVertexNormals()
+    for(const [i,x,y,z] of this.curved){
+      const k=1/Math.hypot(x,y,z)
+      g.attributes.normal.setXYZ(i,x*k,y*k,z*k)
+    }
     const result=new SkinnedMesh(g,material)
     result.name='Abito_'+role[actor][0]
     result.bind(this.rig,bind)
@@ -366,8 +380,8 @@ function ringlets(g:Pattern){
 }
 
 function coiffure(g:Pattern,id:number){
-  // The cropped hair under the welder's goggles is calibrated to their
-  // gasket. Keep its silhouette unchanged.
+  // Flatten the hair under the elastic. Allow for the chord between
+  // strap samples, and ease back to full height beyond the two hems.
   if(id===1){
     const depth=.005
     g.grid(42,12,hair,head,(u,v)=>{
@@ -380,7 +394,13 @@ function coiffure(g:Pattern,id:number){
       const mass=(depth+.0022*roll)*(1+.18*x)*clip(v*14)*clip((1-v)*9)
       const top=.29*x*mass
       const extra=(mass+.005)-.004
-      return [[x*(1.027*rx+extra)+top,h+v*(.005+depth),cz+z*(rz+extra)],.96+.157*roll+.13*x]
+      const X=x*(1.027*rx+extra)+top,Y=h+v*(.005+depth),Z=cz+z*(rz+extra)
+      const theta=Math.atan2(X/.089,(Z-.004)/.107)
+      const offset=abs(Y-beltHeight(theta,.5))
+      const compression=clip((.043-offset)/.012)
+      const r=Math.hypot(X/.086,(Z-.004)/.104)
+      const k=lerp(1,1/max(1,r),compression)
+      return [[X*k,Y,.004+(Z-.004)*k],.96+.157*roll+.13*x]
     })
     return
   }
@@ -408,10 +428,16 @@ function coiffure(g:Pattern,id:number){
 }
 // Safety goggles sit above the eyebrows. Curved gasket, brow strap and
 // two sleeved hinges keep them readable against a wet temple in profile.
+const beltHeight=(a:number,rise:number)=>1.688+.03*rise+.026*cos(a)+.0024*sin(a*3)-.001*sin(a*4)
 function goggles(g:Pattern){
-  g.grid(26,3,hide,head,(u,v)=>{
-    const a=TAU*u,z=cos(a)
-    return [[.088*sin(a),1.688+.033*v+.026*z,.004+.109*z],v>.1?.89:.48]
+  // A continuous woven belt. Both edges roll over the hair, with a
+  // narrower return under compression at the rear of the skull.
+  const bands=[[0,-.003,.53],[0,0,.68],[.07,.001,.95],[.16,0,.67],
+    [.76,0,.78],[.93,.001,1.08],[1,0,.71],[1,-.003,.49],[.5,-.004,.38],[0,-.003,.53]]
+  g.grid(26,bands.length-1,hide,head,(u,v)=>{
+    const a=(u===1?0:u)*TAU,z=cos(a)
+    const [rise,depth,tone]=bands[Math.round(v*(bands.length-1))]
+    return [[(.089+depth)*sin(a),beltHeight(a,rise),.004+(.107+depth)*z],tone]
   })
   for(const d of D){
     const x=.044*d

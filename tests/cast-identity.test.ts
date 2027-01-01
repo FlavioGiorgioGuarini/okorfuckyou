@@ -33,6 +33,38 @@ test('Cast v8 · canali finiti anche senza il materiale del gioco',async()=>{
   assert.ok(attrs.color.array.every(c=>c>=0&&c<=1))
 })
 
+test('Condotta · normali delle due lenti continue, ciocche trattenute sotto il bordo della fascia',async()=>{
+  const cast=await fromDisk()
+  try{
+    const g=cast.people[1].outfit[0].geometry
+    const {_cloth,position,normal}=g.attributes
+    let seams=0,under=0
+    const p=new Vector3(),n=new Vector3()
+    for(let i=0;i<position.count;i++){
+      p.fromBufferAttribute(position,i)
+      if(_cloth.getX(i)===13){
+        n.fromBufferAttribute(normal,i)
+        assert.ok(Math.abs(n.length()-1)<1e-5)
+        if(Math.abs(Math.abs(p.x)-.044)<1e-6&&p.z>.1179){
+          assert.ok(Math.abs(n.x)<1e-5&&n.z>.999)
+          seams++
+        }
+      }
+      if(_cloth.getX(i)===5){
+        const a=Math.atan2(p.x/.089,(p.z-.004)/.107)
+        const h=1.703+.026*Math.cos(a)+.0024*Math.sin(a*3)-.001*Math.sin(a*4)
+        if(Math.abs(p.y-h)<.021){
+          // Allow for the innermost edge of the polygonal belt.
+          assert.ok(Math.hypot(p.x/.089,(p.z-.004)/.107)<Math.cos(Math.PI/26))
+          under++
+        }
+      }
+    }
+    assert.equal(seams,4)
+    assert.ok(under>40)
+  }finally{cast.release()}
+})
+
 // Compare the actual silhouette of the clothes in bind space. Exclude
 // body scale, identity, texture, colour, lighting, name and gait.
 function section(g:BufferGeometry,back:boolean){

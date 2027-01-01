@@ -5,6 +5,7 @@ import {
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {wardrobe,type Player} from './castMotion'
 import {fitWrists,fingerVolume} from './castWrists'
+import {fitNape} from './castNape'
 import {role,longCoat} from './castIdentity'
 
 const grain=`
@@ -92,7 +93,10 @@ export function knuckles(mesh:SkinnedMesh){
     }
   }
   g.setAttribute('finger',fingers)
-  if(mesh.name==='Ward')fitWrists(mesh)
+  if(mesh.name==='Ward'){
+    fitWrists(mesh)
+    fitNape(mesh)
+  }
 }
 
 const shared=`
@@ -134,8 +138,11 @@ const vertex=`
       }
     #endif
     if(finger.x< -2.5){
-      transformed.x*=1.-.084*falloff((rest.y-1.511)/.047);
-      transformed.z+=.007*falloff((rest.y-1.522)/.017)*falloff(rest.x/.014);
+      // Raise the larynx with the intake of breath, while leaving the
+      // nuchal attachment and both edges of the collar undisturbed.
+      float lift=falloff((rest.y-1.521)/.022)*falloff(rest.x/.022)*smoothstep(.007,.032,rest.z);
+      transformed.y+=lift*.006*effort.x;
+      transformed.z+=lift*.0019*effort.z;
     }else if(position.y>1.536){
       float a=abs(rest.x),y=rest.y,z=rest.z;
       float face=smoothstep(.02,.083,z);
@@ -455,7 +462,22 @@ const fragment=`
     float spill=.055*max(0.,dot(N,normalize(vec3(-.25,-.11,flip))))*skin;
     float lit=occlusion*diffuse*(bounce+key+edgeLight+.12+.069*headlight+spill);
     lit+=polish*(lampGlow+nape*.71)+reflected;
-    lit+=lens*(.018+.52*pow(1.-clamp(dot(N,V),0.,1.),3.)+.31*falloff((N.y-.36)/.172));
+    if(lens>.5){
+      // Dark welding glass picks up the strip light, with condensed
+      // moisture at the gasket. Scratches stay in lens space as it turns.
+      vec2 uv=vec2((abs(rest.x)-.044)/.03,(rest.y-1.725)/.021);
+      float dirt=noise(uv*7.1+rest.x*349.);
+      float frost=smoothstep(.57,1.08,length(uv)-.12*dirt+.059*uv.y);
+      float drop=smoothstep(.71,.91,noise(uv*18.+identity));
+      float scratch=falloff((uv.y+.31*uv.x+.114*uv.x*uv.x+.35)/.013)*
+        smoothstep(.1,.77,uv.x)*detail;
+      vec3 ray=reflect(-V,N);
+      float neon=falloff((ray.y-.36+.11*ray.x)/.071)*smoothstep(.12,.95,abs(ray.z));
+      float rim=pow(1.-clamp(dot(N,V),0.,1.),3.);
+      lit*=.65+.35*dirt;
+      lit+=.012+.053*dirt+.149*frost+.45*rim+.118*scratch;
+      lit+=neon*(.48-.34*frost)+.128*drop*(.24+frost)+.061*max(0.,ray.y);
+    }
     lit+=.07*grey*rear;
     float tissue=clamp(skin+eye+brows,0.,1.);
     float temple=falloff((rest.y-1.715)/.049)*smoothstep(.032,.09,abs(rest.x));
