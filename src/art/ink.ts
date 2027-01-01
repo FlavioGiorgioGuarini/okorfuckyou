@@ -133,10 +133,16 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
           float fibres=.32*n(uv*.48)+.45*n(uv*vec2(.31,.094))+.23*n(uv*1.23);
           float wet=.1*n(uv)+.255*fibres+.275*pooled+.37*(1.-mark.y);
           float weave=.012*sin(uv.x*9.+sin(uv.y*.63))+.025*(lint-.5);
-          float v=tone*(.414+key*.42+spec*.095+rim*.27+weave);
+          float rolled=sin(uv.y*1.73+.38*uv.x+.98*sin(uv.x*.62));
+          float gathered=(1.-smoothstep(.07,.27,mark.y))*(.36+.64*lint);
+          float seam=pow(max(0.,rolled),6.)*gathered;
+          float v=tone*(.354+key*.493+spec*.124+rim*.28+weave-.092*seam);
+          v+=.056*gathered*pow(max(0.,-rolled),4.);
           float film=gore>=1.?1.:gore<=0.?0.:smoothstep(wet-.022,wet+.022,gore);
-          float clots=.42+.41*fibres+.24*pooled;
-          float gleam=pow(spec,4.)*(.22+.33*pooled);
+          float edge=smoothstep(.15,.83,film)*(1.-smoothstep(.83,1.,film));
+          float fresh=smoothstep(.26,.86,pooled+.33*lint);
+          float clots=.27+.39*fibres+.29*pooled+.16*fresh-.22*edge;
+          float gleam=pow(spec,4.)*(.12+.55*fresh)+.18*edge*rim;
           vec3 ink=blood(min(.95,.12+v*.78*clots))+vec3(gleam*.65);
           color=mix(vec3(v),ink,film)*(1.-echo*.77);
         #else

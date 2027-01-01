@@ -174,13 +174,18 @@ const circle=Array.from({length:14},(_,j)=>[Math.cos(j*Math.PI/7),Math.sin(j*Mat
 type Sample = P & {surface?:P}
 function loft(p:Ink) {
   let last:Sample[]=[],tangent:P|undefined
-  return (origin:P,axis:P,across:P,width:number,depth:number,light:number,lip=0,tilt=0,round=0)=>{
+  return (origin:P,axis:P,across:P,width:number,depth:number,light:number,lip=0,tilt=0,round=0,pad=0)=>{
     const y=unit(cross(axis,tangent??across))
     const x=tangent=unit(cross(y,axis))
     const ring=circle.map(([u,v],j)=>{
-      const offset=tilt*u+.00047*Math.sin(j*3.4+origin[2]*8)
+      const fold=Math.sin(j*3.4+origin[2]*8)
+      const offset=tilt*u+.00036*fold
+      // The material gathers towards the two seams under compression.
+      const gather=Math.min(.00079,width*.061)*fold*Math.abs(round)*Math.abs(u)
       const seam=j===0||j===7?.00043:0
-      const pt:Sample=plus(plus(plus(origin,x,u*(width+seam)),y,v*depth),axis,offset)
+      // Continuous thenar roll on the thumb side and a smaller ulnar ridge.
+      const rise=pad*(.68*u+.4)*(.55+.45*Math.abs(v))
+      const pt:Sample=plus(plus(plus(origin,x,u*(width+seam+pad*.26)),y,v*(depth+gather+rise)),axis,offset)
       pt.surface=unit(plus(plus([0,0,0],x,u*depth/width),plus(y,axis,0),v))
       pt.surface=unit(plus(pt.surface,axis,round))
       return pt
@@ -203,6 +208,11 @@ export function finger(p:Ink,bones:P[],axis:P,width:number,col:number,dye=true){
     if(!i){
       ring(plus(a,dir,-w*.82),dir,axis,w*.77,w*.61,col)
       ring(a,dir,axis,w*1.04,w*.91,col*.81,.05)
+    }
+    if(i>0){
+      const base=unit(sub(a,bones[i-1])),compression=Math.hypot(...sub(dir,base))*.5
+      ring(lerp(a,b,.173),dir,axis,w*.94,w*(.866-.12*compression),col*(.92-.13*compression),.058,0,-.17)
+      ring(lerp(a,b,.24),dir,axis,w*.961,w*(.91+.038*compression),col*.99,.044,0,.19)
     }
     ring(lerp(a,b,.35),dir,axis,w*.949,w*.927,col*.97,.046)
     ring(lerp(a,b,.71),dir,axis,w*.96,w*.89,col,.052)
@@ -244,15 +254,15 @@ function sketch(p:Ink,points:P[],side:number) {
   ]){
     p.stain=.05+.22*smooth(h/.1)
     const c=plus(plus(wrist,axis,h*size),across,.004*Math.sin(h*21))
-    palm(c,axis,across,w*size,d*size,l,.064,.005*Math.cos(h*95)+.011*smooth(h/.076),tip)
+    palm(c,axis,across,w*size,d*size,l,.064,.005*Math.cos(h*95)+.011*smooth(h/.076),tip,.009*size*smooth(h/.068)*(1-smooth((h-.067)/.062)))
   }
   for(let i=0;i<5;i++){
     const j=i*4+1
     p.stain=.293
     const knuckle=points[j]
-    const root=lerp(knuckle,plus(wrist,axis,i?.073:.036),i?.56:.71)
+    const root=lerp(knuckle,plus(wrist,axis,i?.073:.036),i?.56:.9)
     const cushion=loft(p), bridge=unit(sub(knuckle,root))
-    const breadth=size*[.028,.024,.024,.023,.019][i]
+    const breadth=size*[.031,.024,.024,.023,.019][i]
     cushion(root,bridge,across,breadth*.73,breadth*.76,.87)
     cushion(lerp(root,knuckle,.71),bridge,across,breadth,breadth*1.03,.96)
     cushion(knuckle,bridge,across,breadth*.91,breadth*.9,.94,.045,0,.32)
@@ -266,7 +276,7 @@ export class Gloves extends Ink {
   private left:P[]=[]
   private right:P[]=[]
   private tracked=[false,false]
-  private smooth=new BufferAttribute(new Float32Array(24000*3),3)
+  private smooth=new BufferAttribute(new Float32Array(31680*3),3)
   private index=0
   override clearInk(){super.clearInk();this.index=0}
   override tri(a:Sample,b:Sample,c:Sample,col:number){
@@ -275,7 +285,7 @@ export class Gloves extends Ink {
   }
   override finish(){super.finish();this.smooth.needsUpdate=true}
   constructor(noise:DataTexture) {
-    super(pigment(noise,'GLOVE'),24000)
+    super(pigment(noise,'GLOVE'),31680)
     this.geometry.setAttribute('section',this.smooth)
     // Fix the stains to the glove's surface before tracking deforms it.
     for(const dir of [-1,1]) sketch(this,glovePose(undefined,1.77,dir,0),dir)

@@ -1,6 +1,6 @@
 import type {DataTexture} from 'three'
 import {Ink,clamp,smooth,pigment,type P} from './ink'
-import {places,type RoomPose} from './placePlan'
+import {places,recallItem,type RoomPose} from './placePlan'
 import {fanAngle} from './placeMaterial'
 import {reactionTiming} from '../reactions'
 import {people} from '../story'
@@ -12,6 +12,25 @@ const hold=(t:number,a:number,b:number)=>smooth((t-a)/(b-a))
 const envelope=(t:number,a:number,b:number,c:number,d:number)=>hold(t,a,b)*(1-hold(t,c,d))
 const turn=(t:number,rate:number)=>.5+.5*sin(rate*t)
 const strike=(t:number,hz:number,loss:number)=>t>0?sin(t*hz)*exp(-t*loss):0
+
+/** Pose of the service equipment in metres. The casting, actor, manifold and
+ * the moving rods share this transform; the floor rail itself stays in world. */
+export function servicePose(s:WorldState) {
+  const age=s.shotAge??s.time
+  const echo=recallItem(s)
+  const memory=echo>=0
+  const index=memory?echo:s.stage
+  const visible=memory||s.phase==='play'||s.phase==='result'
+  const arrive=memory?hold(age,6,6.98):s.phase==='play'?hold(age,0,.82):1
+  const leave=memory?hold(age,10.87,12):s.phase==='result'?hold(age,2.91,3.54):0
+  const side=places[index]?.side??1
+  // A floor jack takes the load before the side linkage telescopes out
+  // of the next bulkhead's path. No frame of the crossing relies on clipping.
+  const reach=memory?1:s.phase==='play'?hold(age,.23,.69):
+    s.phase==='result'?1-hold(age,2.184,2.517):0
+  const jack=memory?0:s.phase==='play'?1-hold(age,.69,.8):s.phase==='result'?hold(age,2.025,2.184):0
+  return {jack,x:3.21*side,y:.079,z:-4.46+(1-arrive)*3.06+leave*3.05,sx:.74*side,index,visible,reach}
+}
 
 // Five little rows of punched lettering. Read top to bottom on the toe tag,
 // vertically inverted on the surface of the sump in the last Neutral shot.
@@ -66,16 +85,44 @@ export class Machinery extends Ink{
     this.line([x,y,z+.02],[x+r*.82*cos(a),y+r*.82*sin(a),z+.02],r*.087,BLACK,.011)
     this.disc([x,y,z+.025],r*.11,r*.11,BLACK,6)
   }
-  private carrier(){
+  private carrier(jack:number,deck:number,filter:boolean){
     // Offset from the floor. A bifurcated arm meets the lip of the rail.
     const end=this.socket
+    if(jack>.002){
+      // Stanchion pivot and skid remain inboard of the lower carriage.
+      const support=filter?.495:.315
+      const stowed=filter?-1.136:-.276
+      deck=stowed+(deck-stowed)*jack
+      this.tube([support,filter?-.898:.048,-.396],[support,deck+.098,-.396],.068,.392,.052,6)
+      this.slab(support,deck+.049,-.396,.146,.049,.153,.178)
+      this.slab(support,deck+.137,-.396,.093,.076,.078,.563)
+    }
     this.slab(end,.09,-.24,.19,.16,.31,.15)
     this.slab(end,.26,-.24,.19,.032,.31,.84)
-    this.slab((end+.35)*.5,.04,-.29,(end-.35)*.5,.114,.117,.17)
-    this.slab((end+.35)*.5,.14,-.143,(end-.35)*.5,.023,.019,.59)
-    this.tube([1.13,.061,-.21],[.09,-.57,-.27],.058,.41,.058,4)
-    this.slab(.08,-.09,-.34,.41,.58,.066,.094)
-    this.tube([.09,-.71,-.25],[.09,.86,-.25],.087,.33,.087,5)
+    const root=filter?.85:.35
+    this.slab((end+root)*.5,.04,-.29,(end-root)*.5,.114,.117,.17)
+    this.slab((end+root)*.5,.14,-.143,(end-root)*.5,.023,.019,.59)
+    if(filter){
+      // D02 feet bottom out at -.85391, just above the lower rail.
+      // Keep the reinforcing rib inboard, where it clears the fork.
+      this.slab(.08,-.866,-.386,.914,.012,.311,.67)
+      this.slab(0,-.895,-.394,.688,.018,.226,.173)
+      this.slab(.947,-.452,-.326,.048,.411,.182,.272)
+      this.slab(.927,-.836,-.326,.076,.018,.231,METAL)
+      this.slab(.879,.046,-.292,.029,.173,.219,.463)
+      for(const bolt of [-.072,.174]){
+        this.tube([.868,bolt,-.075],[.868,bolt,-.042],.027,.952,.027,6)
+        this.disc([.868,bolt,-.041],.013,.013,BLACK,6)
+      }
+      for(const f of [-.619,.626,.947]){
+        this.tube([f,-.863,-.078],[f,-.863,-.039],.017,.931,.017,6)
+        this.line([f-.012,-.863,-.037],[f+.012,-.863,-.037],.003,BLACK)
+      }
+    }else{
+      this.tube([1.13,.061,-.21],[.09,-.57,-.27],.058,.41,.058,4)
+      this.slab(.08,-.09,-.34,.41,.58,.066,.094)
+      this.tube([.09,-.71,-.25],[.09,.86,-.25],.087,.33,.087,5)
+    }
     this.disc([end,.08,.083],.067,.067,.83,6)
   }
   private drip(x:number,y:number,z:number,length:number,c:number,w=.013){
@@ -121,12 +168,19 @@ export class Machinery extends Ink{
   private filter(){
     const u=this.beat,drain=hold(u,-.42,.51),flood=this.dead?hold(u,-.34,.15):0
     const bend=flood*(.3+.059*strike(u,18,4)*this.k)
-    this.tube([0,0,-.52],[0,0,-.13],.76,.36,.78,12)
-    this.disc([0,0,-.125],.754,.754,.04,14)
-    this.ring(0,0,-.091,.75,.052,METAL)
+    this.tube([0,0,-.671],[0,0,-.091],.695,.36,.695,24)
+    // The local X scale of the bearing is .74. Step its elliptical bore
+    // down to the actual circular flange in world metres, open at both ends.
+    for(let i=0;i<24;i++){
+      const a=TAU*i/24,b=TAU*(i+1)/24
+      this.quad([.695*cos(a),.695*sin(a),-.671],[.695*cos(b),.695*sin(b),-.671],
+        [.327/.74*cos(b),.327*sin(b),-.777],[.327/.74*cos(a),.327*sin(a),-.777],.143)
+    }
+    this.ring(0,0,-.051,.706,.031,METAL,32)
     for(let i=-4;i<=4;i++){
       const x=i*.14,y=Math.sqrt(.48-x*x),b=bend*(1.-x*x*2.22)
       const mid:P=[x+.45*b,.17*b,.03+1.4*b]
+      for(const end of [-y,y])this.tube([x,end,-.069],[x,end,.028],.035,.681,.035,6)
       this.tube([x,-y,.018],mid,.033,.79,.033,5)
       this.tube(mid,[x,y,.018],.033,.79,.033,5)
       const h=y*(this.dead?.52+flood*1.44:.52*(1-drain))
@@ -135,8 +189,13 @@ export class Machinery extends Ink{
         this.drip(x+.45*b,.16*b,.06+1.4*b,(.78+.71*turn(this.time+1.6*i,2))*flood,i%3?.88:WET,.03)
       }
     }
-    this.tube([.37,.59,-.083],[.64,1,-.03],.067,.65,.065,6)
-    this.dial(.71,1,.077,.252,2.52-2.17*(this.dead?1:1-drain))
+    this.tube([.54,.66,-.186],[.71,1,-.088],.067,.65,.065,8)
+    this.tube([.71,1,-.088],[.71,1,.076],.249,.473,.249,18)
+    this.dial(.71,1,.077,.252,2.52-2.17*(this.dead?.73+.27*flood:.73*(1-drain)))
+    for(let i=0;i<11;i++){
+      const a=.27+i*.258
+      this.line([.71+.165*cos(a),1+.165*sin(a),.089],[.71+.201*cos(a),1+.201*sin(a),.089],i%5?.005:.012,BLACK)
+    }
   }
   private lift(){
     const u=this.beat
@@ -384,7 +443,7 @@ export class Machinery extends Ink{
     for(let i=0;i<mask.length;i++)for(let row=0;row<5;row++)
       for(let bit=0;bit<3;bit++){
         if(!(mask[i][row]&(4>>bit)))continue
-        this.panel(x+.027*(4*(i-mask.length/2)+bit+.5),y+.034*(2-row),z,.014,.0174,BLACK)
+        this.panel(x+Math.sign(this.scale.x)*.027*(4*(i-mask.length/2)+bit+.5),y+.034*(2-row),z,.014,.0174,BLACK)
       }
   }
   private drawer(){
@@ -473,7 +532,6 @@ export class Machinery extends Ink{
     const memory=c.recall>=0
     if(!name&&!memory&&s.phase!=='play'&&s.phase!=='result'){this.visible=false;return}
     const index=memory?c.recall:s.stage
-    const bay=places[index]
     this.clearInk()
     this.visible=true
     this.k=c.motion
@@ -491,14 +549,13 @@ export class Machinery extends Ink{
     this.age=memory?1.86:c.age
     this.beat=this.age-reactionTiming(index,this.dead)
     this.order=c.deathOrder
-    const arrive=memory?hold(t,6,6.98):s.phase==='play'?hold(t,0,.82):1
-    const leave=memory?hold(t,10.87,12):s.phase==='result'?hold(t,2.91,3.54):0
-    const depth=-4.46+(1-arrive)*3.06+leave*3.05
-    this.socket=(9.09*width-3.21)/.74
+    const instrument=servicePose(s)
+    const stowed=index===1?.959:.579
+    this.socket=(stowed+instrument.reach*(9.09*width-3.21-stowed))/.74
     this.level=3.531*scale+.079
-    this.position.set(3.21*bay.side,.079,depth)
-    this.scale.set(bay.side*.74,1,1)
-    this.carrier()
+    this.position.set(instrument.x,instrument.y,instrument.z)
+    this.scale.set(instrument.sx,1,1)
+    this.carrier(instrument.jack,-3.584*scale-instrument.y,index===1)
     switch(index){
       case 0:this.turnstile();break
       case 1:this.filter();break

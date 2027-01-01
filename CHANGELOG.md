@@ -1,6 +1,15 @@
 # OK OR FUCK YOU
 
-## 1.3.0 · Cinema
+## 1.4.0 · Ospedale
+
+- Quattordici reparti con soglie condivise, passaggi di quota, volumi di servizio e reazioni diverse alle scelte.
+- Dario impugna la leva sotto il filtro. La flangia è separata dalle barre, dal manometro e dal braccio di sostegno. La presa si muove insieme al dispositivo.
+- La creatura ha cornee in volume, bordi palpebrali, guance in trazione e fasce cervicali. Il filo cede in due segmenti e il sangue aderisce alla posa della mano.
+- Le figure dei reparti e i gruppi di superstiti cambiano postura, abito, gesto e appoggio. Nuovi raccordi delle dita di Alma al vetro.
+- Il finale si sincronizza con l’attacco musicale. I campioni dei ricordi sono prenotati sullo stesso orologio. I gesti conservano le soglie di 450 e 700 ms.
+- La sala 1.3 resta disponibile separatamente. La campagna funziona senza scaricarne i contenuti.
+
+## 1.3.0 · Cinema · candidata confluita nella 1.4.0
 
 - Alma appoggia i palmi sul vetro, riconosce le mani e afferra i polsi. Le palpebre e la mandibola si muovono indipendentemente. Il viso conserva i segni dell’acqua mentre cambia espressione.
 - Lea aziona il tornello. Il registro delle quattordici scelte determina chi passa le grate. Il corridore nel finale Genocide ha una propria andatura.

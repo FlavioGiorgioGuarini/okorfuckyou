@@ -19,6 +19,38 @@ const length=[.055,.061,.057,.044],spread=[-.014,-.002,.013,.024]
 const knuckle=[.025,.027,.025,.02]
 const ease=(a:number,b:number,q:number)=>smooth((q-a)/(b-a))
 
+// Four 18-sided proximal rings. The three valleys share five edges each,
+// leaving precisely 42 segments on the palm. The final 12 points run down
+// the four interior vertices of each valley. All are in palm space.
+const rimCount=42
+const webPoints:P[]=Array.from({length:rimCount+12},(_,k)=>{
+  if(k>=rimCount){
+    const gap=Math.floor((k-rimCount)/4),v=(1+(k-rimCount)%4)/5
+    return [mix(roots[gap],roots[gap+1],.5),
+      mix(knuckle[gap],knuckle[gap+1],.5)-.007+.0058*sin(PI*v),.0089*cos(PI*v)-.0005]
+  }
+  if(k>=12&&k<=21||k>=33){
+    const tip=k<33?3:0,d=tip?1:-1,a=PI*(k-(tip?12:33))/9
+    return [roots[tip]+d*radii[tip]*sin(a),knuckle[tip]-.007,.0089*d*cos(a)-.0005]
+  }
+  const f=(k<12?k:33-k)/4,lo=Math.floor(f)
+  return [mix(roots[lo],roots[lo+1],f-lo),mix(knuckle[lo],knuckle[lo+1],f-lo)-.007,
+    (k<12?.0089:-.0089)-.0005]
+})
+function webIndex(i:number,j:number){
+  if(i===0&&j>=12)return 24+j
+  if(i===3&&j<=7)return 12+j
+  if(j<=2||j>=16)return 4*i+(j<=2?j:j-18)
+  if(j>=7&&j<=11)return 31-4*i+(j-7)
+  if(j<7)return rimCount+4*i+j-3
+  return rimCount+4*(i-1)+15-j
+}
+const thumbRim=Array.from({length:28},(_,i)=>{
+  const column=i<=4||i>=24?35:i<=10?39-i:i<=18?29:i+11
+  const row=i<=4?17+i:i<=10?21:i<=18?31-i:i<=24?13:i-11
+  return row*rimCount+column
+})
+
 // Articulation is in hand coordinates. Palm heels contact first on the left,
 // then the right. The distal pads rotate into contact over the following 90ms.
 export function palm(c:Frame,d:number,glove:P=[d*.19,.027,.004]){
@@ -103,14 +135,14 @@ export class AlmaBody extends Mesh<BufferGeometry,MeshStandardMaterial>{
     this.geometry.setAttribute('normal',make())
     this.geometry.setAttribute('color',make())
   }
-  private ring(cols:number,rows:number,fn:(a:number,v:number)=>Vertex){
+  private ring(cols:number,rows:number,fn:(a:number,v:number)=>Vertex,thumbOpening=false){
     const offset=this.n
     for(let i=0;i<=rows;i++)for(let j=0;j<cols;j++){
       const {p,value}=fn(j*TAU/cols,i/rows)
       const k=this.n++
       this.xyz.set(p,3*k)
       this.colors.fill(value,3*k,3*k+3)
-      if(!i)continue
+      if(!i||thumbOpening&&i>13&&i<=21&&j>=29&&j<35)continue
       const d=j+1===cols?k+1-cols:k+1,b=d-cols,a=k-cols
       const ii=this.index
       ii[this.written++]=a;ii[this.written++]=b;ii[this.written++]=k
@@ -127,19 +159,41 @@ export class AlmaBody extends Mesh<BufferGeometry,MeshStandardMaterial>{
       this.normals[m]=nx/len;this.normals[m+1]=ny/len;this.normals[m+2]=nz/len
     }
   }
-  private sleeve(a:P,b:P,w1:number,w2:number,side:number,finish?:(a:number)=>P){
+  private fingertip(width:number){
+    const tip=this.n++,start=tip-width
+    const avg=(buffer:Float32Array,axis:number)=>{
+      let total=0
+      for(let k=start;k<tip;k++)total+=buffer[3*k+axis]
+      return total/width
+    }
+    for(let d=0;d<3;d++){
+      this.xyz[3*tip+d]=avg(this.xyz,d)
+      this.colors[3*tip+d]=avg(this.colors,d)
+    }
+    const x=avg(this.normals,0),y=avg(this.normals,1),z=avg(this.normals,2)
+    const length=Math.hypot(x,y,z)||1
+    this.normals.set([x/length,y/length,z/length],tip*3)
+    for(let j=0;j<width;j++){
+      this.index[this.written++]=start+j
+      this.index[this.written++]=start+(j+1)%width
+      this.index[this.written++]=tip
+    }
+  }
+  private sleeve(a:P,b:P,w1:number,w2:number,side:number,joint:(s:number)=>P,finish?:(a:number)=>P){
     const axis=unit(sub(b,a)),u=unit(cross([0,0,1],axis)),v=cross(axis,u)
-    this.ring(finish?46:22,21,(s,t)=>{
+    this.ring(rimCount,21,(s,t)=>{
       const middle=lerp(a,b,t),fold=sin(t*19.7+3.41*sin(s)+.8*side)
       const pressure=bell((t-(finish?.23:.77))/.22)
       const cuff=finish&&t>.68
       const radius=mix(w1,w2,t)*(1+.046*fold+.059*pressure*sin(t*34+1.74*sin(s*3))+.05*sin(s*5+t*2))
-      const q=plus(plus(middle,u,radius*cos(s)),v,radius*sin(s))
+      const section=plus(plus(middle,u,radius*cos(s)),v,radius*sin(s))
+      const blend=finish?ease(.24,0,t):ease(.71,1,t)
+      const q=blend?lerp(section,joint(s),blend):section
       const wet=.5+.5*sin(7*s+2.7*t+2.1*sin(s*3-t*4))
       const value=cuff?t>.91?.187:t>.81?.205:.062:(.23+.065*fold-.049*pressure-.079*wet)
       if(!finish)return {p:q,value}
       // Match the exact ring of the heel instead of crossing two tubes.
-      const theta=(s-.5*PI)*side
+      const theta=(s-11*TAU/rimCount)*side
       const rim=finish(theta)
       const at=ease(.63,1,t)
       return {p:lerp(q,rim,at),value:t>.96?.242:t>.89?.18:value}
@@ -152,8 +206,10 @@ export class AlmaBody extends Mesh<BufferGeometry,MeshStandardMaterial>{
     const z=wrist[2]-.42-.14*c.settle-.31*h.load
     const elbow=lerp([wrist[0]+d*.171,wrist[1]-.339,z],
       [target.hinge[0]*(1-z),target.hinge[1]*(1-z),z],c.settle)
-    this.sleeve(shoulder,elbow,.157,.121,d)
-    this.sleeve(elbow,h.point(0,-.046,-.013),.112,.065,d,a=>{
+    const axis=unit(sub(wrist,shoulder)),side=unit(cross([0,0,1],axis)),crease=cross(axis,side)
+    const fold=(s:number)=>plus(plus(elbow,side,.129*cos(s)),crease,.115*sin(s))
+    this.sleeve(shoulder,elbow,.157,.121,d,fold)
+    this.sleeve(elbow,h.point(0,-.046,-.013),.112,.065,d,fold,a=>{
       const u=sin(a)
       return h.point(.017*u,-.046-.0026*u-.0011*sq(u),-.013+.0115*cos(a))
     })
@@ -164,7 +220,8 @@ export class AlmaBody extends Mesh<BufferGeometry,MeshStandardMaterial>{
       p[2]=min(p[2],c.glassZ-.00023)
       return {p,value:value*(1-.19*load)+.32*load}
     }
-    this.ring(46,45,(a,v)=>{
+    const heel=this.n,rim=this.n+45*rimCount
+    this.ring(rimCount,45,(a,v)=>{
       const u=sin(a),f=cos(a),y=-.046+.077*v
       const w=.017+.0136*ease(.08,.56,v)-.002*ease(.89,1,v)
       const x=w*u
@@ -173,27 +230,59 @@ export class AlmaBody extends Mesh<BufferGeometry,MeshStandardMaterial>{
         +.73*bell((y-.002+.009*u+.004*u*u)/.00136)
         +.89*bell((x+.006+.6*sq(v-.51)*.1)/.00155)*bell((v-.52)/.24)
       const level=-.013+.011*ease(0,.28,v)-.001*ease(.85,1,v)
-      const r=(.0113+mount+.0012*press-.0024*bell((v-.59)/.162)-.0007*crease)*(1-.9*ease(.88,1,v))
+      const r=.0113+mount+.0012*press-.0024*bell((v-.59)/.162)-.0007*crease
       const thenar=.0032*bell((u+.71)/.32)*bell((v-.43)/.227)
-      const z=level+f*(r+thenar)
-      const p=h.point(x,y-.0026*u-.0011*sq(u)-.0017*ease(.79,1,v),z)
-      return touch(p,(.248+.041*v-.113*crease+.022*mount/.0054+.012*sin(15*u+22*v)*sin(29*v-7*u))*(1-.26*ease(.91,1,v)))
-    })
+      const z=level+f*mix(.0115,r+thenar,ease(0,.068,v))
+      const joint=ease(.565,1,v)
+      const root=webPoints[(Math.round(a*rimCount/TAU)+5)%rimCount]
+      const upper=lerp([x,y-.0026*u-.0011*sq(u)-.015*ease(.54,1,v),z],root,joint)
+      const value=.248+.041*v-.113*crease+.022*mount/.0054+.012*sin(15*u+22*v)*sin(29*v-7*u)
+      return touch(h.point(...upper),mix(value,.264,joint))
+    },true)
+    const web=new Int32Array(12)
     for(let i=-1;i<4;i++){
       const thumb=i===-1
-      this.ring(18,36,(a,phase)=>{
-        const v=1.19*phase-.19
+      const start=this.n
+      const width=thumb?28:18
+      this.ring(width,36,(a,phase)=>{
+        const v=thumb?.11+.89*phase:phase-.061*ease(.31,0,phase)
         const local=h.finger(i,v)
         const crease=bell((v-.363)/.026)+bell((v-.67)/.028)+.53*bell((v-.127)/.03)
         const taper=sqrt(max(.0003,1-sq(max(0,(v-.852)/.148,(-v-.028)/.162))))
         const pad=bell((v-.871)/.123)
         const r=(thumb?.00965+.0028*bell((v-.077)/.28):radii[i])*taper*(1-.18*v+.053*cos(v*5.7*PI)-.055*crease+.054*pad)
-        const w=r*sin(a)*(1+.09*local.press*pad)
+        const palmWeb=thumb?.0039*bell((v-.167)/.198)*ease(-.4,.94,sin(a)):0
+        const w=r*sin(a)*(1+.09*local.press*pad-.064*bell(v/.151))+palmWeb
         const x=local.localX+w*cos(local.a),y=local.localY-w*sin(local.a)
         const z=local.localZ+r*cos(a)*(1+.13*pad)-(thumb?.0049*bell(v/.29):0)
         const nail=ease(.73,.82,v)*(1-ease(.93,.975,v))*ease(-.68,-.87,cos(a))
-        return touch(h.point(x,y,z,thumb),.262+.024*cos(v*12)-.154*crease+.074*nail-.081*bell(v/.134)+.017*sin(a*7+v*22))
+        const shade=.262+.024*cos(v*12)-.154*crease+.074*nail+.017*sin(a*7+v*22)
+        if(thumb){
+          const k=3*(heel+thumbRim[Math.round(a*28/TAU)])
+          const root:P=[this.xyz[k],this.xyz[k+1],this.xyz[k+2]]
+          const xx=x-.0116*bell(v/.462)
+          const tip=h.point(xx,y,z,true)
+          const at=touch(tip,shade-.035*bell(v/.134))
+          const part=ease(0,.373,phase)
+          return {p:lerp(root,at.p,part),value:mix(this.colors[k],at.value,part)}
+        }
+        const root=webPoints[webIndex(i,Math.round(a*18/TAU))]
+        const link=ease(0,.224,phase)
+        return touch(h.point(...lerp(root,[x,y,z],link)),mix(.264,shade,link))
       })
+      this.fingertip(width)
+      // Share both position and normal at each knuckle. This also keeps the
+      // glass-imprint pass and the glove-compression pass in agreement.
+      for(let j=0;j<width;j++){
+        const index=thumb?0:webIndex(i,j)
+        const other=thumb?heel+thumbRim[j]:index<rimCount?rim+(index+rimCount-5)%rimCount:web[index-rimCount]
+        if(!other){web[index-rimCount]=start+j;continue}
+        const a=3*(start+j),b=3*other,n=this.normals
+        const x=n[a]+n[b],y=n[a+1]+n[b+1],z=n[a+2]+n[b+2],len=Math.hypot(x,y,z)||1
+        n[a]=n[b]=x/len
+        n[a+1]=n[b+1]=y/len
+        n[a+2]=n[b+2]=z/len
+      }
     }
   }
   // Only the portions that pass the near surface of the glove need the
@@ -237,7 +326,7 @@ export class AlmaBody extends Mesh<BufferGeometry,MeshStandardMaterial>{
       const tendon=bell((abs(sin(angle))-.6+.39*(1-u))/.162)
       return {p:p(w*sin(angle),y,.021*u+cos(angle)*(.044+.003*tendon)),value:.128+.041*tendon-.071*u-.035*bell((u-.35)/.09)}
     })
-    this.ring(128,58,(s,v)=>{
+    this.ring(128,51,(s,v)=>{
       const y=mix(-.775,-.11,v)+heave-.026*ease(.819,1,v)*cos(s)
       const w=.141-.018*bell((v-.55)/.18)+.021*bell((v-.92)/.093)-.101*ease(.933,1,v)
       const x=w*sin(s),front=cos(s)

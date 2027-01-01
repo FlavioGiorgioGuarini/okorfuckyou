@@ -1,8 +1,18 @@
 import {
   DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat,
-  ShaderMaterial,Vector3
+  ShaderMaterial,Vector2,Vector3
 } from 'three'
-import {rng} from './ink'
+import {clamp,rng,smooth} from './ink'
+
+/** Inertia across S3. The arch closes before the most elastic bridges recoil.
+ * There is no persisted frame sample to go stale after a pause or camera cut. */
+export function archLoad(gape:number,age:number,soft=false){
+  if(soft||age<-.195||age>.82)return [gape,0] as const
+  const touch=smooth((age+.195)/.168)*(1-smooth((age-.37)/.45))
+  const stretch=smooth((age-.027)/.23)
+  const flex=smooth((age-.014)/.096)*(1-smooth((age-.161)/.254))
+  return [clamp(gape*(1-touch)+touch*stretch),flex] as const
+}
 
 // One tile in material space. Mipmaps resolve fine enamel striae and tongue
 // papillae into sheen at distance instead of flicker between consecutive pixels.
@@ -23,6 +33,7 @@ export function wax(){
   return new ShaderMaterial({
     side:DoubleSide,
     uniforms:{
+      drag:{value:new Vector2()},gravity:{value:new Vector3(0,-1,0)},
       pores:{value:tile()},eye:{value:new Vector3()}, clock:{value:0}, gape:{value:0},
       blood:{value:0}, chip:{value:0}, shard:{value:-1}, exposure:{value:0},
     },
@@ -32,6 +43,8 @@ export function wax(){
     #include <clipping_planes_pars_vertex>
     attribute vec4 _surface;
     uniform float clock,gape,shard;
+    uniform vec2 drag;
+    uniform vec3 gravity;
     varying vec4 tissue;
     varying vec3 rest,live,N;
     varying vec2 atlas;
@@ -61,8 +74,19 @@ export function wax(){
       }
       if(tissue.x>4.5&&tissue.x<5.5){
         float film=tissue.w;
-        transformed.x+=.009*sin(clock*2.7+film*6.+tissue.z*2.)*tissue.y;
-        transformed.y-=.009*tissue.y*gape;
+        float pull=smoothstep(.22,.6,drag.x+.21*cos(film*3.1));
+        float axial=tissue.z-.41-.08*sin(film*4.);
+        float core=1.-smoothstep(.0,.32,abs(axial));
+        float rad=(.00046+.00027*cos(film*2.7))*(1.+9.*pow(1.-clamp(tissue.y,0.,1.),5.));
+        // Reduce the cross-section before the break, then gather a meniscus
+        // on the surviving ends. The embedded rings have zero displacement.
+        float knot=1.-smoothstep(.0,.077,abs(abs(axial)-.31*pull));
+        float squeezed=.84*pull*core;
+        float bead=1.77*knot*smoothstep(.47,.95,pull);
+        transformed+=normalize(objectNormal)*rad*(bead-squeezed)*tissue.y;
+        transformed+=gravity*(.012*drag.x+.019*drag.y)*tissue.y;
+        transformed.x+=(.004*sin(clock*2.7+film*6.+tissue.z*2.)+.012*drag.y)*tissue.y;
+        transformed.z+=.017*drag.y*tissue.y;
       }
       if(tissue.x>3.5&&tissue.x<4.5){
         transformed.xy+=vec2(.004,.0015)*sin(clock*4.+atlas.y*6.)*atlas.y;
@@ -80,6 +104,7 @@ export function wax(){
     uniform sampler2D pores;
     uniform vec3 eye;
     uniform float clock,gape,blood,chip,shard,exposure;
+    uniform vec2 drag;
     float sat(float a){return clamp(a,0.,1.);}
     float bell(float v){return exp(-v*v);}
     float shine(vec3 n,vec3 e,vec3 src,float power){
@@ -177,8 +202,8 @@ export function wax(){
         light*=.39+.61*gape+.17*exposure;
       }else{
         float strand=tissue.w;
-        float cut=smoothstep(.33,.51,gape+.22*cos(strand*3.1));
-        if(gape<.035||abs(tissue.z-.41-.08*sin(strand*4.))<.32*cut)discard;
+        float cut=smoothstep(.33,.61,drag.x+.21*cos(strand*3.1));
+        if(max(gape,drag.y)<.035||abs(tissue.z-.41-.08*sin(strand*4.))<.31*cut)discard;
         float meniscus=1.-smoothstep(.41,.999,tissue.y);
         film=.025+.11*meniscus+fres*.57;
         wet=1.1;

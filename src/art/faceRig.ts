@@ -1,4 +1,6 @@
 import { Box3, Group, Mesh, Quaternion, SkinnedMesh, Sphere, Vector3 } from 'three'
+import { SurfaceLoad } from './faceStress'
+import { seatEyes } from './faceAnatomy'
 import { clamp, lerp, type P } from './ink'
 import { type FacialMaterials, paintSurface } from './faceMaterial'
 import { type FacePose } from './faceMotion'
@@ -10,6 +12,7 @@ const scratch=new Vector3()
 type SurfaceSite={index:number,triangle?:[number,number,number,number]}
 // Index the projected triangles once. A cold expression can pin over a
 // hundred sites. Scanning the whole face for each one stalls the first cue.
+const restPositions=new WeakMap<object,import('three').BufferAttribute>()
 const strips=new WeakMap<object,number[][]>()
 const strip=(y:number)=>clamp(Math.floor(30*y)+32,0,63)
 function candidates(mesh:SkinnedMesh,y:number){
@@ -17,7 +20,7 @@ function candidates(mesh:SkinnedMesh,y:number){
   let rows=strips.get(geom)
   if(!rows){
     rows=Array.from({length:64},()=>[])
-    const {index,attributes:{position:p}}=geom
+    const index=geom.index,p=restPositions.get(geom)??geom.attributes.position
     const n=index?.count??p.count
     for(let i=0;i<n;i+=3){
       const a=index?.getX(i)??i,b=index?.getX(i+1)??i+1,c=index?.getX(i+2)??i+2
@@ -33,7 +36,7 @@ function candidates(mesh:SkinnedMesh,y:number){
 // A mark on the steep, curved forehead must stay on the triangle even if the
 // long edges in the light mesh are wider than a staple.
 function projectSkin(mesh:SkinnedMesh,x:number,y:number):SurfaceSite{
-  const {index,attributes:{position:p}}=mesh.geometry
+  const index=mesh.geometry.index,p=restPositions.get(mesh.geometry)??mesh.geometry.attributes.position
   let hit:SurfaceSite|undefined,front=-Infinity
   for(const i of candidates(mesh,y)){
     const a=index?.getX(i)??i,b=index?.getX(i+1)??i+1,c=index?.getX(i+2)??i+2
@@ -118,6 +121,7 @@ export class FacialRig {
   private touched=new Set<string>()
   private pose?:FacePose
   private condyle:Vector3
+  private readonly tension:SurfaceLoad
   private normalized:Record<string,number[]|undefined>={}
 
   constructor(readonly root:Group,materials:FacialMaterials|null){
@@ -125,6 +129,8 @@ export class FacialRig {
     if(!this.skin?.isSkinnedMesh || this.skin.morphTargetInfluences?.length!==60)
       throw Error('Rig facciale non compatibile')
     deepen(this.skin)
+    restPositions.set(this.skin.geometry,this.skin.geometry.attributes.position.clone() as import('three').BufferAttribute)
+    this.tension=new SurfaceLoad(this.skin)
     this.condyle=this.bone('Jaw').position.clone()
     this.anchors=this.skin.userData.anchors
     for(const [name,indices] of Object.entries(this.anchors)){
@@ -150,6 +156,7 @@ export class FacialRig {
         }
       }
     })
+    seatEyes(this.root,this.skin.userData.lod,materials?.parts.Cornee)
     for(const b of this.skin.skeleton.bones)this.rest.set(b.name,b.quaternion.clone())
   }
 
@@ -158,6 +165,7 @@ export class FacialRig {
   apply(s:WorldState,p:FacePose,actions:Record<string,number>,camera:Vector3){
     this.touched.clear()
     this.sampled.clear()
+    this.tension.update(p.tissue,p.strain,p.jaw)
     const dict=this.skin.morphTargetDictionary!, weights=this.skin.morphTargetInfluences!
     for(const key in actions)weights[dict[key]]=actions[key]
     // A blink is solved last. In a squint the moving eyelid already covers part
@@ -200,8 +208,8 @@ export class FacialRig {
     for(const [index,name] of ['L','R'].entries()){
       const dir=2*index-1, bone=this.bone('Eye_'+name)
       const target=eyeAxis.copy(camera).sub(bone.position).normalize()
-      target.x+=p.eyeX+p.act.look[index]+dir*.043*p.warp
-      target.y+=p.eyeY+dir*(.034*p.warp+.009*p.twitch)
+      target.x+=(p.eyeX+p.act.look[index]+dir*.043*p.warp)*(1-p.fixation)
+      target.y+=(p.eyeY+dir*(.034*p.warp+.009*p.twitch))*(1-p.fixation)
       target.normalize()
       bone.quaternion.setFromUnitVectors(forward,target).multiply(this.rest.get(bone.name)!)
       const pupil=this.bone('Pupil_'+name)

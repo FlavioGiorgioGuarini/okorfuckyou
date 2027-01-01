@@ -54,7 +54,7 @@ for(const s of rigFrames(Number(process.argv[2]??10))){
   }
 }
 const data=[...worst.values()].sort((a,b)=>a.gap-b.gap)
-await writeFile(`test-results/130/skin-gap${process.env.RAIL_STRESS==='1'?'-stress':''}${process.env.RAIL_LOD?'-lod'+Number(process.env.RAIL_LOD):''}.json`,JSON.stringify({frames,n,data},null,2))
+await writeFile(`test-results/140/skin-gap${process.env.RAIL_STRESS==='1'?'-stress':''}${process.env.RAIL_LOD?'-lod'+Number(process.env.RAIL_LOD):''}.json`,JSON.stringify({frames,n,data},null,2))
 for(const row of data.slice(0,12))console.log(row.key,row.gap.toFixed(5),row.room,row.state,row.time.toFixed(3))
 console.log(frames,'poses',n,'tested vertices')
 if(data.some(row=>row.gap<0))process.exitCode=1

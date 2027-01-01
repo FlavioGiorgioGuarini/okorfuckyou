@@ -1,13 +1,15 @@
 import {
-  Bone,Group,ShaderMaterial,Skeleton,SkinnedMesh,Vector3,type PerspectiveCamera
+  Bone,Group,ShaderMaterial,Skeleton,SkinnedMesh,Vector3,type PerspectiveCamera,type Texture
 } from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import type {WorldState} from '../world'
 import type {Shot} from './cinema'
-import type {RailTravel} from './placePlan'
+import {places,type RailTravel} from './placePlan'
 import {Player,ramp,span,wardrobe,type Pose} from './castMotion'
 import {Threshold,fenceX,spindle} from './castSet'
-import {robe,Footfalls} from './castLight'
+import {robe,Footfalls,knuckles,fitBeard,tailorWard} from './castLight'
+import {SumpLever,wardPose,filterGrip} from './castBay'
+import {WardSupports} from './castSupport'
 
 const {PI,sin,min,max,cos}=Math
 const slots=Array.from({length:14},(_,i)=>i)
@@ -120,23 +122,32 @@ export class Cast extends Group{
   readonly people:Player[]=[]
   private readonly set=new Threshold()
   private readonly steps=new Footfalls()
+  private readonly lever=new SumpLever()
+  private readonly supports=new WardSupports()
+  private ward=false
+  private fence=false
   private closed=false
   constructor(sourceScene?:Group){
     super()
     this.name='Oltre_la_soglia'
     this.visible=false
-    this.add(this.set,this.steps)
+    this.add(this.set,this.steps,this.lever,this.supports)
     const asset=sourceScene?Promise.resolve({scene:sourceScene}):new GLTFLoader().loadAsync(import.meta.env.BASE_URL+'art/cast.glb')
     this.ready=asset.then(({scene})=>{
       const source=scene.getObjectByName('Ward') as SkinnedMesh
       if(!source?.skeleton||source.morphTargetInfluences?.length!==5)throw new Error('Armatura dei superstiti incompleta')
       const mesh=(name:string)=>scene.getObjectByName(name) as SkinnedMesh
+      if(!this.closed){
+        fitBeard(source,mesh('Token8'))
+        tailorWard(source)
+      }
       if(!this.closed)for(const [id,part] of wardrobe.entries()){
         const tree=source.skeleton.bones[0].clone(true)
         const bones=source.skeleton.bones.map(b=>tree.getObjectByName(b.name) as Bone)
         const rig=new Skeleton(bones,source.skeleton.boneInverses)
         const material=robe(id)
         const attach=(original:SkinnedMesh)=>{
+          knuckles(original)
           const item=new SkinnedMesh(original.geometry,material)
           item.name=original.name
           item.bind(rig,original.bindMatrix)
@@ -161,6 +172,14 @@ export class Cast extends Group{
       ;(source.material as ShaderMaterial).dispose()
     })
   }
+  derma(map:Texture|undefined){
+    if(!map)return
+    for(const a of this.people){
+      const u=(a.body.material as ShaderMaterial).uniforms
+      u.derma.value=map
+      u.mapped.value=1
+    }
+  }
   private play(id:number,p:Pose,reverse=false){
     const actor=this.people[id]
     if(p.opacity<=.001||p.z>-.69&&!reverse)return
@@ -170,14 +189,37 @@ export class Cast extends Group{
     u.reveal.value=p.opacity
     u.focus.value=p.focus??0
     u.flip.value=reverse?-1:1
-    this.steps.addSteps(actor,p.opacity,reverse)
+    u.deck.value=p.floor
+    u.grille.value=Number(this.fence)
+    if(this.ward)u.lamp.value.fromArray(places[id].lamp)
+    else u.lamp.value.set(-5.4,.56,-7.41)
+    const seed=wardrobe[id][9]
+    const blink=(p.t+seed*3.192)%(3.34+seed*.91)
+    const close=span(blink,.073,.136,.171,.296)
+    u.expression.value.set(close,p.look+.129*sin(4*p.t+seed),p.dip,p.flinch??.11)
+    if(!p.recline&&!p.aerial)this.steps.addSteps(actor,p.opacity,reverse,u.lamp.value)
   }
   draw(s:WorldState,c:Shot|undefined,camera:PerspectiveCamera,rail:RailTravel){
-    this.visible=!!c&&this.people.length===15&&(!c.lost||c.reverse)
-    if(!this.visible||!c)return
-    const t=c.t,deck=-3.584*rail.vertical
+    const ward=!c&&(s.phase==='play'||s.phase==='result')
+    this.ward=ward
+    this.fence=!!c?.mixed
+    this.visible=this.people.length===15&&(ward||!!c&&(!c.lost||c.reverse))
+    this.lever.visible=this.visible&&ward&&s.stage===1
+    this.supports.visible=false
+    if(!this.visible)return
+    const deck=-3.584*rail.vertical
     this.steps.count=0
     for(const a of this.people)a.frame.visible=false
+    if(ward){
+      this.set.visible=false
+      if(this.lever.visible)this.lever.position.copy(filterGrip(s))
+      const pose=wardPose(s,deck)
+      this.play(s.stage,pose)
+      this.supports.draw(s,pose,this.people[s.stage],deck)
+      return
+    }
+    if(!c)return
+    const t=c.t
     this.set.draw(c,deck)
     if(c.reverse)this.play(14,runner(t,-3.72*rail.vertical,camera.position.z),true)
     else if(c.live){

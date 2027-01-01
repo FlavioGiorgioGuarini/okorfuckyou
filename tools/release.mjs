@@ -9,6 +9,7 @@ const allowed=/^(?:index\.html|mark\.svg|(?:art|sound|vision|assets|licenses)\/(
 const version=JSON.parse(await readFile('package.json')).version
 const gallery=['bite','eye','fall','plate','palms','double','reverse']
 const required=new Set(['art/alma/alma.glb','art/alma/alma-derma.webp','art/cast.glb',
+ 'art/v6/carter.glb','art/v6/fasce.glb',
  'art/v5/derma-2048.png','art/v5/jaws.glb','sala/index.html',
  ...['sala.css','sala.js','catalogo.js',...gallery.flatMap(key=>
    ['-prima.jpg','-dopo.jpg','-hd.mp4','-uhd.mp4'].map(suffix=>key+suffix))].map(file=>'sala/v130/'+file)])
@@ -22,6 +23,12 @@ for(const path of (await readdir('dist',{recursive:true})).sort()){
  if(path.startsWith('sala/')&&/\.(?:html|css|js)$/.test(path))
    assert.doesNotMatch(data.toString('utf8'),/https?:\/\/|localhost|\/Users\/|test-results|file:\/\/|getUserMedia|mediaDevices/i)
  current[path]=digest(data)
+}
+// The 1.3 candidate did not deploy. Keep its gallery verbatim and never
+// request its unpublished entry bundle from the active Pages deployment.
+const archive=JSON.parse(await readFile('releases/candidates/1.3.0.json'))
+for(const [path,hash] of Object.entries(archive)){
+ if(!path.startsWith('assets/')&&path!=='index.html')assert.equal(current[path],hash,path+' changed')
 }
 for(const path of required)assert.ok(current[path],'File mancante '+path)
 for(const [folder,n] of [['v1',19],['v2',28],['v3',82]]){

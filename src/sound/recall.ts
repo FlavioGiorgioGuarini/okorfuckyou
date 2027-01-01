@@ -48,6 +48,10 @@ export class CutClock {
     return this.seconds
   }
 
+  get onMaster() {
+    return this.mode==='audio'
+  }
+
   get waiting() {
     return this.mode==='waiting'
   }

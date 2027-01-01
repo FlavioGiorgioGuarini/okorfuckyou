@@ -1,5 +1,7 @@
 import { Mesh, Sphere, Vector3, type DataTexture } from 'three'
-import { Ink, clamp, lerp, mix, pigment, plus, rng, smooth, type P } from './ink'
+import { Ink, clamp, lerp, mix, pigment, plus, rng, smooth, sub, type P } from './ink'
+import { innerMargin } from './faceAnatomy'
+import { ligament,puncture,tornThread } from './faceThread'
 import { stitch } from './verdict'
 import type { WorldState } from '../world'
 import type { FacialMaterials } from './faceMaterial'
@@ -8,7 +10,7 @@ import type { FacialRig } from './faceRig'
 import { shackle } from './chains'
 
 const {sin,cos,abs,min,max,PI}=Math
-const wire=0,steel=1,plasma=2,clot=3,clear=4,shine=5
+const wire=0,steel=1,plasma=2,clot=3,clear=4,shine=5,skin=6
 const advance=(a:P,d:number):P=>[a[0],a[1],a[2]+d]
 const point=(i:number,top:boolean)=>(i+.5+(top?.081:-.081))/14
 export const personAtStitch=Array.from({length:14},(_,i)=>stitch.indexOf(i))
@@ -49,33 +51,62 @@ export class Tissues {
         brush.stain=wire
         brush.line(base,tip,.002+.003*(1-u),.011+random()*.028,.0004)
       }
+      const open=1-g.skin.morphTargetInfluences![g.skin.morphTargetDictionary!['AU43_Blink_'+tag]]
+      const swell=(.0023+.0041*p.crying+.002*p.act.press)*open
       for(const upper of [true,false]){
         const row=g.curve((upper?'EyeHigh':'EyeLow')+tag)
+        let inside=innerMargin(row[0],upper,0,open)
+        // The rim turns inward to form the back face of the eyelid. Separate
+        // the waterline from the lashes and let the two margins meet in a blink.
         for(let i=1;i<row.length;i++){
-          const a=advance(row[i-1],.008),b=advance(row[i],.008)
+          const u=i/(row.length-1)
+          const a=row[i-1],b=row[i]
+          const next=innerMargin(b,upper,u,open)
+          brush.stain=skin
+          brush.quad(a,b,next,inside,upper?.038:.15)
           brush.stain=wire
-          brush.tube(a,b,upper?.009:.006,.009,upper?.009:.006,4)
-          if(!upper){
+          const taper=.6+.4*sin(PI*u)
+          const rim=upper?.0065:.0047
+          brush.tube(advance(a,.003),advance(b,.003),rim,.014,rim*taper,4)
+          if(open>.06){
             brush.stain=clear
-            brush.line(advance(a,.008),advance(b,.008),.0014,.086)
+            const width=upper?.0019*open:swell
+            brush.tube(inside,next,width,upper?.09:.27,width*(.84+.24*taper),5)
           }
+          inside=next
         }
       }
-      const open=1-g.skin.morphTargetInfluences![g.skin.morphTargetDictionary!['AU43_Blink_'+tag]]
-      // A real rim catches the moving service lamp. No floating glints on
-      // the eyeball when the lid closes or the head changes direction.
-      if(open>.13) {
-        const corner=g.at('EyeLow'+tag,dir<0?.93:.07)
+      // A fleshy recessed tear duct, folded over the inner corner of the eye.
+      if(open>.105){
+        const u=dir<0?.93:.07
+        const base=g.at('EyeLow'+tag,u)
+        const top=g.at('EyeHigh'+tag,u)
+        const mid=lerp(base,top,.314)
+        const crease=plus(mid,[-dir*.013,.002,.003])
+        const tip=plus(mid,[dir*.007,-.004,.003])
+        brush.stain=skin
+        brush.tube(crease,tip,.004*open,.139,.012*open,7)
+        brush.tube(tip,lerp(base,top,.526),.012*open,.087,.001,7)
         brush.stain=clear
-        brush.tube(advance(corner,.011),advance(plus(corner,[.018*dir,.003,0]),.012),.008*open,.116,.015*open,8)
-        const swell=.0045+.0061*p.crying+.003*p.act.press
-        brush.stain=clear
-        let a=advance(g.at('EyeLow'+tag,.109),.009)
-        for(let n=1;n<=10;n++){
-          const b=advance(g.at('EyeLow'+tag,.109+.078*n),.01)
-          brush.tube(a,b,swell*open,.301+.101*Math.sin(n*.66),swell*.73*open,8)
-          a=b
+        brush.tube(advance(crease,.005),advance(tip,.012),.002*open,.29,.003*open,5)
+      }
+      // The lower roll uses coordinates of the cheek, not the mobile rim.
+      // Its crease deepens on the crushed side of the S6 grille.
+      const squeeze=dir>0?p.tissue.bar:0
+      let below:P|undefined,peak:P|undefined
+      for(let j=0;j<=12;j++){
+        const u=j/12,x=dir*(.178+.315*u)
+        const y=.047+.081*(2*u-1)**2+.035*u+.007*dir
+        const k=sin(u*PI)
+        const a=g.onSkin('furrow'+tag+j,x,y,.003)
+        const b=g.onSkin('fold'+tag+j,x,y+.015,.004)
+        if(below&&peak){
+          brush.stain=skin
+          brush.line(below,a,.003+.003*squeeze,.049,.004*k)
+          brush.tube(peak,b,.002+.003*k,.171,.002+k*(.006+.004*squeeze),4)
         }
+        below=a
+        peak=b
       }
       const scarStart=dir<0?.224:.476
       let current=g.onSkin('scar'+tag,scarStart*dir,.936,.003)
@@ -170,39 +201,37 @@ export class Tissues {
       const current=s.phase==='result'&&s.stage===index
       const time=p.cutAge
       const mark=current&&time>=0
-      const pressure=current?smooth((time+.173)/.174)*(1-smooth(max(0,time)/.59)):0
+      const pressure=current?p.tissue.cinch:0
       const snap=mark ? max(0,1-time/(s.reduced?1.06:.71))**3*(s.reduced?.12:1):0
       const tension=clamp(.32*p.grief+.46*p.jaw+.25*p.strain+.65*pressure+.374*Number(index<s.deaths+s.saves))
-      if(pressure>0){
-        const compression=.014*pressure
-        a[1]-=compression;b[1]+=compression
-        a[2]+=.017*pressure;b[2]+=.013*pressure
-      }
       const fresh=cut && (current||index===s.deaths+s.saves-1)
       if(current&&!cut){
         brush.stain=clear
-        const tighten=s.reduced?p.focus.heal:pressure
+        const tighten=s.reduced?max(p.focus.heal,pressure):pressure
         const upper=g.at('Upper',point(j,true)),lower=g.at('Lower',point(j,false))
         for(const [anchor,lip] of [[a,upper],[b,lower]]){
           const q=advance(lerp(anchor,lip,.86*tighten),.013)
           brush.tube(anchor,q,.008*tighten,.66,.003*tighten,5)
         }
       }
-      for(const anchor of [a,b]){
-        const radius=.015+recall*.015+.006*Number(cut)
-        brush.stain=cut?(fresh?plasma:clot):wire
-        brush.disc(anchor,radius,radius*1.15,cut?-(fresh?.72:.22)-recall*.33:.012,8)
-        brush.stain=recall?shine:wire
-        brush.disc(advance(anchor,.004),radius*.51,radius*.61,recall?.96:.005,6)
+      const k=smooth(count-j)
+      for(const top of [true,false]){
+        if(!top&&k<.32)continue
+        const anchor=top?a:b
+        const row=top?'AnchorTop':'AnchorBottom',f=point(j,top)
+        const along=sub(g.at(row,f+.022),g.at(row,f-.022))
+        const radius=(.014+recall*.012+.006*Number(cut))*(top?1:smooth((k-.32)/.4))
+        const freshBlood=cut?-(fresh?.54:.113)-recall*.28:.053+pressure*.24
+        puncture(brush,anchor,along,sub(a,b),radius,pressure,
+          freshBlood,cut?(fresh?plasma:clot):skin,recall)
       }
+      const end=lerp(a,b,k)
+      const sag=.044*(1-tension)+.006*sin(p.t*3.43+j)*p.micro*p.breath
+        +.012*sin(p.elapsed*19+j*.77)*p.attack.rattle
+      const recoil=current&&!cut?.13*snap+.026*p.tremor:0
+      const center=plus(lerp(a,end,.49),[sag*.41,-sag*.27,(.109-.029*tension)*k+recoil])
+      const m=advance(center,max(0,g.at('Upper',(j+.5)/14)[2]+.051-center[2]))
       if(!cut) {
-        const k=smooth(count-j)
-        const end=lerp(a,b,k)
-        const sag=.044*(1-tension)+.008*sin(p.t*3.43+j)*p.micro
-          +.012*sin(p.elapsed*19+j*.77)*p.attack.rattle
-        const recoil=current?.13*snap+.026*p.tremor:0
-        const center=plus(lerp(a,end,.49),[sag*.41,-sag*.27,(.109-.029*tension)*k+recoil])
-        const m=advance(center,max(0,g.at('Upper',(j+.5)/14)[2]+.051-center[2]))
         let last=a
         brush.stain=wire
         for(let i=1;i<=5;i++){
@@ -212,16 +241,23 @@ export class Tissues {
         }
         brush.tube(a,plus(a,[.022,.013,.016]),.009,.025,.004,5)
       } else {
-        const arc=(.016+.014*p.level/5)*p.micro
+        const arc=(.011+.008*p.level/5)*p.micro*p.breath
         const v=sin(p.t*3.17+j+.24*p.breath)*arc
         const whip=index===2?.178:0
         const scarShift=index===6?-.034:index===10?.061:0
         const tornEnd=.019+.055*random()
-        const q=plus(a,[.011+scarShift+v+(.091+whip)*snap,.012-tornEnd*.62+.163*snap,.039+.112*snap])
-        const w=plus(b,[-.017-v+scarShift-(.079+whip)*snap,-tornEnd-.072*snap,.049])
+        const q=plus(plus(a,gravity,tornEnd*.61),[.011+scarShift+v+(.091+whip)*snap,.012+.11*snap,.039+.112*snap])
+        const w=plus(plus(b,gravity,tornEnd),[-.017-v+scarShift-(.079+whip)*snap,-.072*snap,.049])
         brush.stain=wire
-        brush.tube(a,q,.008,.01,.004,5)
-        brush.tube(b,w,.008,.01,.004,5)
+        for(const top of [true,false]){
+          const thread=tornThread(a,b,m,top,mark?time:3,gravity,top?q:w,s.reduced)
+          let last=top?a:b
+          for(let n=1;n<=5;n++){
+            const t=n/5,now=thread(t)
+            brush.tube(last,now,.0085-.004*(t-.2),.009,.0085-.004*t,5)
+            last=now
+          }
+        }
         brush.stain=fresh?plasma:clot
         for(const [anchor,dir] of [[a,1],[b,-1]] as const) {
           const lip=g.at(dir>0?'Upper':'Lower',point(j,dir>0))
@@ -250,7 +286,12 @@ export class Tissues {
         brush.stain=fresh?plasma:clot
         brush.tube(b,bend,.011,fresh?-.47:-.14,.005,6)
         brush.tube(bend,drop,.005,fresh?-.41:-.11,.0015,6)
-        if(pooled)brush.disc(drop,.003,.006,fresh?-.69:-.21,8)
+        if(pooled){
+          const thick=fresh?.005:.003
+          const bead=plus(drop,gravity,thick)
+          brush.tube(drop,bead,.0015,fresh?-.51:-.124,thick,6)
+          brush.tube(bead,plus(bead,gravity,thick),thick,fresh?-.41:-.11,.0004,6)
+        }
         if(mark&&time<1.46&&!s.reduced){
           brush.stain=plasma
           const count=s.reaction?.pair?17:9
@@ -289,38 +330,41 @@ export class Tissues {
     if(p.jaw>.079||s.event?.kind==='bite'){
       const surge=s.event?s.event.age-s.event.impact:-1
       const bite=s.event?.kind==='bite'
-      const retract=clamp((surge+.101)/.14)
-      for(const [u,limit,offset] of [[.157,.19,.021],[.554,.324,-.049],[.794,.214,.024]]){
+      for(const [u,limit,offset,lag] of [[.157,.19,.021,.016],[.554,.324,-.049,.077],[.794,.214,.024,.044]]){
         const a=advance(g.at('Upper',u),.006)
         const b=advance(g.at('Lower',u+offset),.006)
         const d=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])
-        const tension=smooth((d-limit+.043)/.112)
-        const tear=bite?max(retract,tension):tension
-        const k=smooth((d-.057)/.11)*(1-.18*tear)
+        const {tear,neck,size:k,tension}=ligament(d,limit,bite,lag,surge,s.reduced)
+        if(k<.002)continue
         const shear=s.reaction?.dead&&s.stage===10?.061*p.amount:0
-        const mid=plus(plus(lerp(a,b,.41+.078*sin(p.t*1.32+u*5)),gravity,.018+.022*tension),
-          [.009*cos(p.t*3.1+u)+shear+.026*p.attack.rattle,0,.004])
+        const flutter=p.micro*p.breath
+        const mid=plus(plus(lerp(a,b,.41+.078*flutter*sin(p.t*1.32+u*5)),gravity,.018+.022*tension),
+          [.009*flutter*cos(p.t*3.1+u)+shear+.026*p.attack.rattle,0,.004])
         brush.stain=clear
-        const color=.175+.035*sin(5*p.t+u)
-        const neck=k*(1-tear)*.00072
+        const color=.175+.035*flutter*sin(5*p.t+u)
         const curve=(x:number)=>lerp(lerp(a,mid,x),lerp(mid,b,x),x)
         const top=curve(.47-.408*tear)
         const low=curve(.47+.431*tear)
         for(const [root,end,t] of [[a,top,0],[b,low,1]] as const){
           const arc=curve(t===0?.241-.212*tear:.74+.211*tear)
-          brush.tube(root,arc,.0022*k,color,neck+.00041,5)
-          brush.tube(arc,end,neck+.00041,color,neck+.00023,5)
+          brush.tube(root,arc,.0037*k,color,neck+.00083,5)
+          brush.tube(arc,end,neck+.00083,color,neck+.00021,5)
         }
         const bead=k*(.00082+.0026*tear)
-        brush.disc(top,bead,bead*1.3,color,6)
-        if(tear>0)brush.disc(low,bead*.87,bead*1.5,color,6)
+        if(tear>0)for(const point of [top,low]){
+          const drop=plus(point,gravity,bead)
+          brush.tube(point,drop,.00041,color,bead,6)
+          brush.tube(drop,plus(drop,gravity,bead),bead,color,.00013,6)
+        }
         if(!s.reduced&&u===.554&&bite&&surge>0&&surge<.411){
           const drift=surge/.411
           const from=advance(lerp(a,b,.543),.04)
           const to=advance(g.at('AnchorBottom',.649),.017)
           const split=lerp(from,to,drift*drift)
           split[2]+=.061*sin(PI*drift)
-          brush.disc(split,.002,.0034,color,7)
+          const fluid=plus(split,gravity,.004)
+          brush.tube(split,fluid,.0004,color,.0035,6)
+          brush.tube(fluid,plus(fluid,gravity,.003),.0035,color,.00031,6)
         }
       }
     }

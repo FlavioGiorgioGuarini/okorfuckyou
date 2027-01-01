@@ -85,6 +85,7 @@ export class Alma extends Group{
   private rig=new AlmaRig()
   readonly grip=this.sister.grip
   readonly ready=this.rig.ready
+  get dermis(){return this.rig.dermis}
   private glass:Mesh<PlaneGeometry,ShaderMaterial>
   constructor(noise:Texture){
     super()

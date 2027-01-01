@@ -19,6 +19,7 @@ import { attackAt,type Attack } from './art/attack'
 import {closureAt,recession,shot,type Closure} from './art/cinema'
 import {Bead} from './art/bead'
 import {Contacts} from './art/contacts'
+import {Assemblies} from './art/assemblies'
 import {Cast} from './art/cast'
 import {Alma} from './art/alma'
 import { Aftermath } from './art/aftermath'
@@ -53,6 +54,7 @@ export class World {
   private mask = new Mask(this.noise)
   private double = new Mask(this.noise,true)
   private cast = new Cast()
+  private assemblies=new Assemblies()
   private chains = new Chains()
   private gloves = new Gloves(this.noise)
   private tunnel = new Corridor(this.noise)
@@ -77,7 +79,7 @@ export class World {
   }
   private uniforms={
     tDepth:{value:this.target.depthTexture},center:{value:new Vector2(.5,.5)},
-    grille:{value:new Vector2()},cinema:{value:0},grain:{value:1},detailed:{value:0},iris:{value:0},focus:{value:0},
+    cinema:{value:0},grain:{value:1},detailed:{value:0},iris:{value:0},focus:{value:0},
     tDiffuse:{value:this.target.texture},resolution:{value:new Vector2(1,1)},
     kick:{value:0},bass:{value:0},high:{value:0},time:{value:0},fade:{value:0},
   }
@@ -99,7 +101,8 @@ export class World {
     if(this.renderer.extensions.has('EXT_color_buffer_float'))this.target.texture.type=HalfFloatType
     this.lighting=new Lighting(this.renderer,this.scene)
     this.double.visible=false
-    this.scene.add(this.tunnel,this.mask,this.chains,this.double,this.bead,this.cast)
+    this.mask.add(this.assemblies.throat)
+    this.scene.add(this.assemblies.bearing,this.tunnel,this.mask,this.chains,this.double,this.bead,this.cast)
     this.close.position.z=1
     this.glass.add(this.alma,this.contacts)
     this.foreground.add(this.gloves,this.alma.grip,this.aftermath,this.prologue)
@@ -129,7 +132,7 @@ export class World {
     })
     this.post.add(new Mesh(new PlaneGeometry(2,2),material))
     this.resize()
-    this.ready=Promise.all([this.mask.ready,this.double.ready,this.alma.ready,this.cast.ready]).then(()=>{this.modelsReady=true})
+    this.ready=Promise.all([this.mask.ready,this.double.ready,this.alma.ready,this.cast.ready,this.assemblies.ready]).then(()=>{this.cast.derma(this.alma.dermis);this.modelsReady=true})
   }
 
   get motion(){return this.chains.motion}
@@ -213,6 +216,7 @@ export class World {
     }
     const strike=s.strike??attackAt(s)
     this.tunnel.draw(s,this.target.height,cut)
+    this.assemblies.draw(s)
     this.chains.update(this.mask,this.mask.anchors,strike,s.reduced?0:s.time,s,this.tunnel.rail)
     this.bead.draw(s,this.chains)
     this.mask.mouthView(s,cam)
@@ -233,9 +237,6 @@ export class World {
     this.contacts.draw(s,cam.aspect,this.gloves)
     this.aftermath.draw(s,cut,cam.aspect)
     const u=this.uniforms
-    const impact=s.event?.kind==='eye'?s.event:undefined
-    const age=impact?impact.age-impact.impact:0
-    u.grille.value.set(impact?strike.taut:0,1.3*smooth((age-.29)/.95))
     u.center.value.set(.5-.5*cam.projectionMatrix.elements[8],.5-.5*cam.projectionMatrix.elements[9])
     u.detailed.value=Number(s.quality>=(this.cinema?.94:.74))
     u.iris.value=lens.iris
@@ -260,12 +261,16 @@ export class World {
       renderer.setRenderTarget(this.target)
       renderer.clear()
       renderer.render(this.scene,this.camera)
-      this.cast.visible=false
+      this.cast.draw(s,cut,cam,this.tunnel.rail)
       this.alma.draw({...s,phase:'ending',deaths:0,progress:.075},cam.aspect,this.gloves.cuffs)
       renderer.render(this.glass,this.close)
       this.alma.draw(s,cam.aspect,this.gloves.cuffs)
       this.target.scissorTest=false
-      this.double.visible=false
+      this.double.visible=s.event?.kind==='double'||!!cut?.echo
+      if(this.double.visible){
+        this.double.draw({...s,time:s.time+.371})
+        this.double.look(cam.position)
+      }
       this.primed=true
     }
     renderer.setRenderTarget(this.target)
@@ -286,6 +291,7 @@ export class World {
   dispose() {
     this.canvas.removeEventListener('webglcontextlost',this.invalidateTarget)
     this.lighting.dispose()
+    this.assemblies.release()
     this.cast.release()
     this.alma.dispose()
     this.mask.release()

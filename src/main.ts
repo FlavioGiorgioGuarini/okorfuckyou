@@ -7,6 +7,7 @@ import {Sound} from './audio'
 import {FramePacer} from './pacing'
 import {Sequence, plan, type EventFrame} from './events'
 import {recallTime} from './sound/recall'
+import {Presentation} from './sound/presentation'
 import {resolve,ledger,people,epilogue,callback,type Verdict,type Answer} from './story'
 import {needle,music} from './cues.json'
 import {Director,CutSkip,reels} from './director'
@@ -20,6 +21,8 @@ const scene=el('scene'),guide=el('guide'),hint=el('hint'),error=el('error')
 const bar=el('bar').firstElementChild as HTMLElement
 const pad=(n:number)=>String(n).padStart(2,'0')
 const sound=new Sound(),gate=new Gate(),pacer=new FramePacer()
+const display=new Presentation()
+let nextAlarm=-1,alarm:number|undefined
 let sequence:Sequence|undefined
 let current:EventFrame|undefined
 let entryStart=0,loaded=false,presented=false,unavailable=false,inputSince=0
@@ -66,6 +69,7 @@ preset.onchange=()=>{
   maxQuality=cinema?1:Number(preset.value)
   world?.film(cinema)
   quality=maxQuality
+  display.reset()
   pacer.reset()
   last=frames=measured=stableWindows=0
 }
@@ -111,6 +115,8 @@ function heading(){
   el('seams').innerHTML=people.map((_,i)=>'<i class="'+(data.torn.includes(i)?'torn':i<(phase==='intro'?stitches:history.length)?'tied':'')+'"></i>').join('')
 }
 function change(next:WorldState['phase'],restore=false){
+  stopAlarm()
+  display.release()
   inputSince=performance.now()
   if(next==='entry')entryStart=7
   phase=next;age=restore?resumeAge:next==='entry'?entryStart:0
@@ -177,8 +183,14 @@ function change(next:WorldState['phase'],restore=false){
       document.body.dataset.arrival=age<.76?'contact':'memory'
       ending=epilogue(history)
       finalTrack=16+['Pacifist','Neutral','Genocide'].indexOf(ending.win)
-      if(!restore)sound.play(finalTrack)
       lastCard=-1
+      if(!restore){
+        sound.play(finalTrack)
+        // Book the first name in the contact frame itself. Its onset may
+        // precede the next rAF on an overloaded software renderer.
+        sound.cinematic(0,data.torn)
+      }
+      memory(age)
       break
     }
     case 'replay':
@@ -233,6 +245,7 @@ function frame(found:Hand[],now:number){
   if(phase==='calibration'){
     startup=undefined
     const r=gate.calibrate(hands,now)
+    display.sample(now,performance.now(),!r.ready&&hands.length===2&&hands.every(h=>h.gesture==='open'))
     meter(r.progress,r.hint)
     if(r.ready){
       gate.reset(!!resume)
@@ -252,6 +265,8 @@ function frame(found:Hand[],now:number){
     gate.reset(true)
   }else if(phase==='play'||phase==='menu'||phase==='replay'){
     const r=gate.update(hands,now,phase==='play'&&people[stage].pair)
+    const intent=hands.some(h=>h.gesture==='yes'||h.gesture==='no')
+    display.sample(now,performance.now(),!r.choice&&(intent||r.progress>0))
     meter(r.progress,r.hint)
     if(r.choice)choose(r.choice)
   }
@@ -265,6 +280,8 @@ function sync(){
   if(stop!==paused){
     paused=stop;hands=[];last=frames=measured=stableWindows=0
     pacer.reset()
+    display.reset()
+    stopAlarm()
     inputSince=performance.now()
     skip.reset()
     skipLabel.style.setProperty('--held','0')
@@ -317,9 +334,32 @@ function runIntro(){
   const a=i?i-.30:0,b=i===14?14:i+.70
   return (a+(b-a)*Math.min(1,(age-start)/(end-start)))/14
 }
-function memory(){
+function stopAlarm(){
+  if(alarm!==undefined)clearTimeout(alarm)
+  alarm=undefined
+  nextAlarm=-1
+}
+// A delayed rAF need not strand the caption until the next GPU submission.
+// Recheck the audio clock at wake-up. Timers never advance game state or sound.
+function armMemory(index:number){
+  if(index===nextAlarm)return
+  stopAlarm()
+  if(index>=14||paused||phase!=='ending')return
+  const t=sound.recallPosition()
+  if(t===undefined)return
+  nextAlarm=index
+  const due=recallTime(finalTrack,index)
+  alarm=window.setTimeout(()=>{
+    alarm=undefined
+    nextAlarm=-1
+    if(paused||phase!=='ending')return
+    const stamp=sound.recallPosition()
+    if(stamp!==undefined)memory(stamp)
+  },Math.max(4,(due-t)*1000))
+}
+function memory(at:number,lead=0){
   if(!ending)return
-  const card=Math.min(3,Math.floor(age/6))
+  const card=Math.min(3,Math.floor(at/6))
   const from=[0,4,7,11][card],to=[4,7,11,14][card]
   if(card!==lastCard){
     lastCard=card
@@ -328,16 +368,17 @@ function memory(){
     scene.innerHTML=over('Vittoria · '+ending.win+' / '+(card+1)+' di 4')+title(ending.book[0])+lines(ending.book[card+1])+
       '<ol>'+rows.map(v=>'<li class="'+(v.dead?'lost':'')+'"><b>'+v.word+' · '+escape(v.name)+'</b> '+escape(v.memory)+'</li>').join('')+'</ol>'
   }
-  let next=-1
-  // At 30 Hz choose the frame closest to the scheduled onset of each name.
-  // The audio clock, actual scene duration and gesture deadlines stay untouched.
-  const pictured=age+(quality<=.51?1/60:0)
+  // A caption already presented in the same card cannot roll back on a
+  // shorter frame or a transition from the audio to the graphics clock.
+  let next=recall
+  const pictured=at+lead
   for(let i=from;i<to;i++)if(pictured>=recallTime(finalTrack,i))next=i
   if(next!==recall){
     recall=next
     scene.querySelector('li[aria-current]')?.removeAttribute('aria-current')
     if(next>=0)scene.querySelectorAll('li')[next-from].setAttribute('aria-current','step')
   }
+  armMemory(Math.max(from,next+1))
 }
 function advance(){
   const next=sequence?.advance()
@@ -358,7 +399,7 @@ function tick(now:number){
     ?Math.min(dt,1/30,Math.max(0,1.34-rawAge)):dt
   rawAge+=delta
   if(!resume)time+=delta
-  measured+=raw;frames++
+  measured+=raw
   if(phase==='result'&&needsVoice&&cue){
     needsVoice=false
     rawAge=0
@@ -398,9 +439,12 @@ function tick(now:number){
       progress=age/24
       eventState(sequence?.tail(age))
       if(age>=.76&&document.body.dataset.arrival!=='memory')document.body.dataset.arrival='memory'
-      memory()
+      memory(age,display.lead)
     }
   }else if(phase==='calibration'&&startup==='permission'&&age>8)meter(0,'Verifica i permessi di sistema e browser')
+  const start=performance.now()
+  if(active&&!resume&&(phase==='calibration'||phase==='menu'||phase==='play'||phase==='replay')&&
+    display.yieldToCamera(start))return
   const lvl=sound.levels()
   const accent=music.markers.some(b=>Math.abs(lvl.beat%64-b)<.12)
   const reaction=phase==='result'&&cue?reactionPose(cue,age,calm.checked):undefined
@@ -408,6 +452,8 @@ function tick(now:number){
   lastDraw={...data,...lvl,kick:Math.min(1,lvl.kick*(accent?1.12:1)),stage,phase,progress,recall,hands,time,dt:resume?0:delta,quality,reduced:calm.checked,
     reaction,event:current,shotAge:age,introId:director.take.id,variation:director.take.variation,lastWin:director.take.lastWin,previousMask:director.take.previousMask}
   world.render(lastDraw)
+  display.measure(start,performance.now())
+  frames++
   if(loaded&&!presented){
     presented=true
     // First draw may compile the material programs synchronously. Do not

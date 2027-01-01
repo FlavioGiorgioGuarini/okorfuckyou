@@ -160,3 +160,19 @@ test('le arcate e il vestibolo restano dietro la pelle a tutti i LOD',async()=>{
     }finally{release()}
   }
 })
+
+test('la cavità orale si restringe verso la nuca e non perfora gli angoli della mandibola',async()=>{
+  for(const level of [0,1,2]){
+    const {rig,solve,release}=await setup(level)
+    try{
+      solve(frame('play',1,1,1.55))
+      const pos=rig.skin.geometry.attributes.position
+      const inner=rig.skin.userData.zones.cavity as number[]
+      assert.ok(inner.length>50)
+      for(const i of inner){
+        const x=pos.getX(i),z=pos.getZ(i),y=pos.getY(i)
+        assert.ok(z>=-.429+.64*x*x+.29*Math.max(0,-y-.46),'parete posteriore esposta al livello '+level)
+      }
+    }finally{release()}
+  }
+})

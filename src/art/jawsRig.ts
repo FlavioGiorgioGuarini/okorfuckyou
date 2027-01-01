@@ -8,7 +8,7 @@ import type {FacialRig} from './faceRig'
 import type {FacePose} from './faceMotion'
 import {mix,smooth} from './ink'
 import {approach} from './attack'
-import {wax} from './jawsWet'
+import {archLoad,wax} from './jawsWet'
 
 const {sin,PI}=Math
 const clock=(s:WorldState)=>s.phase==='ending'&&s.deaths===14?24*s.progress:
@@ -25,7 +25,12 @@ function makeRoom(rig:FacialRig){
     if(color)color.setXYZ(i,pale,pale,pale)
     const k=smooth((.49-pos.getZ(i))/.23)
     if(!k)continue
-    pos.setXYZ(i,pos.getX(i)*(1+.45*k),pos.getY(i)+k*(pos.getY(i)>.0?0:pos.getY(i)>-.43?.091:-.162),pos.getZ(i)-.61*k)
+    // A flat setback can emerge through the occiput. Taper around the
+    // masseters and slope forward at the mandibular angle.
+    const x=pos.getX(i)*(1+.18*k)
+    const y=pos.getY(i)+k*(pos.getY(i)>-.43?.063:-.079)
+    const back=-.428+.67*x*x+.49*(y+.388)**2+.34*Math.max(0,-y-.46)
+    pos.setXYZ(i,x,y,Math.max(back,pos.getZ(i)-.61*k))
   }
   pos.needsUpdate=true
   if(color)color.needsUpdate=true
@@ -104,6 +109,9 @@ export class Jaws extends Group{
     const u=this.wet.uniforms
     u.clock.value=s.reduced?0:s.time
     u.gape.value=this.openness=p.jaw
+    u.drag.value.set(...archLoad(p.jaw,impact,s.reduced))
+    u.gravity.value.set(0,-1,0)
+    if(this.parent)u.gravity.value.applyQuaternion(this.orientation.copy(this.parent.quaternion).invert())
     u.blood.value=s.deaths===0?0:.24+.76*s.deaths/14
     u.chip.value=mesh.morphTargetInfluences![0]=chip
     u.shard.value=s.reduced?-1:impact

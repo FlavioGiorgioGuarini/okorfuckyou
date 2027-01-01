@@ -152,7 +152,7 @@ export async function sweep(rate=240,opening=false){
 if(process.argv[1]?.endsWith('/rail-sweep.ts')){
   const opening=process.argv.includes('--entry')
   const report=await sweep(opening?480:240,opening)
-  const dest='test-results/130/sweep-intervals'+(opening?'-entry':'')+(process.env.RAIL_LOD?'-lod'+Number(process.env.RAIL_LOD):'')+'.json'
+  const dest='test-results/140/sweep-intervals'+(opening?'-entry':'')+(process.env.RAIL_LOD?'-lod'+Number(process.env.RAIL_LOD):'')+'.json'
   await writeFile(dest,JSON.stringify(report,null,2))
   const {rows,...stats}=report
   const conflicts=rows.filter(v=>!(v.lower>0))

@@ -4,7 +4,8 @@ import {
 } from 'three'
 import { Ink, pigment, rng, smooth, type P } from './ink'
 import { Trestles,shellPoint } from './trestles'
-import { Machinery } from './places'
+import { Machinery,servicePose } from './places'
+import {WardArchitecture} from './wards'
 import { gallery, places, RailTravel, roomPose } from './placePlan'
 import { paintRoom } from './placeMaterial'
 import type { Shot } from './cinema'
@@ -70,9 +71,13 @@ function carve(p: Ink, stage: number) {
     const rod=(a:P,b:P,w:number,c:number,r=w,n=6) => p.tube([wall(a[0]),a[1],a[2]],[wall(b[0]),b[1],b[2]],w,c,r,n)
     // Wet service walk, catwalk rails and recessed fluorescent strips.
     p.stain=2
-    block(2.88+gallery*.5,-3.85,-4,1.63+gallery*.5,.19,4,.28)
+    // The grating continues above a real pit. Keep all bearing plates on
+    // concrete through maximum compression of the corridor shell.
+    const well=[1,2,4,10].includes(stage)
+    const edge=well?7.04:4.51+gallery
+    block((edge+1.25)*.5,-3.85,-4,(edge-1.25)*.5,.19,4,.28)
     p.stain=17
-    block(2.88+gallery*.5,-3.595,-4,1.63+gallery*.5,.011,4,.25)
+    block((edge+1.25)*.5,-3.595,-4,(edge-1.25)*.5,.011,4,.25)
     p.stain=0
     block(1.33,-3.47,-4,.083,.05,4,.77)
     block(7.31,-3.47,-4,.061,.063,4,.82)
@@ -318,6 +323,7 @@ export class Corridor extends Group {
   private module: Ink
   private row: InstancedMesh
   private machinery:Machinery
+  readonly wards:WardArchitecture
   private trestles:Trestles
   private transform = new Matrix4()
   private light = halo()
@@ -330,10 +336,11 @@ export class Corridor extends Group {
     this.row = new InstancedMesh(this.module.geometry,this.module.material,5)
     this.row.frustumCulled=false
     this.machinery=new Machinery(noise)
+    this.wards=new WardArchitecture(noise)
     this.trestles=new Trestles(noise)
     this.opposite.position.z=3.81
     this.opposite.rotation.y=Math.PI
-    this.add(this.row,this.ash,this.light,this.machinery,this.trestles,this.opposite)
+    this.add(this.row,this.ash,this.light,this.machinery,this.trestles,this.opposite,this.wards)
   }
   draw(s:WorldState,height:number,cut?:Shot) {
     const k= Math.min(13,Math.max(0,s.stage))
@@ -360,6 +367,10 @@ export class Corridor extends Group {
     const place=roomPose(s)
     paintRoom(this.module.material,s,place,k,distance)
     this.machinery.draw(s,place,vertical,width)
+    this.wards.draw(s,place,this.rail,servicePose(s))
+    // Preserve the exit's angular size, reveal the following vestibule.
+    this.light.position.z=this.wards.visible?-21.62:-16.1
+    this.light.scale.setScalar(this.wards.visible?21.62/16.1:1)
     this.trestles.draw(k,this.rail)
     const a=this.ash.material.uniforms
     a.time.value=s.time*calm; a.distanceRun.value=distance
@@ -368,5 +379,5 @@ export class Corridor extends Group {
     this.light.material.uniforms.pulse.value=s.kick*calm
     this.light.material.uniforms.shade.value=place.shade
   }
-  release() {this.row.dispose()}
+  release() {this.row.dispose();this.wards.release()}
 }

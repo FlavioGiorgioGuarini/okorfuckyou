@@ -1,0 +1,69 @@
+import {MAX_GAP} from '../gesture'
+
+/** Estimates only delivery to the display. Never add this lead to the
+ * transport, the attack clock, or the timestamps used to confirm a gesture. */
+export class Presentation {
+  private interval=0
+  private cost=0
+  private lastFrame=0
+  private lastInput=0
+  private congestedUntil=0
+  private criticalUntil=0
+  private quietUntil=0
+  private windowEnd=0
+  private refreshBy=0
+
+  reset(){
+    this.interval=this.cost=this.lastFrame=this.lastInput=0
+    this.criticalUntil=this.quietUntil=this.congestedUntil=this.windowEnd=this.refreshBy=0
+  }
+
+  measure(start:number,end:number){
+    const gap=this.lastFrame?start-this.lastFrame:0
+    const work=Math.max(0,end-start)
+    this.lastFrame=start
+    // Reject a lone compilation or suspended interval when predicting the
+    // next presentation. Repeated slow frames still influence the estimate.
+    if(gap>0&&gap<MAX_GAP*1.5)this.interval+=.24*(gap-this.interval)
+    this.cost+=.21*(Math.min(work,65)-this.cost)
+    if(work>MAX_GAP*.48||gap>MAX_GAP*.68){
+      this.congestedUntil=end+1300
+      if(work>MAX_GAP*.72||gap>MAX_GAP*.89)this.criticalUntil=end+1300
+      // Even if all recent captures expired, leave a slot for a fresh one.
+      this.quietUntil=end+(this.criticalUntil>end?49:23)
+    }
+  }
+
+  get lead(){
+    return Math.min(.073,(.5*this.interval+this.cost)/1000)
+  }
+
+  /** Under severe contention a long GPU submission can consume nearly all
+   * of the valid capture window. Briefly give that slice to the camera and
+   * the live HTML progress indicator. Never reuse or synthesize a hand. */
+  sample(captured:number,now:number,holding:boolean){
+    const gap=captured-this.lastInput
+    if(now-captured>MAX_GAP*.5||(this.lastInput&&gap>MAX_GAP*.68))
+      this.congestedUntil=now+1300
+    if(now-captured>MAX_GAP*.72||(this.lastInput&&gap>MAX_GAP*.87))
+      this.criticalUntil=now+1300
+    this.lastInput=captured
+    if(!holding){this.release();return}
+    if(!this.windowEnd||now>=this.windowEnd+MAX_GAP)this.windowEnd=now+790
+    this.refreshBy=Math.min(this.windowEnd,now+MAX_GAP*.68)
+  }
+
+  release(){
+    this.windowEnd=this.refreshBy=0
+    this.lastInput=0
+  }
+
+  yieldToCamera(now:number){
+    const priority=now<this.refreshBy
+    const skip=now<this.congestedUntil&&(
+      now<this.quietUntil+(priority?37:0)||priority&&now<this.criticalUntil)
+    // An intentional gap is not another instance of driver contention.
+    if(skip)this.lastFrame=0
+    return skip
+  }
+}

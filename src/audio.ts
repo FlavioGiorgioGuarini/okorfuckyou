@@ -89,6 +89,9 @@ export class Sound {
   private cancelWake?: () => void
   private cut = new CutClock()
   private previousClock = -1
+  // A system interruption cancels future sources. Explicit pause suspends
+  // the context and leaves them in place, relative to the original master.
+  private pendingRecall:number[]=[]
   private current?: Transport
   private pending?: Transport
   private wanted = 0
@@ -140,6 +143,7 @@ export class Sound {
         // A system interruption may suspend only Web Audio. Explicit pauses
         // freeze the whole timeline and therefore keep the booked sources.
         if (ctx!==this.ctx || this.paused || ctx.state==='running') return
+        this.cancelRecall()
         this.abandonBooking()
         this.fadeVoices()
       })
@@ -442,6 +446,7 @@ export class Sound {
     if (track!==this.wanted) {
       if (this.prologue || this.inEntry) this.skipCut()
       this.cut = new CutClock()
+      this.pendingRecall.length=0
       this.reaction = undefined
       this.previousClock = -1
       if (track>=16 || this.wanted>=16) this.fadeVoices()
@@ -725,6 +730,7 @@ export class Sound {
     this.abandonBooking()
     this.shot=this.seam=this.waiting=undefined
     this.cut.nextCue=14
+    this.pendingRecall.length=0
     this.prologue=undefined
     this.inEntry=false
     this.fadeVoices()
@@ -748,18 +754,44 @@ export class Sound {
     }
   }
 
+  private cancelRecall(){
+    const now=this.ctx?.currentTime??0
+    const first=this.pendingRecall.findIndex(at=>at>now)
+    if(first>=0)this.cut.nextCue=Math.min(this.cut.nextCue,first)
+    this.pendingRecall.length=0
+  }
+
+  /** Only a loop actually booked at the contact can own the epilogue.
+   * In the nearest display frame it can still be a few ms in the future. */
+  private recallOrigin(){
+    const join=this.seam
+    if(!join?.joined||join.omit||!this.shot?.sounding||this.wanted!==join.track)return
+    const bed=this.pending?.track===join.track?this.pending:this.current
+    if(bed?.track===join.track&&bed.start===join.at)return join.at
+  }
+
+  /** Read the live transport between slow frames without advancing any cues. */
+  recallPosition(){
+    if(this.paused||!this.cut.onMaster||this.ctx?.state!=='running')return
+    const start=this.recallOrigin()
+    if(start!==undefined)return Math.max(0,this.ctx.currentTime-start)
+  }
+
   /** age is an independent, pause-aware graphics clock in seconds. */
   cinematic(age: number, torn: number[]) {
-    if (this.paused) return this.cut.seconds
+    if(this.paused||this.wakeUntil>performance.now()&&this.ctx?.state==='suspended')return this.cut.seconds
     const ctx = this.ctx
     const running = ctx?.state==='running'
     const now = ctx?.currentTime ?? 0
     const current = running ? this.advance(now) : undefined
-    const elapsed = current?.track===this.wanted ? now-current.start : undefined
+    const origin=running?this.recallOrigin():undefined
+    const elapsed = origin!==undefined?Math.max(0,now-origin):current?.track===this.wanted?now-current.start:undefined
     // At a booked join, never let CutClock wait for a late decoder. A silent
     // master leaves the picture and all fourteen recall cues on graphics time.
     const joined=this.seam?.joined
-    const seconds = this.cut.update(age,running&&(!joined||elapsed!==undefined),elapsed)
+    // A long driver stall can exceed the bounded visual dt. Follow the
+    // booked master through forward jumps just as we do for the preceding hit.
+    const seconds=this.cut.update(age,running&&(!joined||origin!==undefined),elapsed,origin!==undefined)
     const moving = now>this.previousClock
     this.previousClock = now
     const intro=this.prologue
@@ -772,15 +804,22 @@ export class Sound {
       }
     }
     if (this.wanted>=16 && running && moving && !this.cut.waiting && seconds<24) {
-      // Only a short lookahead. An interrupted frame never queues a pile of old calls.
+      // Reserve exactly against the same sample-zero as the impact, with
+      // enough lead to survive a slow frame. Never replay a queue of stale calls.
+      const fixed=origin!==undefined&&this.cut.onMaster
+      const start=fixed?origin:now-seconds
       while (this.cut.nextCue<14) {
         const index = this.cut.nextCue
-        const delta = recallTime(this.wanted,index)-seconds
-        if (delta>.15) break
+        const at=start+recallTime(this.wanted,index)
+        const delta=at-now
+        // Already decoded samples cost only a source node. Book the entire
+        // score when available. Keep synthesis out of the contact frame.
+        if(delta>(fixed?.92:.15)&&!(fixed&&this.recorded.has('object'+index)))break
         this.cut.nextCue++
         if (delta<-.065) continue
         const lost = torn.includes(index)
-        this.oneShot(lost?'echo':'save',index,now+Math.max(0,delta),lost ? .19 : .24,index%2 ? .38 : -.38)
+        this.oneShot(lost?'echo':'save',index,Math.max(now,at),lost ? .19 : .24,index%2 ? .38 : -.38)
+        this.pendingRecall[index]=at
       }
     }
     return seconds
@@ -864,6 +903,7 @@ export class Sound {
     this.lastTick = -1
     this.skipCut()
     this.cut=new CutClock()
+    this.pendingRecall.length=0
     this.previousClock=-1
   }
 

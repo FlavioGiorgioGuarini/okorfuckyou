@@ -6,6 +6,43 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 import {performance as acting,type Frame} from './almaPose'
 import {smooth} from './ink'
 
+/** Fit the nape under the wet locks, leaving the skin and jaw morphs intact.
+ * The existing 72 by 20 UV patch has its own weights on Alma_locks, so the
+ * hair still trails the head in profile without exposing the rear of the cap. */
+function nape(mesh:Mesh){
+  const {uv,position:p,normal:n}=mesh.geometry.attributes
+  const stride=73
+  let base=-1
+  for(let i=0;i<uv.count-stride*21;i++){
+    if(uv.getX(i)===0&&uv.getY(i)===0&&Math.abs(uv.getX(i+1)*72-1)<.01&&Math.abs(uv.getY(i+stride)*20-1)<.01){
+      base=i
+      break
+    }
+  }
+  if(base<0)return
+  for(let j=0;j<=20;j++)for(let i=0;i<=72;i++){
+    const k=base+j*stride+i,f=(i-36)/36,t=j/20
+    const part=smooth((Math.abs(f)-.13)/.84)
+    const sweep=smooth((f-.52)/.48)
+    const lock=.0024*Math.sin(f*45-3*t)+.0018*Math.sin(f*71+4.4*t)
+    const extra=part*(.0056*(1-t)+.0031+lock)
+    const top=.009*smooth((.31-t)/.31)
+    const edge=.018*smooth((t-.72)/.28)*Math.sin(17*f+2.56)
+    p.setXYZ(k,p.getX(k)+Math.sign(f)*extra,p.getY(k)+top+edge,
+      p.getZ(k)+.016*sweep*(1-.41*t)-.0047*(1-part))
+  }
+  const tangent=new Vector3(),slope=new Vector3(),a=new Vector3(),b=new Vector3()
+  for(let j=0;j<=20;j++)for(let i=0;i<=72;i++){
+    const k=base+j*stride+i
+    tangent.subVectors(a.fromBufferAttribute(p,k+Number(i<72)),b.fromBufferAttribute(p,k-Number(i>0)))
+    slope.subVectors(a.fromBufferAttribute(p,k+stride*Number(j<20)),b.fromBufferAttribute(p,k-stride*Number(j>0)))
+    tangent.cross(slope).normalize()
+    n.setXYZ(k,tangent.x,tangent.y,tangent.z)
+  }
+  p.needsUpdate=n.needsUpdate=true
+  mesh.geometry.computeBoundingSphere()
+}
+
 // The orbit is cut out of the cranium. Each sphere has its own optical axis.
 // The iris sits behind the specular surface and is shaded by the upper lid.
 function cornea(){
@@ -123,7 +160,7 @@ export class AlmaRig extends Group{
   private drop=new Mesh(new SphereGeometry(1,12,10),new MeshStandardMaterial({
     roughness:.122,metalness:.13,color:0xc2c2c2,transparent:true,opacity:.56,depthWrite:false
   }))
-  private dermis?:Texture
+  dermis?:Texture
   private direction=new Vector3()
   private sampleA=new Vector3()
   private sampleB=new Vector3()
@@ -162,6 +199,7 @@ export class AlmaRig extends Group{
       if(!n.isMesh||Array.isArray(n.material))return
       n.frustumCulled=false
       if(n.morphTargetDictionary)this.morphs.push(n)
+      if(n.name==='Alma_hair')nape(n)
       if(n.name==='Alma_skin'){
         this.skin=n as SkinnedMesh
         pores(n.material as MeshStandardMaterial,tex)

@@ -54,6 +54,13 @@ export type Pose={
   run?:number
   opacity:number
   focus?:number
+  gesture?:number
+  lateral?:number
+  collapse?:number
+  flinch?:number
+  breath?:number
+  recline?:number
+  aerial?:number
 }
 
 export function footAt(d:number,travel:number,stride:number,phase:number,pace:number) {
@@ -117,11 +124,12 @@ export class Player {
   pose(p:Pose){
     const {t,pace,travel,look,dip,shift=0,lean=0,hold=0,touch=0,brace=0,run=0}=p
     const [, , , , , , ,stride,hunch,seed]=wardrobe[this.id]
-    const breath=.5+.5*sin(t*(2.45+.73*seed)+seed*14)
+    const breath=clamp((.5+.5*sin(t*(2.45+.73*seed)+seed*14))*(p.breath??1))
+    const collapse=p.collapse??0
     const offset=p.stop===undefined?seed:.039+(seed>.5?.5:0)-p.stop/stride
     const phase=2*PI*(travel/stride+offset),wave=sin(phase),turn=cos(phase-.22)
     this.frame.position.set(p.x,p.floor,p.z)
-    this.frame.rotation.y=p.yaw
+    this.frame.rotation.set(p.recline??0,p.yaw,0,'YXZ')
     const support=.18*hold+.5*brace+.63*touch
     const wake=pace*(p.stop===undefined?1:ramp(abs(travel-p.stop),.015,.198))
     const sway=.022*pace*wave+.046*shift
@@ -129,7 +137,7 @@ export class Player {
     const extension=.29*stride
     const downstroke=Math.sqrt(Math.max(.44,.82*.82-extension*extension))
     const bottom=.912+(.08+downstroke-.912)*pace-.011*pace*cos(2*phase)-.018*support-.011*abs(shift)-.018*run-.012*(1-pace)
-    this.root.bone.position.set(sway,bottom,lean*.14)
+    this.root.bone.position.set(sway,bottom-collapse,lean*.14-.62*collapse)
     this.set('pelvis',rot(.032*pace,-turn*.082*pace,.034*pace*wave-.039*shift))
     this.set('ribcage',rot(hunch+lean+.17*run,turn*.121*pace+.19*look,-.082*shift+.046*pace*sin(phase+.62)))
     this.set('cervical',rot(dip*.46+.042+.024*breath,look*.53,-.043*shift))
@@ -139,8 +147,13 @@ export class Player {
       const n=side(d),i=d<0?0:1,hip='thigh'+n,knee='knee'+n,ankle='ankle'+n
       const step=footAt(d,travel,stride,offset,pace)
       const foot=v(d*(.091+.046*brace),.093+step.lift,brace?-d*.079:step.depth)
+      if(p.recline)foot.z=.012+.024*d
+      if(p.aerial){
+        foot.z+=p.aerial*(.09+.092*sin(t*2.7+d))
+        foot.y+=p.aerial*(.014+.067*(1+.78*sin(t*2+d)))
+      }
       this.hinge(hip,knee,ankle,foot,[d*.09,0,1])
-      this.set(ankle,rot(step.toe,d*(.097+.11*brace),0))
+      this.set(ankle,rot(step.toe+.27*(p.aerial??0),d*(.097+.11*brace),0))
       this.feet[i].copy(this.joints[ankle].p)
       this.cycles[i]=mix(1,step.cycle,wake)
       this.pressure[i]=clamp(1-step.lift*11)
@@ -152,20 +165,38 @@ export class Player {
       const goal=shoulder.clone().add(v(d*(.063-.039*forward-.118*forward*run),
         -.525+.052*arm*arm+.177*run+.226*forward*run,.018+.208*arm+.157*run))
       let hand=rot(-.079+arm*.26-.63*run,.084*d,-d*.058)
+      const ward=p.gesture!==undefined
+      const rise=ward?clamp(p.gesture!*(d===p.lateral?1:.64)+.22*(p.flinch??0)):0
+      if(ward){
+        // The free hand gathers the collar. Different shoulder and elbow
+        // heights keep the negative space and silhouette of each actor.
+        const recoil=seed>.5?1:-1
+        goal.add(v(-d*rise*(.154+.099*seed),rise*(.524+.075*seed),
+          .028+rise*(.19+.037*recoil)+.009*breath))
+        hand=rot(-.25-rise*1.35,d*(.15+.61*rise),-d*(.08+.39*rise))
+      }
+      const palm=d<0?v(.029,-.161,.012):
+        ward&&this.id===1?v(-.03889,-.080997,.002):
+        ward&&this.id===2?v(-.03728,-.081887,.002):v(-.034,-.082,.002)
       if(grab>0&&p.target){
-        const grasp=rot(0,-p.yaw,d===1?1.31:-.93)
-        const palm=d===1?v(-.034,-.082,.002):v(.029,-.161,.012)
-        const target=p.target.clone().sub(this.frame.position).applyAxisAngle(v(0,1,0),-p.yaw).divide(this.frame.scale).sub(palm.applyQuaternion(grasp))
+        // A hanging handle is gripped from below. Lea, instead, reaches
+        // over the spindle with her thumb under the turning crank.
+        const grasp=rot(0,-p.yaw,d<0?-.93:ward?-2.445:1.31)
+        const target=p.target.clone().sub(this.frame.position).applyAxisAngle(v(0,1,0),-p.yaw).divide(this.frame.scale).sub(palm.clone().applyQuaternion(grasp))
         goal.lerp(target,grab)
         hand.slerp(grasp,grab)
       }
-      const flex=this.hinge('upper'+n,'elbow'+n,'wrist'+n,goal,[d*(.092+.101*grab),-.593,-1])
+      // Route the welding sleeve under the tray. A rearward elbow pole
+      // would fold the arm across Dario's chin at full grip.
+      const pole:P=ward&&d===1&&this.id===1?[.055,-.661,.42]:
+        ward&&d===1&&this.id===2?[.23,-.56,.31]:[d*(.092+.101*grab),-.593,-1]
+      const flex=this.hinge('upper'+n,'elbow'+n,'wrist'+n,goal,pole)
       if(grab<1)hand.slerp(new Quaternion().setFromUnitVectors(down,goal.sub(this.joints['elbow'+n].p).normalize()),.51*(1-grab))
       this.set('wrist'+n,hand)
-      this.morph[i]=mix(.19+.28*run,d===1?1:.063,grab)
+      this.morph[i]=mix(.19+.28*run+.24*rise,d===1?1:.063,grab)
       this.morph[2+i]=flex
       if(grab>0){
-        this.handle.copy(d===1?v(-.034,-.082,.002):v(.029,-.161,.012)).applyQuaternion(hand)
+        this.handle.copy(palm).applyQuaternion(hand)
          .add(this.joints['wrist'+n].p).multiply(this.frame.scale).applyQuaternion(this.frame.quaternion).add(this.frame.position)
       }
     }

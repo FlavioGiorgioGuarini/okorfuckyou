@@ -149,6 +149,7 @@ export class Mask extends Group {
     this.materials.glitch.value.set(p.tearGlitch,s.time*24)
     this.materials.scarFocus?.(p.focus)
     rig.apply(s,p,facialActions(s,p),this.target)
+    this.materials.illumination?.(rig,s)
     this.jaws?.apply(s,p,rig)
     this.jaws?.look(this.target)
     this.tissues.draw(rig,s,p,this.gravity)

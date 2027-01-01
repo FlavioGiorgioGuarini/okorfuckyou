@@ -55,6 +55,12 @@ export function shot(s:Frame,closure?:Closure) {
 }
 /** Camera clearance is also part of the rig used by the collision sweep. */
 export function recession(cut:Shot) {
-  return (cut.live?.12+.25*cut.gate:cut.mixed?.15-.16*cut.narrow:.18)*cut.arrival
+  // The crown must clear Alma's hair even before the gates open.
+  // Transfer the same recession to the gate, so no extra step at handover.
+  if(cut.live){
+    const glass=.245*smooth((cut.t-.025)/.42)*(1-cut.gate)*(1-smooth((cut.t-6.1)/.5))
+    return (.12+.25*cut.gate)*cut.arrival+glass
+  }
+  return (cut.mixed?.15-.16*cut.narrow:.18)*cut.arrival
 }
 export type Shot = NonNullable<ReturnType<typeof shot>>

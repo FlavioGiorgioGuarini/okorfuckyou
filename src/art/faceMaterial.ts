@@ -1,10 +1,14 @@
 import {
-  BufferAttribute, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, type SkinnedMesh,
+  BufferAttribute, DataTexture, DoubleSide, FrontSide, LinearFilter, LinearMipmapLinearFilter, type SkinnedMesh,
   MeshPhysicalMaterial, MeshStandardMaterial, RGBAFormat, Vector2, Vector4, Texture, NoColorSpace,
 } from 'three'
 import { clamp, rng, smooth } from './ink'
 import { stitch } from './verdict'
 import type { ScarFocus } from './faceScore'
+import type { WorldState } from '../world'
+import type { FacialRig } from './faceRig'
+import { approach } from './attack'
+import { eyelight,intercept } from './faceLight'
 
 const {sin,cos,hypot,exp,abs,pow,min,max}=Math
 const fall=(x:number)=>exp(-x*x)
@@ -252,6 +256,9 @@ function disturb(shader:import('three').WebGLProgramParametersWithUniforms,
 
 export class FacialMaterials {
   readonly glitch={value:new Vector2()}
+  private readonly lidL={value:new Vector4()}
+  private readonly lidR={value:new Vector4()}
+  private readonly rods={value:new Vector4()}
   private readonly chip={value:0}
   private readonly patch={value:new Vector4(0,0,1,1)}
   private readonly gesture={value:new Vector4()}
@@ -264,8 +271,10 @@ export class FacialMaterials {
       roughnessMap:this.maps.grain,roughness:.95,metalness:0,envMapIntensity:.22}),
     Bulbi:new MeshPhysicalMaterial({map:this.eyes,color:0x686868,roughness:.21,clearcoat:.33,
       clearcoatRoughness:.18,ior:1.19,envMapIntensity:.17}),
-    Iridi:new MeshStandardMaterial({color:0xa7a7a7,emissive:0x838383,roughness:.37,envMapIntensity:.13}),
-    Pupille:new MeshStandardMaterial({color:0x050505,roughness:.164,envMapIntensity:.22}),
+    Iridi:new MeshStandardMaterial({color:0xc2c2c2,emissive:0x333333,roughness:.59,envMapIntensity:.13}),
+    Pupille:new MeshStandardMaterial({color:0x050505,roughness:.71,envMapIntensity:.025}),
+    Cornee:new MeshPhysicalMaterial({color:0x101010,roughness:.128,ior:1.376,clearcoat:.32,
+      clearcoatRoughness:.094,envMapIntensity:.36,transparent:true,opacity:.073,depthWrite:false}),
     Denti:new MeshStandardMaterial({color:0xc9c9c9,roughness:.481,emissive:0x161616,envMapIntensity:.42}),
     Gengive:new MeshStandardMaterial({color:0x525252,emissive:0x090909,roughness:.58,envMapIntensity:.19}),
     Lingua:new MeshStandardMaterial({color:0x383838,roughness:.53,envMapIntensity:.07,bumpMap:this.maps.grain,bumpScale:.0011}),
@@ -280,26 +289,26 @@ export class FacialMaterials {
       mat.vertexColors=true
       mat.onBeforeCompile=shader=>disturb(shader,this.patch,this.gesture,fault)
     }
-    // The thin film catches the real directional key. Its highlight travels
-    // with eye rotation and is occluded by both lids like the rest of the globe.
-    const film=`
-      #if NUM_DIR_LIGHTS > 0
-        vec3 surface=normalize(vViewPosition);
-        vec3 halfLamp=normalize(surface+directionalLights[0].direction);
-        float spec=pow(max(0.,dot(normal,halfLamp)),268.);
-        vec2 wet=reflect(-surface,normal).xy;
-        float strip=(1.-smoothstep(.007,.036,abs(wet.y-.34+.18*wet.x)))*(1.-smoothstep(.08,.31,abs(wet.x+.18)));
-        outgoingLight+=vec3(.67*strip+.007*smoothstep(-.4,.15,wet.y));
-        float rim=pow(1.-clamp(dot(normal,surface),0.,1.),3.);
-        outgoingLight+=directionalLights[0].color*(.162*spec+.012*rim);
-      #endif
-    `
-    for(const eye of [this.parts.Bulbi,this.parts.Pupille]){
-      const base=eye.onBeforeCompile.bind(eye)
-      eye.onBeforeCompile=(shader,renderer)=>{
-        base(shader,renderer)
-        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',film+'\n#include <opaque_fragment>')
-      }
+    // A convex refractive interface with angle-dependent reflectance.
+    // Use the physical material's lamp and environment response. No fixed glint.
+    const cap=this.parts.Cornee
+    cap.side=FrontSide
+    cap.vertexColors=false
+    const baseCap=cap.onBeforeCompile.bind(cap)
+    cap.onBeforeCompile=(shader,renderer)=>{
+      baseCap(shader,renderer)
+      shader.vertexShader='attribute float limbus; varying float vLimbus;\n'+shader.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n vLimbus=limbus;')
+      shader.fragmentShader='varying float vLimbus;\n'+shader.fragmentShader
+        .replace('#include <opaque_fragment>', `
+          vec3 fromEye=normalize(vViewPosition);
+          float angle=1.-clamp(dot(normal,fromEye),0.,1.);
+          float rim=pow(angle,5.);
+          float flux=dot(outgoingLight,vec3(.333333));
+          float edgeFade=1.-smoothstep(.76,1.,vLimbus);
+          diffuseColor.a=edgeFade*clamp(.05+.6*rim+.53*flux,.05,.79);
+          outgoingLight=outgoingLight/(1.+.67*outgoingLight);
+          #include <opaque_fragment>`)
     }
     const iris=this.parts.Iridi
     const cornea=iris.onBeforeCompile.bind(iris)
@@ -315,7 +324,7 @@ export class FacialMaterials {
           float spokes=.76+.28*split+.147*leaf;
           float collarette=.43*exp(-abs(radius-.51-.048*split)*49.);
           outgoingLight*=vColor.r*(spokes+collarette)*(1.-.6*smoothstep(.71,.95,radius));
-          `+film+'\n#include <opaque_fragment>')
+          #include <opaque_fragment>`)
     }
     // The lower arch disappears into the sides of the oral chamber. Shade
     // exposed enamel in the cheek's shadow, including rear-light highlights.
@@ -334,19 +343,29 @@ export class FacialMaterials {
     skin.onBeforeCompile=(shader,renderer)=>{
       base(shader,renderer)
       shader.uniforms.uSkinData=this.dermis.uniform
-      shader.fragmentShader='uniform sampler2D uSkinData;\n'+shader.fragmentShader
+      shader.vertexShader='attribute float compression; varying float vLoad,vFront;\n'+shader.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n vLoad=compression; vFront=smoothstep(.02,.23,position.z);')
+      shader.fragmentShader='uniform sampler2D uSkinData; varying float vLoad,vFront;\n'+shader.fragmentShader
         .replace('#include <roughnessmap_fragment>',`
           vec4 dermal=texture2D(uSkinData,vRoughnessMapUv);
           vec4 weeping=texture2D(roughnessMap,vRoughnessMapUv);
-          float roughnessFactor=roughness*dermal.g*weeping.g;
-          diffuseColor.rgb*=dermal.r;
-          vec2 exudate=weeping.ba;
-          vec3 blood=vec3(.079+.40*exudate.y,.001,.005);
+          float liveSkin=smoothstep(.22,.62,vColor.r);
+          float pinching=smoothstep(.19,.93,vLoad)*liveSkin;
+          float roughnessFactor=mix(roughness*dermal.g*weeping.g,.287,pinching);
+          float blanch=dermal.r+pinching*(.33+.21*dermal.r);
+          diffuseColor.rgb*=blanch;
+          vec2 exudate=weeping.ba*vFront;
+          float freshBlood=smoothstep(.34,.96,exudate.y);
+          vec3 blood=vec3(.056+.33*freshBlood,.0006,.002);
+          roughnessFactor=mix(roughnessFactor,mix(.765,.113,freshBlood),exudate.x);
           diffuseColor.rgb=mix(diffuseColor.rgb,blood,exudate.x);`)
         .replace('#include <normal_fragment_maps>',`
           vec2 gradient=(dermal.ba*255.-128.)/127.;
-          gradient*=mix(.67,1.,smoothstep(.1,.5,vColor.r));
-          normal=normalize(tbn*vec3(gradient,sqrt(max(.12,1.-dot(gradient,gradient)))));`)
+          gradient*=mix(.67,1.,smoothstep(.1,.5,vColor.r))*(1.-.56*pinching);
+          vec3 underLoad=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
+          float forwardFace=dot(underLoad,normal)<0.?-1.:1.;
+          normal=normalize(tbn*vec3(gradient,sqrt(max(.12,1.-dot(gradient,gradient)))));
+          normal=normalize(mix(normal,forwardFace*underLoad,.44*pinching));`)
         .replace('#include <opaque_fragment>',`
           // Limit environment and rear-light leakage into the recessed oral lining.
           float occlusion=.079+.921*smoothstep(.03,.52,vColor.r);
@@ -365,12 +384,38 @@ export class FacialMaterials {
           float tone=abs(coat.x);
           diffuseColor.rgb=coat.x<0.?vec3(tone,.003* tone,.007*tone):vec3(tone);`)
         .replace('#include <roughnessmap_fragment>',`
-          float roughnessFactor=coat.y<.5?.71:coat.y<1.5?.24:coat.y<2.5?.145:coat.y<3.5?.64:.106;`)
+          float roughnessFactor=coat.y<.5?.71:coat.y<1.5?.24:coat.y<2.5?.145:coat.y<3.5?.64:coat.y<5.5?.106:.43;`)
         .replace('#include <metalnessmap_fragment>',`
           float metalnessFactor=coat.y>.5&&coat.y<1.5?.79:0.;`)
         .replace('#include <emissivemap_fragment>',`
-          if(coat.y>4.5)totalEmissiveRadiance+=vec3(.159);
+          if(coat.y>4.5&&coat.y<5.5)totalEmissiveRadiance+=vec3(.159);
           if(coat.y>1.5 && coat.y<2.5)totalEmissiveRadiance.r+=tone*.035;`)
+    }
+    for(const mat of [this.parts.Bulbi,this.parts.Pupille,iris,cap,this.details,skin]){
+      const previous=mat.onBeforeCompile.bind(mat)
+      const eye=mat!==this.details&&mat!==skin
+      const program=mat.customProgramCacheKey()
+      mat.customProgramCacheKey=()=>program+' / local-light / '+Number(eye)
+      mat.onBeforeCompile=(shader,renderer)=>{
+        previous(shader,renderer)
+        if(eye)eyelight(shader,this.lidL,this.lidR)
+        intercept(shader,this.rods)
+      }
+    }
+  }
+  illumination(rig:FacialRig,s:WorldState){
+    const e=s.event
+    if(e?.kind==='eye'){
+      const {u,reach}=approach(e)
+      this.rods.value.set(reach*(e.reduced?.56:1),reach*(e.reduced?.035:.092),1.3*smooth((u-.29)/.95),reach)
+    }else this.rods.value.set(0,0,0,0)
+    for(const tag of ['L','R']){
+      const high=rig.at('EyeHigh'+tag,.5)
+      const low=rig.at('EyeLow'+tag,.5)
+      const edge=rig.curve('EyeLow'+tag)
+      const left=tag==='L'
+      const first=edge[0][1],last=edge[edge.length-1][1]
+      ;(left?this.lidL:this.lidR).value.set(high[1],low[1],left?last:first,left?first:last)
     }
   }
   scarFocus(focus:ScarFocus){

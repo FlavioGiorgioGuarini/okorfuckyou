@@ -5,6 +5,7 @@ import { expression,stitch } from './verdict'
 import { attackAt } from './attack'
 import { performance } from './faceScore'
 import { reactionTiming } from '../reactions'
+import { loadPath } from './faceStress'
 
 const {abs,sin,cos,max,PI}=Math
 const crueltyTotal=people.reduce((n,person)=>n+person.cruelty,0)
@@ -75,6 +76,9 @@ export function facePose(s:WorldState) {
   const w=expression(s)
   const calm=s.reduced?.12:1
   const cutAt=result?reactionTiming(s.stage,verdictDead):0
+  const cutAge=elapsed-cutAt
+  const ruptured=result&&verdictDead&&cutAge<0 ? w.cuts&~(1<<stitch[s.stage]) : w.cuts
+  const tissue=loadPath(s,ruptured,cutAge,verdictDead)
   const newImpact=result ? 1-smooth((elapsed-.04)/(.37+.54*cutAt)) : 0
   const reveal=result ? smooth((elapsed-.039)/.395):1
   let side=0,streak=0
@@ -101,7 +105,13 @@ export function facePose(s:WorldState) {
     :intro===5?1-smooth((film-.57)/.12)
     :intro===12?1-smooth((film-.74)/.16):0)
   const freeze=clamp(act.hold+arrest+(result&&r?.pair?1-smooth(elapsed/.17):0))
-  const micro=(1-freeze)*calm
+  // Stillness changes the cadence of the involuntary corrections only.
+  // Never interrupt the scored prologues, a verdict or a deliberate movement.
+  const pause=(t+.41*s.stage+v)%23.71
+  const idle=(s.phase==='play'||s.phase==='menu'||s.phase==='entry'&&elapsed>7)
+  const quiet=idle?max(smooth((pause-3.1)/.65)*(1-smooth((pause-5.01)/.38)),
+    smooth((pause-15.67)/.42)*(1-smooth((pause-18.42)/.73))):0
+  const micro=(1-freeze)*(1-quiet)*calm
   const rhythm=(s.stage*.7+streak+v)*.37
   const breathId=intro===11?2:intro===5?5:prologue?0:r?.dead?4:r?3:
     grief>.6?3:joy>.66?4:streak>=3?2:joy>.23?1:0
@@ -119,7 +129,9 @@ export function facePose(s:WorldState) {
   const priorSmile=haunted*Number(prior==='Genocide')
   const grimace=clamp((r?.grief??0)+grief*.58+.5*priorGrief+.27*release)
   const warp=clamp((r?.warp??0)*.59+.24*scar+.34*intrusion(s)+max(0,(joy-.56)*1.6)+.37*eruption)
-  const smile=act.smile*clamp(.84*evil+(1-.6*evil)*.48*(r?.smile??0)+.73*priorSmile+.32*invitation
+  // The nociceptive wince precedes release. Delay only the new contribution.
+  const delight=result&&verdictDead?smooth((cutAge-.056)/.267):1
+  const smile=act.smile*clamp(.84*evil+(1-.6*evil)*.48*delight*(r?.smile??0)+.73*priorSmile+.32*invitation
     +(prologue?.018:cutscene?(intro===2?.053:.13)*surgery:0)+(intro===2?.184*pulse(film,.01,.248):0)
     +.17*echo*Number(echoDead))
   const frown=act.frown*clamp(.9*grief+(1-.56*grief)*.58*(r?.grief??0)+.58*priorGrief+.14*release+.23*echo*Number(!echoDead))
@@ -144,7 +156,7 @@ export function facePose(s:WorldState) {
   const saccade=(t+.71*v)%9.81
   const snap=pulse(saccade,6.15,.36,.15)-pulse(saccade,6.55,.29,.16)
   const eyeX=act.x+(aim?.x!==undefined?aim.x-.5:.25)*attention*.57+.031*snap*micro
-  const eyeY=act.y-attention*.26-(r?.lookDown??0)*.265+.013*sin(t*2.35)*micro
+  const eyeY=act.y-attention*.26-(r?.lookDown??0)*.265+.013*(pulse(saccade,1.3,1.13)-pulse(saccade,6.45,.31))*micro
   const pupil=clamp(.961+.17*sin(t*.71)*micro-.133*s.kick*micro+.53*(r?.pupil??0)-.26*evil,.64,1.34)
   const one=intro===12?pulse(film,.69,.249,.46):0
   const eyeWide=clamp(.086+.15*echo+.22*smile+.52*(r?.eyeWide??0)+.17*warp+.46*one+.67*attack.bite)
@@ -157,8 +169,7 @@ export function facePose(s:WorldState) {
     approach:clamp((r?.approach??0)+.27*amount),
     voice:r?.voice??0,
     tearGlitch:!s.reduced&&r&&!r.dead?r.glitch:0,
-    ruptured:result&&verdictDead&&elapsed<cutAt ? w.cuts&~(1<<stitch[s.stage]) : w.cuts,
-    cutAge:elapsed-cutAt,
+    ruptured,cutAge,tissue,fixation:s.event?.kind==='eye'?smooth(act.open[1]/.96):0,
     blinkPhase:t+.69*v,emotion:w,
   }
 }
@@ -183,7 +194,9 @@ export function facialActions(s:WorldState,p:FacePose) {
     )*(1-.885*a.open[k]))
     const attenuation=(1-blinkNow)**2
     const eyeShift=clamp(a.open[k]*(s.event?.kind==='eye'?.53:1)+p.eyeWide+shift*.18+p.twitch*sign)
-    const smile=clamp(p.smile*(1+.38*shift)+p.split*sign+.34*a.corners[k]*a.smile)
+    const freed=p.tissue.free[k],pain=p.tissue.pain*(p.tissue.stage<7?k?.26:1:k?1:.26)
+    const drag=(p.tissue.free[1-k]-freed)*.26
+    const smile=clamp(p.smile*(1+.38*shift-drag)+p.split*sign+.34*a.corners[k]*a.smile-.19*pain)
     const frown=clamp(p.frown*(1-.28*shift)-p.split*sign+Number(p.prologue)*(.49-.059*sign)*(1-.68*p.attack.bite))
     const sorrow=clamp(p.grimace-frown*.1)
     const corner=clamp(.14*p.amount*shift+.38*p.strain+.22*smile)
@@ -191,13 +204,13 @@ export function facialActions(s:WorldState,p:FacePose) {
     const add=(name:string,x:number)=>{values[name+'_'+side]=clamp(x)}
     add('AU01_InnerBrow',.42*sorrow+.42*(r?.browInner??0)+.13*frown+.56*a.brows[k])
     add('AU02_OuterBrow',.05+eyeShift*.27+.15*a.pin[k]+.21*shift+.14*p.one)
-    add('AU04_BrowLower',.38+.21*smile+.24*a.brows[k]+.42*(r?.browDown??0)+.09*(1-p.breath)-.25*sorrow)
+    add('AU04_BrowLower',.38+.35*pain+.21*smile+.24*a.brows[k]+.42*(r?.browDown??0)+.09*(1-p.breath)-.25*sorrow)
     add('AU05_LidRaise',eyeShift*attenuation)
-    add('AU06_CheekLift',.24*smile+.31*(r?.cheek??0)+.55*a.cheeks[k])
-    add('AU07_Squint',attenuation*(.48*(r?.squint??0)+.21*frown+(.44+.15*sign)*(1-eyeShift)))
+    add('AU06_CheekLift',.24*smile+.29*pain+.14*freed+.31*(r?.cheek??0)+.55*a.cheeks[k])
+    add('AU07_Squint',attenuation*(.39*pain+.48*(r?.squint??0)+.21*frown+(.44+.15*sign)*(1-eyeShift)))
     add('AU09_NoseWrinkle',.48*(r?.sneer??0)+.19*corner)
     add('AU10_UpperLip',(.68+.19*sign+.09*p.attack.bite)*Number(p.prologue)+.25*smile+.51*a.lift[k]+.37*(r?.lipCurl??0)+.26*(r?.teeth??0))
-    add('AU11_Nasolabial',.51*smile+.51*(r?.sneer??0)+.11*p.breath)
+    add('AU11_Nasolabial',.51*smile+.25*freed+.51*(r?.sneer??0)+.11*p.breath)
     add('AU12_Smile',.96*smile)
     add('AU13_SharpPull',.21*smile+.22*corner+.18*(r?.strain??0))
     add('AU14_Dimple',.27*smile+.34*max(0,-a.puff[k])+.28*warpSide(p.warp,shift))
@@ -206,7 +219,7 @@ export function facialActions(s:WorldState,p:FacePose) {
     add('AU18_Pucker',.21*purse+.12*frown)
     add('AU20_Stretch',.27*smile+.143*p.jaw)
     add('AU22_Funnel',.26*purse+.17*p.breath+.41*max(0,a.puff[k]))
-    add('AU23_Tighten',.31*p.strain+.28*p.voice+.15*p.surgery)
+    add('AU23_Tighten',.31*p.strain+.22*max(0,drag)+.28*p.voice+.15*p.surgery)
     add('AU24_Press',.21*frown+.29*purse+.066*(1-p.jaw)+.24*a.lip)
     add('AU28_Suck',.17*purse+.21*(1-p.breath)+.17*max(0,-a.puff[k]))
     add('AU38_Flare',.66*p.breath+.21*p.voice+.08*p.twitch*sign+.81*a.nose[k])

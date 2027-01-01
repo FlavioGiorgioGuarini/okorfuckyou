@@ -1,6 +1,6 @@
 // Input is linear HDR, except on the unsigned byte compatibility path.
 uniform sampler2D tDepth;
-uniform vec2 center, grille;
+uniform vec2 center;
 uniform float focus, detailed, iris;
 // Camera-space z, with the same near and far as the tunnel camera.
 float metres(vec2 p){
@@ -77,12 +77,6 @@ vec3 glass(vec2 p){
     c+=max(vec3(0.),wide-.73)*.105;
     c=mix(c,wide,.66*focus*smoothstep(1.7,5.2,abs(z-10.)));
     c+=clamp(c-wide,vec3(-.085),vec3(.085))*.142;
-  }
-  if(grille.x>0.){
-    float y=(p.y-.5)*1.13;
-    float x=(p.x-.5)*aspect*1.13+.057+grille.y-.038*sin(y*2.);
-    float d=abs(fract(x/.354+.5)-.5);
-    c*=1.-.52*grille.x*(1.-smoothstep(.032,.178,d));
   }
   // Diffuse film shoulder and an iris. Keep the low end legible on a phone.
   c=max(c,vec3(0.));

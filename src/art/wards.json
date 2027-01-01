@@ -1,0 +1,1363 @@
+{
+  "unit": "m",
+  "deck": -3.584,
+  "water": -3.72,
+  "doors": [
+    {
+      "id": 0,
+      "at": [0, -3.584, 0],
+      "width": 11.8,
+      "height": 8.06
+    },
+    {
+      "id": 1,
+      "at": [0, -3.664, -24],
+      "width": 11.8,
+      "height": 8.06
+    },
+    {
+      "id": 2,
+      "at": [0, -3.824, -48],
+      "width": 11.8,
+      "height": 8.06
+    },
+    {
+      "id": 3,
+      "at": [0, -3.884, -72],
+      "width": 11.8,
+      "height": 8.06
+    },
+    {
+      "id": 4,
+      "at": [0, -3.949, -96],
+      "width": 11.8,
+      "height": 8.06
+    },
+    {
+      "id": 5,
+      "at": [0, -4.099, -120],
+      "width": 11.8,
+      "height": 8.06
+    },
+    {
+      "id": 6,
+      "at": [0, -4.034, -144],
+      "width": 11.8,
+      "height": 8.06
+    },
+    {
+      "id": 7,
+      "at": [0, -3.794, -168],
+      "width": 11.8,
+      "height": 8.06
+    },
+    {
+      "id": 8,
+      "at": [0, -3.594, -192],
+      "width": 11.8,
+      "height": 8.06
+    },
+    {
+      "id": 9,
+      "at": [0, -3.429, -216],
+      "width": 11.8,
+      "height": 8.06
+    },
+    {
+      "id": 10,
+      "at": [0, -3.444, -240],
+      "width": 11.8,
+      "height": 8.06
+    },
+    {
+      "id": 11,
+      "at": [0, -3.664, -264],
+      "width": 11.8,
+      "height": 8.06
+    },
+    {
+      "id": 12,
+      "at": [0, -3.874, -288],
+      "width": 11.8,
+      "height": 8.06
+    },
+    {
+      "id": 13,
+      "at": [0, -4.029, -312],
+      "width": 11.8,
+      "height": 8.06
+    },
+    {
+      "id": 14,
+      "at": [0, -4.104, -336],
+      "width": 11.8,
+      "height": 8.06
+    }
+  ],
+  "wards": [
+    {
+      "id": 0,
+      "name": "Tornelli",
+      "person": "Lea",
+      "origin": [0, 0, -8],
+      "yaw": 0,
+      "entry": 0,
+      "exit": 1,
+      "solids": [
+        {
+          "name": "Voltino",
+          "at": [0, 4.55, -8.7],
+          "size": [6.58, 0.46, 9.3],
+          "material": "concrete"
+        },
+        {
+          "name": "Nicchia",
+          "at": [-8.37, -1.69, -8.44],
+          "size": [2.49, 3.8, 4.32],
+          "material": "paint"
+        },
+        {
+          "name": "Pensilina",
+          "at": [-7.68, 2.14, -8.44],
+          "size": [4.12, 0.34, 4.99],
+          "material": "steel"
+        },
+        {
+          "name": "Cristallo",
+          "at": [-6.94, 1.09, -8.42],
+          "size": [0.086, 1.73, 3.85],
+          "material": "glass"
+        },
+        {
+          "name": "Sportello",
+          "at": [-6.69, 0.13, -8.4],
+          "size": [0.59, 0.138, 4.2],
+          "material": "ceramic"
+        },
+        {
+          "name": "Mazzetta",
+          "at": [-6.996, 1.126, -10.51],
+          "size": [0.227, 1.99, 0.23],
+          "material": "paint"
+        },
+        {
+          "name": "Spalletta",
+          "at": [-6.996, 1.126, -6.4],
+          "size": [0.227, 1.99, 0.23],
+          "material": "paint"
+        },
+        {
+          "name": "Vasca destra",
+          "at": [7.94, -4.51, -9.6],
+          "size": [3.765, 0.39, 10.42],
+          "material": "tile"
+        },
+        {
+          "name": "Vasca labbro",
+          "at": [6.21, -3.59, -9.6],
+          "size": [0.326, 0.72, 10.42],
+          "material": "ceramic"
+        },
+        {
+          "name": "Soglia di Tornelli",
+          "at": [-7.82, -1.694, 5.08],
+          "size": [1.46, 3.78, 0.493],
+          "material": "concrete"
+        }
+      ],
+      "pipes": [
+        {
+          "name": "Pluviale",
+          "route": [
+            [-7.03, 1.91, -8.2],
+            [-7.03, 1.91, -14.72],
+            [-7.03, 1.64, -15.1],
+            [-7.03, 0.82, -15.1],
+            [-7.03, 0.82, -16]
+          ],
+          "radius": 0.185,
+          "material": "steel"
+        }
+      ],
+      "connection": "Il pluviale del gabbiotto scende al pozzo della Condotta.",
+      "live": "Un dente indietro libera la chiave e apre le feritoie.",
+      "dead": "Tre scatti, la chiave e la goccia battono due volte nel bacino."
+    },
+    {
+      "id": 1,
+      "name": "Condotta",
+      "person": "Dario",
+      "origin": [0, -0.16, -32],
+      "yaw": 0,
+      "entry": 1,
+      "exit": 2,
+      "solids": [
+        {
+          "name": "Pozzo fondo",
+          "at": [7.93, -7.08, -10.34],
+          "size": [3.62, 0.42, 8.94],
+          "material": "tile"
+        },
+        {
+          "name": "Pozzo parete",
+          "at": [9.79, -0.29, -10.34],
+          "size": [0.245, 13.71, 9.02],
+          "material": "tile"
+        },
+        {
+          "name": "Pozzo spalla",
+          "at": [7.92, -0.29, -14.75],
+          "size": [3.66, 13.71, 0.233],
+          "material": "tile"
+        },
+        {
+          "name": "Pilastri camera",
+          "at": [6.378, 0.85, -11.99],
+          "size": [0.337, 9.44, 0.491],
+          "material": "paint"
+        },
+        {
+          "name": "Sponda laterale",
+          "at": [6.174, -4.87, -10.34],
+          "size": [0.229, 3.94, 8.92],
+          "material": "tile"
+        },
+        {
+          "name": "Cornice pressione",
+          "at": [6.038, 1.096, -10.1],
+          "size": [0.21, 4.42, 0.51],
+          "material": "steel"
+        },
+        {
+          "name": "Galleggiante",
+          "at": [5.91, -0.129, -10.102],
+          "size": [0.12, 0.217, 0.826],
+          "material": "ceramic"
+        },
+        {
+          "name": "Gabbia vuota",
+          "at": [-7.54, -2.681, -12.184],
+          "size": [2.827, 0.259, 2.737],
+          "material": "paint"
+        },
+        {
+          "name": "Imbocco ascensore",
+          "at": [-9.321, 0.14, -12.164],
+          "size": [0.237, 8.513, 4.973],
+          "material": "steel"
+        },
+        {
+          "name": "Soglia di Condotta",
+          "at": [7.82, -0.374, 5.08],
+          "size": [1.46, 6.42, 0.493],
+          "material": "tile"
+        },
+        {
+          "name": "Briglia del vano",
+          "at": [-7.027, 0.962, -15.685],
+          "size": [1.142, 1.142, 0.158],
+          "material": "paint"
+        },
+        {
+          "name": "Perno bianco 0",
+          "at": [-6.59, 0.962, -15.685],
+          "size": [0.12, 0.12, 0.258],
+          "material": "ceramic"
+        },
+        {
+          "name": "Perno bianco 1",
+          "at": [-7.2455, 1.34045, -15.685],
+          "size": [0.12, 0.12, 0.258],
+          "material": "ceramic"
+        },
+        {
+          "name": "Perno bianco 2",
+          "at": [-7.2455, 0.58355, -15.685],
+          "size": [0.12, 0.12, 0.258],
+          "material": "ceramic"
+        }
+      ],
+      "pipes": [
+        {
+          "name": "Curva aperta",
+          "route": [
+            [6.143, 0.346, -6.234],
+            [6.548, 0.714, -6.667],
+            [6.87, 1.161, -7.107],
+            [6.982, 1.582, -7.654],
+            [6.982, 1.677, -11.378],
+            [7.156, 1.908, -11.77],
+            [7.389, 2.67, -12.16],
+            [7.389, 4.688, -12.16]
+          ],
+          "radius": 0.418,
+          "material": "steel"
+        },
+        {
+          "name": "Pluviale",
+          "route": [
+            [-7.03, 0.98, 8],
+            [-7.03, 0.98, 0.78],
+            [-7.03, 0.98, -6.1],
+            [-7.03, 0.76, -6.52],
+            [-7.03, -2.12, -6.52]
+          ],
+          "radius": 0.185,
+          "material": "steel"
+        },
+        {
+          "name": "Scarico",
+          "route": [
+            [-7.027, -2.1, -6.51],
+            [-7.027, -2.1, -13.13],
+            [-7.027, -1.92, -13.27],
+            [-7.027, 0.761, -13.27],
+            [-7.027, 0.962, -13.59],
+            [-7.027, 0.962, -16]
+          ],
+          "radius": 0.237,
+          "material": "steel"
+        }
+      ],
+      "connection": "Doppia briglia con tre dadi bianchi. La stessa briglia affiora sul retro del vano di Nora.",
+      "live": "Il filtro si svuota e la colonna di pressione scende.",
+      "dead": "Il getto forza le stecche e risale la gabbia vuota del montacarichi."
+    },
+    {
+      "id": 2,
+      "name": "Ascensore",
+      "person": "Nora",
+      "origin": [0, -0.32, -56],
+      "yaw": 0,
+      "entry": 2,
+      "exit": 3,
+      "solids": [
+        {
+          "name": "Cava profonda",
+          "at": [-7.764, -8.27, -9.78],
+          "size": [4.164, 0.4, 9.525],
+          "material": "steel"
+        },
+        {
+          "name": "Cava fondale",
+          "at": [-9.423, 0.089, -9.78],
+          "size": [0.305, 16.54, 9.5],
+          "material": "paint"
+        },
+        {
+          "name": "Cava taglio",
+          "at": [-7.78, 0.089, -14.38],
+          "size": [3.49, 16.54, 0.34],
+          "material": "steel"
+        },
+        {
+          "name": "Cabina binario",
+          "at": [-6.24, 0.125, -11.024],
+          "size": [0.172, 16.5, 0.201],
+          "material": "steel"
+        },
+        {
+          "name": "Cabina",
+          "at": [-7.381, -1.512, -9.44],
+          "size": [2.484, 0.269, 3.12],
+          "material": "paint"
+        },
+        {
+          "name": "Contrappeso",
+          "at": [-6.193, 0.44, -12.18],
+          "size": [0.436, 2.413, 0.944],
+          "material": "rubber"
+        },
+        {
+          "name": "Cavo guida",
+          "at": [-6.193, -0.094, -12.18],
+          "size": [0.095, 15.913, 0.094],
+          "material": "steel"
+        },
+        {
+          "name": "Pozzo destro",
+          "at": [7.649, -6.619, -10.58],
+          "size": [3.718, 0.358, 8.72],
+          "material": "concrete"
+        },
+        {
+          "name": "Stipite corsia",
+          "at": [6.711, 0.387, -14.321],
+          "size": [1.317, 7.77, 0.326],
+          "material": "ceramic"
+        },
+        {
+          "name": "Soglia di Ascensore",
+          "at": [-7.82, 0.096, 5.08],
+          "size": [1.46, 7.36, 0.493],
+          "material": "steel"
+        }
+      ],
+      "pipes": [
+        {
+          "name": "Scarico",
+          "route": [
+            [-7.027, 1.122, 8],
+            [-7.027, 1.122, 2.38],
+            [-7.027, 1.405, 1.634],
+            [-7.027, 1.963, 0.773],
+            [-7.027, 1.963, -6.224],
+            [-7.027, 1.963, -13.8]
+          ],
+          "radius": 0.237,
+          "material": "steel"
+        },
+        {
+          "name": "Alimentazione",
+          "route": [
+            [6.71, 2.961, -14.335],
+            [6.71, 2.961, -16]
+          ],
+          "radius": 0.134,
+          "material": "steel"
+        }
+      ],
+      "connection": "Il collettore dal pozzo scorre dietro il contrappeso e si piega verso la Corsia.",
+      "live": "La cabina frena e la barella avanza per inerzia.",
+      "dead": "La cabina precipita, il contrappeso risale e si scoprono le pale."
+    },
+    {
+      "id": 3,
+      "name": "Corsia",
+      "person": "Ivo",
+      "origin": [0, -0.28, -80],
+      "yaw": 0,
+      "entry": 3,
+      "exit": 4,
+      "solids": [
+        {
+          "name": "Lanterna vetro",
+          "at": [6.161, 0.41, -10.584],
+          "size": [0.152, 4.623, 8.314],
+          "material": "glass"
+        },
+        {
+          "name": "Infermeria fondo",
+          "at": [8.06, -3.847, -10.276],
+          "size": [4.6, 0.52, 10.704],
+          "material": "tile"
+        },
+        {
+          "name": "Muretto",
+          "at": [6.19, -2.595, -10.546],
+          "size": [0.276, 1.91, 8.617],
+          "material": "tile"
+        },
+        {
+          "name": "Trave lampada",
+          "at": [6.224, 2.854, -10.53],
+          "size": [0.611, 0.269, 8.612],
+          "material": "ceramic"
+        },
+        {
+          "name": "Letto 0",
+          "at": [7.543, -2.414, -7.723],
+          "size": [2.537, 0.329, 1.232],
+          "material": "linen"
+        },
+        {
+          "name": "Testiera 0",
+          "at": [8.789, -2.404, -7.723],
+          "size": [0.122, 2.357, 1.318],
+          "material": "paint"
+        },
+        {
+          "name": "Letto 1",
+          "at": [-7.543, -2.414, -9.721],
+          "size": [2.537, 0.329, 1.232],
+          "material": "linen"
+        },
+        {
+          "name": "Testiera 1",
+          "at": [-8.789, -2.404, -9.721],
+          "size": [0.122, 2.357, 1.318],
+          "material": "paint"
+        },
+        {
+          "name": "Letto 2",
+          "at": [7.543, -2.414, -11.931],
+          "size": [2.537, 0.329, 1.232],
+          "material": "linen"
+        },
+        {
+          "name": "Testiera 2",
+          "at": [8.789, -2.404, -11.931],
+          "size": [0.122, 2.357, 1.318],
+          "material": "paint"
+        },
+        {
+          "name": "Letto 3",
+          "at": [-7.543, -2.414, -13.352],
+          "size": [2.537, 0.329, 1.232],
+          "material": "linen"
+        },
+        {
+          "name": "Testiera 3",
+          "at": [-8.789, -2.404, -13.352],
+          "size": [0.122, 2.357, 1.318],
+          "material": "paint"
+        },
+        {
+          "name": "Soglia di Corsia",
+          "at": [7.82, -1.814, 5.08],
+          "size": [1.46, 3.54, 0.493],
+          "material": "glass"
+        }
+      ],
+      "pipes": [
+        {
+          "name": "Alimentazione",
+          "route": [
+            [6.71, 2.921, 8],
+            [6.71, 2.921, -16]
+          ],
+          "radius": 0.134,
+          "material": "steel"
+        },
+        {
+          "name": "Termico",
+          "route": [
+            [-6.18, 2.224, -7.214],
+            [-6.18, 2.224, -11.361],
+            [-6.238, 2.762, -11.791],
+            [-6.527, 3.024, -12.361],
+            [-6.527, 3.024, -16]
+          ],
+          "radius": 0.176,
+          "material": "steel"
+        }
+      ],
+      "connection": "La vetrata accompagna il passaggio delle due tubazioni alla camera termica.",
+      "live": "Le croci emergono dal vetro appannato al ritmo del respiro.",
+      "dead": "Due pinze interrompono il flusso e il sangue risale il tubo."
+    },
+    {
+      "id": 4,
+      "name": "Caldaia",
+      "person": "Ada",
+      "origin": [0, -0.45, -104],
+      "yaw": 0,
+      "entry": 4,
+      "exit": 5,
+      "solids": [
+        {
+          "name": "Fondazione scambiatore",
+          "at": [-7.771, -4.257, -9.213],
+          "size": [4.28, 0.281, 7.216],
+          "material": "concrete"
+        },
+        {
+          "name": "Scambiatore",
+          "at": [-8.272, 0.541, -9.156],
+          "size": [2.288, 9.17, 4.671],
+          "material": "rubber"
+        },
+        {
+          "name": "Piano superiore",
+          "at": [7.743, 3.277, -10.574],
+          "size": [3.631, 0.374, 9.52],
+          "material": "steel"
+        },
+        {
+          "name": "Montante passerella",
+          "at": [7.331, 0.52, -13.636],
+          "size": [0.431, 7.981, 0.521],
+          "material": "paint"
+        },
+        {
+          "name": "Vetro di scarico",
+          "at": [6.424, 1.252, -10.738],
+          "size": [0.209, 3.635, 4.234],
+          "material": "glass"
+        },
+        {
+          "name": "Soglia di Caldaia",
+          "at": [-7.82, -0.244, 5.08],
+          "size": [1.46, 6.68, 0.493],
+          "material": "concrete"
+        }
+      ],
+      "pipes": [
+        {
+          "name": "Termico",
+          "route": [
+            [-6.527, 3.194, 8],
+            [-6.527, 3.194, -7.713],
+            [-7.263, 3.194, -8.362],
+            [-7.761, 3.194, -8.552]
+          ],
+          "radius": 0.176,
+          "material": "steel"
+        },
+        {
+          "name": "Alimentazione",
+          "route": [
+            [6.71, 3.091, 8],
+            [6.71, 3.091, -9.471],
+            [6.71, 2.897, -10.562],
+            [6.71, 1.54, -10.562]
+          ],
+          "radius": 0.134,
+          "material": "steel"
+        },
+        {
+          "name": "Ritorno",
+          "route": [
+            [-7.154, -1.942, -11.81],
+            [-6.709, -1.942, -12.743],
+            [-6.709, -1.942, -16]
+          ],
+          "radius": 0.309,
+          "material": "steel"
+        }
+      ],
+      "connection": "Scambiatore a doppia altezza con passerella sospesa verso la camera fredda.",
+      "live": "Il vapore si ritira nella camera superiore e la ruota va in ombra.",
+      "dead": "La condensa scende nel vetro e le lamelle scaricano calore."
+    },
+    {
+      "id": 5,
+      "name": "Ghiacciaia",
+      "person": "Rami",
+      "origin": [0, -0.58, -128],
+      "yaw": 0,
+      "entry": 5,
+      "exit": 6,
+      "solids": [
+        {
+          "name": "Fondo celle",
+          "at": [-7.964, -3.787, -10.646],
+          "size": [4.312, 0.413, 10.382],
+          "material": "ceramic"
+        },
+        {
+          "name": "Persiana",
+          "at": [-6.418, 0.062, -8.634],
+          "size": [0.636, 5.547, 2.793],
+          "material": "ceramic"
+        },
+        {
+          "name": "Guarnizione",
+          "at": [-6.421, 0.047, -10.144],
+          "size": [0.72, 5.56, 0.248],
+          "material": "rubber"
+        },
+        {
+          "name": "Controporta",
+          "at": [-6.43, 0.045, -11.893],
+          "size": [0.721, 5.592, 2.976],
+          "material": "ceramic"
+        },
+        {
+          "name": "Isolante",
+          "at": [7.532, 0.716, -10.562],
+          "size": [1.67, 7.343, 8.738],
+          "material": "tile"
+        },
+        {
+          "name": "Soglia archivio",
+          "at": [6.51, -3.489, -14.343],
+          "size": [1.698, 0.343, 2.667],
+          "material": "rubber"
+        },
+        {
+          "name": "Soglia di Ghiacciaia",
+          "at": [-7.82, -0.839, 5.08],
+          "size": [1.46, 5.49, 0.493],
+          "material": "ceramic"
+        }
+      ],
+      "pipes": [
+        {
+          "name": "Ritorno",
+          "route": [
+            [-6.709, -1.812, 8],
+            [-6.709, -1.812, -6.36],
+            [-6.812, -2.456, -6.82],
+            [-7.212, -2.73, -7.32]
+          ],
+          "radius": 0.309,
+          "material": "steel"
+        }
+      ],
+      "connection": "Tre celle chiudono il varco a tenuta verso il deposito dei registri.",
+      "live": "La porta spessa si sgela sul lato del plico.",
+      "dead": "Le schegge gelate attraversano il fascio di servizio."
+    },
+    {
+      "id": 6,
+      "name": "Archivio",
+      "person": "Elia",
+      "origin": [0, -0.32, -152],
+      "yaw": 0,
+      "entry": 6,
+      "exit": 7,
+      "solids": [
+        {
+          "name": "Pavimento -1",
+          "at": [-7.857, -3.784, -10.521],
+          "size": [4.416, 0.4, 10.783],
+          "material": "concrete"
+        },
+        {
+          "name": "Guida -1 0",
+          "at": [-7.826, -3.514, -7.41],
+          "size": [3.79, 0.138, 0.259],
+          "material": "steel"
+        },
+        {
+          "name": "Scaffale -1 0",
+          "at": [-7.95, -0.73, -7.41],
+          "size": [1.839, 5.43, 0.768],
+          "material": "paint"
+        },
+        {
+          "name": "Guida -1 1",
+          "at": [-7.826, -3.514, -10.36],
+          "size": [3.79, 0.138, 0.259],
+          "material": "steel"
+        },
+        {
+          "name": "Scaffale -1 1",
+          "at": [-7.62, -0.73, -10.36],
+          "size": [1.839, 5.43, 0.768],
+          "material": "paint"
+        },
+        {
+          "name": "Guida -1 2",
+          "at": [-7.826, -3.514, -13.31],
+          "size": [3.79, 0.138, 0.259],
+          "material": "steel"
+        },
+        {
+          "name": "Scaffale -1 2",
+          "at": [-7.29, -0.73, -13.31],
+          "size": [1.839, 5.43, 0.768],
+          "material": "paint"
+        },
+        {
+          "name": "Pavimento 1",
+          "at": [7.857, -3.784, -10.521],
+          "size": [4.416, 0.4, 10.783],
+          "material": "concrete"
+        },
+        {
+          "name": "Guida 1 0",
+          "at": [7.826, -3.514, -7.81],
+          "size": [3.79, 0.138, 0.259],
+          "material": "steel"
+        },
+        {
+          "name": "Scaffale 1 0",
+          "at": [7.95, -0.73, -7.81],
+          "size": [1.839, 5.43, 0.768],
+          "material": "paint"
+        },
+        {
+          "name": "Guida 1 1",
+          "at": [7.826, -3.514, -10.76],
+          "size": [3.79, 0.138, 0.259],
+          "material": "steel"
+        },
+        {
+          "name": "Scaffale 1 1",
+          "at": [7.62, -0.73, -10.76],
+          "size": [1.839, 5.43, 0.768],
+          "material": "paint"
+        },
+        {
+          "name": "Guida 1 2",
+          "at": [7.826, -3.514, -13.71],
+          "size": [3.79, 0.138, 0.259],
+          "material": "steel"
+        },
+        {
+          "name": "Scaffale 1 2",
+          "at": [7.29, -0.73, -13.71],
+          "size": [1.839, 5.43, 0.768],
+          "material": "paint"
+        },
+        {
+          "name": "Soglia di Archivio",
+          "at": [-7.82, -0.654, 5.08],
+          "size": [1.46, 5.86, 0.493],
+          "material": "concrete"
+        }
+      ],
+      "pipes": [
+        {
+          "name": "Campanello",
+          "route": [
+            [6.303, 2.523, -8.904],
+            [6.303, 2.523, -16]
+          ],
+          "radius": 0.063,
+          "material": "rubber"
+        }
+      ],
+      "connection": "Guide sfalsate fra i registri. Le ultime scaffalature si aprono sul retro della Cappella.",
+      "live": "Il foglio sfugge alla pressa, la libreria arretra.",
+      "dead": "Il timbro sposta sei dorsi in successione."
+    },
+    {
+      "id": 7,
+      "name": "Cappella",
+      "person": "Mina",
+      "origin": [0, -0.1, -176],
+      "yaw": 0,
+      "entry": 7,
+      "exit": 8,
+      "solids": [
+        {
+          "name": "Piedistallo -1",
+          "at": [-7.68, -3.69, -10.51],
+          "size": [3.782, 0.864, 9.813],
+          "material": "concrete"
+        },
+        {
+          "name": "Navata -1",
+          "at": [-6.23, 0.879, -6.982],
+          "size": [0.637, 8.94, 0.671],
+          "material": "ceramic"
+        },
+        {
+          "name": "Arco -1",
+          "at": [-6.23, 1.049, -13.913],
+          "size": [0.637, 9.26, 0.671],
+          "material": "ceramic"
+        },
+        {
+          "name": "Sommità -1",
+          "at": [-6.23, 5.424, -10.467],
+          "size": [0.945, 0.431, 7.943],
+          "material": "concrete"
+        },
+        {
+          "name": "Piedistallo 1",
+          "at": [7.68, -3.69, -10.51],
+          "size": [3.782, 0.864, 9.813],
+          "material": "concrete"
+        },
+        {
+          "name": "Navata 1",
+          "at": [6.23, 0.879, -6.982],
+          "size": [0.637, 8.94, 0.671],
+          "material": "ceramic"
+        },
+        {
+          "name": "Arco 1",
+          "at": [6.23, 1.049, -13.913],
+          "size": [0.637, 9.26, 0.671],
+          "material": "ceramic"
+        },
+        {
+          "name": "Sommità 1",
+          "at": [6.23, 5.424, -10.467],
+          "size": [0.945, 0.431, 7.943],
+          "material": "concrete"
+        },
+        {
+          "name": "Altare",
+          "at": [-7.231, -2.011, -12.171],
+          "size": [2.114, 2.638, 2.439],
+          "material": "ceramic"
+        },
+        {
+          "name": "Graticcio",
+          "at": [7.941, 1.061, -8.948],
+          "size": [3.248, 6.897, 0.289],
+          "material": "paint"
+        },
+        {
+          "name": "Soglia di Cappella",
+          "at": [-7.82, 0.221, 5.08],
+          "size": [1.46, 7.61, 0.493],
+          "material": "concrete"
+        }
+      ],
+      "pipes": [
+        {
+          "name": "Campanello",
+          "route": [
+            [6.303, 2.303, 8],
+            [6.303, 2.303, -6.922]
+          ],
+          "radius": 0.063,
+          "material": "rubber"
+        },
+        {
+          "name": "Trachea",
+          "route": [
+            [-7.231, -1.689, -12.17],
+            [-7.231, -1.689, -14.279],
+            [-7.231, -1.271, -14.692],
+            [-7.231, 3.951, -14.692],
+            [-7.231, 3.951, -16]
+          ],
+          "radius": 0.197,
+          "material": "steel"
+        }
+      ],
+      "connection": "Una griglia tecnica taglia la navata. Il condotto dietro l’altare porta alla sala.",
+      "live": "Le canne smettono di vibrare una dopo l’altra.",
+      "dead": "La canna maggiore cede e la traccia segue la vibrazione."
+    },
+    {
+      "id": 8,
+      "name": "Sala operatoria",
+      "person": "Vera",
+      "origin": [0, 0.08, -200],
+      "yaw": 0,
+      "entry": 8,
+      "exit": 9,
+      "solids": [
+        {
+          "name": "Scomparto sterile",
+          "at": [7.681, -3.791, -10.211],
+          "size": [4.216, 0.414, 10.622],
+          "material": "tile"
+        },
+        {
+          "name": "Colonna tavolo",
+          "at": [6.937, -2.766, -8.193],
+          "size": [0.691, 1.636, 0.683],
+          "material": "steel"
+        },
+        {
+          "name": "Piano operatorio",
+          "at": [6.846, -1.924, -8.381],
+          "size": [1.77, 0.242, 3.165],
+          "material": "linen"
+        },
+        {
+          "name": "Bordo metallico",
+          "at": [6.846, -2.111, -8.381],
+          "size": [1.891, 0.134, 3.277],
+          "material": "steel"
+        },
+        {
+          "name": "Piatto",
+          "at": [6.329, -1.743, -9.421],
+          "size": [0.672, 0.133, 0.843],
+          "material": "steel"
+        },
+        {
+          "name": "Falso soffitto",
+          "at": [-7.381, 3.823, -11.682],
+          "size": [3.313, 0.417, 7.848],
+          "material": "ceramic"
+        },
+        {
+          "name": "Vetro sterile",
+          "at": [-6.284, 0.49, -10.871],
+          "size": [0.113, 5.867, 6.762],
+          "material": "glass"
+        },
+        {
+          "name": "Soglia di Sala operatoria",
+          "at": [7.82, -1.204, 5.08],
+          "size": [1.46, 4.76, 0.493],
+          "material": "tile"
+        }
+      ],
+      "pipes": [
+        {
+          "name": "Trachea",
+          "route": [
+            [-7.231, 3.771, 8],
+            [-7.231, 3.771, -7.176],
+            [-7.231, 3.632, -7.816],
+            [-7.231, 3.532, -9.68]
+          ],
+          "radius": 0.197,
+          "material": "steel"
+        },
+        {
+          "name": "Corda",
+          "route": [
+            [-6.17, 3.381, -10.113],
+            [-6.17, 3.381, -16]
+          ],
+          "radius": 0.076,
+          "material": "rubber"
+        }
+      ],
+      "connection": "Scomparto sterile e tavolo allineato al falso soffitto dei cavi.",
+      "live": "L’ago si ferma e il filo segue il cablaggio.",
+      "dead": "L’ombra del foro si blocca sul vassoio e il sangue occupa la cruna."
+    },
+    {
+      "id": 9,
+      "name": "Cavi",
+      "person": "Teo",
+      "origin": [0, 0.23, -224],
+      "yaw": 0,
+      "entry": 9,
+      "exit": 10,
+      "solids": [
+        {
+          "name": "Passerella -1 0",
+          "at": [-7.384, -3.71, -10.48],
+          "size": [3.53, 0.252, 10.73],
+          "material": "paint"
+        },
+        {
+          "name": "Isolatore -1 0",
+          "at": [-6.384, -2.924, -11.177],
+          "size": [0.36, 1.38, 0.36],
+          "material": "ceramic"
+        },
+        {
+          "name": "Passerella -1 1",
+          "at": [-7.384, 1.974, -10.48],
+          "size": [3.53, 0.252, 10.73],
+          "material": "paint"
+        },
+        {
+          "name": "Isolatore -1 1",
+          "at": [-6.384, 2.76, -11.177],
+          "size": [0.36, 1.38, 0.36],
+          "material": "ceramic"
+        },
+        {
+          "name": "Passerella 1 0",
+          "at": [7.384, -3.71, -10.48],
+          "size": [3.53, 0.252, 10.73],
+          "material": "paint"
+        },
+        {
+          "name": "Isolatore 1 0",
+          "at": [6.384, -2.924, -11.177],
+          "size": [0.36, 1.38, 0.36],
+          "material": "ceramic"
+        },
+        {
+          "name": "Passerella 1 1",
+          "at": [7.384, 1.974, -10.48],
+          "size": [3.53, 0.252, 10.73],
+          "material": "paint"
+        },
+        {
+          "name": "Isolatore 1 1",
+          "at": [6.384, 2.76, -11.177],
+          "size": [0.36, 1.38, 0.36],
+          "material": "ceramic"
+        },
+        {
+          "name": "Quadro pompe",
+          "at": [6.396, 0.037, -13.793],
+          "size": [0.782, 3.159, 2.187],
+          "material": "paint"
+        },
+        {
+          "name": "Cristallo relè",
+          "at": [5.981, 0.287, -13.792],
+          "size": [0.079, 1.784, 1.78],
+          "material": "glass"
+        },
+        {
+          "name": "Soglia di Cavi",
+          "at": [-7.82, -1.979, 5.08],
+          "size": [1.46, 3.21, 0.493],
+          "material": "paint"
+        }
+      ],
+      "pipes": [
+        {
+          "name": "Corda",
+          "route": [
+            [-6.17, 3.231, 8],
+            [-6.17, 3.231, -11.177],
+            [-6.384, 3.231, -11.177],
+            [-6.384, -2.913, -11.177]
+          ],
+          "radius": 0.076,
+          "material": "rubber"
+        },
+        {
+          "name": "Contatto",
+          "route": [
+            [6.384, 2.791, -11.177],
+            [6.384, 2.347, -12.574],
+            [6.384, 1.421, -13.287],
+            [6.384, 0.362, -13.784],
+            [6.384, 0.362, -16]
+          ],
+          "radius": 0.09,
+          "material": "rubber"
+        }
+      ],
+      "connection": "Due camminamenti sovrapposti. La bobina in ceramica porta al quadro delle Pompe.",
+      "live": "La fiamma scopre il doppio guanto sul vetro.",
+      "dead": "Il cavo riaccende il quadro e le lampade a valle."
+    },
+    {
+      "id": 10,
+      "name": "Pompe",
+      "person": "Lia",
+      "origin": [0, 0.05, -248],
+      "yaw": 0,
+      "entry": 10,
+      "exit": 11,
+      "solids": [
+        {
+          "name": "Canale alto",
+          "at": [7.39, -2.98, -10.72],
+          "size": [3.419, 0.28, 9.873],
+          "material": "tile"
+        },
+        {
+          "name": "Canale basso",
+          "at": [-7.39, -6.828, -10.72],
+          "size": [3.419, 0.28, 9.873],
+          "material": "tile"
+        },
+        {
+          "name": "Sponda alta",
+          "at": [5.928, -2.21, -10.72],
+          "size": [0.28, 1.586, 9.891],
+          "material": "ceramic"
+        },
+        {
+          "name": "Sponda bassa",
+          "at": [-5.928, -5.192, -10.72],
+          "size": [0.28, 3.389, 9.891],
+          "material": "ceramic"
+        },
+        {
+          "name": "Bocca di scarico",
+          "at": [-7.26, -4.72, -15.58],
+          "size": [2.927, 3.739, 0.427],
+          "material": "paint"
+        },
+        {
+          "name": "Soglia di Pompe",
+          "at": [7.82, -2.324, 5.08],
+          "size": [1.46, 2.52, 0.493],
+          "material": "tile"
+        }
+      ],
+      "pipes": [
+        {
+          "name": "Contatto",
+          "route": [
+            [6.384, 0.542, 8],
+            [6.384, 0.542, -9.252],
+            [6.384, -0.966, -9.252]
+          ],
+          "radius": 0.09,
+          "material": "rubber"
+        },
+        {
+          "name": "Sifone",
+          "route": [
+            [-7.26, -4.712, -12.411],
+            [-7.26, -4.712, -16]
+          ],
+          "radius": 0.282,
+          "material": "steel"
+        }
+      ],
+      "connection": "Due vasche, due livelli e bocca di scarico verso il piano inferiore.",
+      "live": "Il riflesso si raccoglie sotto il mento prima dell’emersione.",
+      "dead": "Il vortice prende la targhetta e la trascina verso l’Obitorio."
+    },
+    {
+      "id": 11,
+      "name": "Obitorio",
+      "person": "Bruno",
+      "origin": [0, -0.21, -272],
+      "yaw": 0,
+      "entry": 11,
+      "exit": 12,
+      "solids": [
+        {
+          "name": "Piano celle -1",
+          "at": [-7.756, -3.784, -10.581],
+          "size": [3.44, 0.402, 10.847],
+          "material": "tile"
+        },
+        {
+          "name": "Batteria -1",
+          "at": [-8.331, -0.671, -10.584],
+          "size": [1.674, 5.83, 9.743],
+          "material": "rubber"
+        },
+        {
+          "name": "Piano celle 1",
+          "at": [7.756, -3.784, -10.581],
+          "size": [3.44, 0.402, 10.847],
+          "material": "tile"
+        },
+        {
+          "name": "Batteria 1",
+          "at": [8.331, -0.671, -10.584],
+          "size": [1.674, 5.83, 9.743],
+          "material": "rubber"
+        },
+        {
+          "name": "Guida nascosta",
+          "at": [-6.242, -3.381, -13.592],
+          "size": [0.278, 0.293, 4.812],
+          "material": "steel"
+        },
+        {
+          "name": "Soglia di Obitorio",
+          "at": [-7.82, -0.694, 5.08],
+          "size": [1.46, 5.78, 0.493],
+          "material": "tile"
+        }
+      ],
+      "pipes": [
+        {
+          "name": "Sifone",
+          "route": [
+            [-7.26, -4.452, 8],
+            [-7.26, -4.452, -5.392],
+            [-7.26, -4.152, -5.883],
+            [-7.26, -2.731, -6.222]
+          ],
+          "radius": 0.282,
+          "material": "steel"
+        }
+      ],
+      "connection": "Celle profonde e guida metallica sul lato della camera nascosta.",
+      "live": "Il nome esce dalla fila e riceve la luce di servizio.",
+      "dead": "Il cassetto si richiude e la striscia di sangue si ferma sulla guida."
+    },
+    {
+      "id": 12,
+      "name": "Gabbia",
+      "person": "Siro",
+      "origin": [0, -0.37, -296],
+      "yaw": 0,
+      "entry": 12,
+      "exit": 13,
+      "solids": [
+        {
+          "name": "Guida nascosta",
+          "at": [-6.242, -3.221, 3.176],
+          "size": [0.278, 0.293, 9.648],
+          "material": "steel"
+        },
+        {
+          "name": "Recinto zoccolo",
+          "at": [7.549, -3.699, -10.603],
+          "size": [3.393, 0.566, 9.223],
+          "material": "concrete"
+        },
+        {
+          "name": "Recinto sommità",
+          "at": [7.581, 3.29, -10.591],
+          "size": [3.341, 0.278, 9.28],
+          "material": "paint"
+        },
+        {
+          "name": "Collettore organico",
+          "at": [-7.748, -1.058, -10.728],
+          "size": [2.491, 4.892, 7.44],
+          "material": "tissue"
+        },
+        {
+          "name": "Soglia di Gabbia",
+          "at": [-7.82, -0.319, 5.08],
+          "size": [1.46, 6.53, 0.493],
+          "material": "steel"
+        }
+      ],
+      "pipes": [
+        {
+          "name": "Esofago",
+          "route": [
+            [7.461, -2.651, -6.739],
+            [7.461, -1.349, -8.277],
+            [7.461, 0.181, -11.672],
+            [7.461, 0.131, -16]
+          ],
+          "radius": 0.635,
+          "material": "tissue"
+        }
+      ],
+      "connection": "Un recinto asimmetrico si chiude attorno al condotto che raggiunge la Gola.",
+      "live": "Una mano attraversa il varco mentre il metallo recupera la posizione.",
+      "dead": "Due urti piegano due barre successive."
+    },
+    {
+      "id": 13,
+      "name": "Gola",
+      "person": "Alma",
+      "origin": [0, -0.52, -320],
+      "yaw": 0,
+      "entry": 13,
+      "exit": 14,
+      "solids": [
+        {
+          "name": "Parete viva -1",
+          "at": [-8.364, 0.231, -10.294],
+          "size": [1.517, 8.688, 10.5],
+          "material": "tissue"
+        },
+        {
+          "name": "Vetrata -1",
+          "at": [-6.128, 0.168, -11.562],
+          "size": [0.126, 6.636, 7.296],
+          "material": "glass"
+        },
+        {
+          "name": "Montante vetro -1",
+          "at": [-6.128, 0.169, -7.916],
+          "size": [0.308, 7.32, 0.233],
+          "material": "steel"
+        },
+        {
+          "name": "Parete viva 1",
+          "at": [8.364, 0.231, -10.294],
+          "size": [1.517, 8.688, 10.5],
+          "material": "tissue"
+        },
+        {
+          "name": "Vetrata 1",
+          "at": [6.128, 0.168, -11.562],
+          "size": [0.126, 6.636, 7.296],
+          "material": "glass"
+        },
+        {
+          "name": "Montante vetro 1",
+          "at": [6.128, 0.169, -7.916],
+          "size": [0.308, 7.32, 0.233],
+          "material": "steel"
+        },
+        {
+          "name": "Soglia di Gola",
+          "at": [-7.82, 0.091, 5.08],
+          "size": [1.46, 7.35, 0.493],
+          "material": "tissue"
+        }
+      ],
+      "pipes": [
+        {
+          "name": "Esofago",
+          "route": [
+            [7.461, 0.281, 8],
+            [7.461, 1.431, 5.681],
+            [7.461, 1.431, -6.119],
+            [7.461, 0.281, -7.286],
+            [7.461, -0.982, -9.27],
+            [7.461, 0.119, -11.142],
+            [7.461, 0.227, -14.337]
+          ],
+          "radius": 0.635,
+          "material": "tissue"
+        }
+      ],
+      "connection": "Il vetro si chiude tra gli anelli organici e il corridoio da cui si riparte.",
+      "live": "Il condotto si apre con il respiro di Alma.",
+      "dead": "La seconda deglutizione ha una corsa inferiore alla prima."
+    }
+  ]
+}

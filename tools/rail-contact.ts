@@ -71,7 +71,7 @@ export async function inspectRods(rate=30){
 
 if(process.argv[1]?.endsWith('/rail-contact.ts')){
   const {frames,rows}=await inspectRods(Number(process.argv[2]??15))
-  await writeFile(`test-results/130/rod-margins${process.env.RAIL_STRESS==='1'?'-stress':''}${process.env.RAIL_LOD?'-lod'+Number(process.env.RAIL_LOD):''}.json`,JSON.stringify({frames,rows},null,2))
+  await writeFile(`test-results/140/rod-margins${process.env.RAIL_STRESS==='1'?'-stress':''}${process.env.RAIL_LOD?'-lod'+Number(process.env.RAIL_LOD):''}.json`,JSON.stringify({frames,rows},null,2))
   for(const pair of new Set(rows.map(a=>a.pair))){
     const m=rows.find(v=>v.pair===pair)!
     console.log(pair,m.margin.toFixed(5),m.phase,m.clock.toFixed(4),m.cart)

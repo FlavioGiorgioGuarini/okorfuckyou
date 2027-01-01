@@ -1,7 +1,8 @@
 import {
   Color, DoubleSide, DynamicDrawUsage, InstancedMesh, Matrix4, PlaneGeometry, Quaternion,
-  ShaderMaterial,Vector3
+  ShaderMaterial,Vector3,Vector4,BufferAttribute,SphereGeometry,type SkinnedMesh
 } from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {wardrobe,type Player} from './castMotion'
 
 const grain=`
@@ -15,14 +16,123 @@ const grain=`
     return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
   }
 `
+// Mandibular width, age of the folds, nasal bridge, exposed scalp.
+// In skull space all attached hair, masks, spectacles and jaws deform together.
+export const portraits=[
+  [-.64,.33,-.18,0],[.46,.57,.45,0],[-.32,.42,.13,0],
+  [-.66,.97,.76,1],[.29,.73,.01,0],[.27,.25,-.28,0],
+  [.07,.86,.54,0],[-.47,.34,-.03,0],[-.36,.51,.31,0],
+  [.47,.43,.28,0],[-.58,.27,-.23,0],[.64,.81,.72,1],
+  [-.28,.49,-.13,0],[-.45,.29,.04,0],[.07,.2,-.25,0]
+] as const
+
+/** In the raised-arm poses the two influences on an upward-facing sleeve
+ * can flatten it against the clavicle. Back the seam with a fitted gusset
+ * and turn the open cuff hem under the wrist. The four pieces join the
+ * existing shared buffer, skeleton and material at load time. */
+export function tailorWard(ward:SkinnedMesh){
+  const source=ward.geometry
+  if(source.attributes.finger)return
+  const cloth=[source]
+  for(const d of [-1,1])for(const cuff of [false,true]){
+    const bone=(cuff?'elbow':'clavicle')+(d<0?'R':'L')
+    const joint=ward.skeleton.bones.findIndex(b=>b.name===bone)
+    if(joint<0)throw Error('Manca l’articolazione della manica '+bone)
+    const panel=new SphereGeometry(1,16,cuff?6:10)
+    const position=panel.attributes.position,count=position.count
+    const layer=new BufferAttribute(new Uint8Array(count*2),2)
+    const indices=new BufferAttribute(new Uint16Array(count*4),4)
+    const weights=new BufferAttribute(new Uint8Array(count*4),4,true)
+    for(let i=0;i<count;i++){
+      const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
+      const fold=Math.sin(4*y+9*x)*Math.cos(6*z+3*d)
+      if(cuff)position.setXYZ(i,d*.232+x*.036,.857+y*.006,.014+z*.035)
+      else position.setXYZ(i,d*.179+x*(.063+.0033*fold),1.389+y*.058+fold*.002,z*(.073+.0041*fold))
+      layer.setXY(i,cuff?8:2,cuff?28:99+17*fold+14*y)
+      indices.setX(i,joint)
+      weights.setX(i,1)
+    }
+    panel.computeVertexNormals()
+    panel.setAttribute('_cloth',layer)
+    panel.setAttribute('color',new BufferAttribute(new Float32Array(count*3),3))
+    panel.setAttribute('skinIndex',indices)
+    panel.setAttribute('skinWeight',weights)
+    panel.morphTargetsRelative=true
+    panel.morphAttributes.position=source.morphAttributes.position!.map(()=>new BufferAttribute(new Float32Array(count*3),3))
+    cloth.push(panel)
+  }
+  const fitted=mergeGeometries(cloth)
+  for(const g of cloth)g.dispose()
+  ward.geometry=fitted
+}
+
+/** Remap the seven rows of the short beard to the skull's actual 60-strip
+ * loft. The old token cut through the chin in profile. Shared by Dario and
+ * Bruno, before either portrait changes the resting jaw in the vertex stage. */
+export function fitBeard(face:SkinnedMesh,token:SkinnedMesh){
+  const src=face.geometry.getAttribute('position'),g=token.geometry
+  const dst=g.getAttribute('position'),uv=g.getAttribute('uv')
+  if(dst.count!==7*26||src.count<23*61)return
+  const ring=(j:number,i:number)=>j*61+(i+60)%60
+  const section=(i:number,y:number)=>{
+    const j=Math.floor(y)
+    return new Vector3().fromBufferAttribute(src,ring(j,i))
+      .lerp(new Vector3().fromBufferAttribute(src,ring(j+1,i)),y-j)
+  }
+  for(let k=0;k<dst.count;k++){
+    const f=uv.getX(k)*2-1,t=uv.getY(k),d=Math.abs(f)
+    const col=f*15.3,i=Math.floor(col)
+    const bottom=.36+6*d**3.8,top=3.444+.71*Math.cos(8*f)**2+7.61*d**2.5
+    const y=bottom+(top-bottom)*t
+    const p=section(i,y).lerp(section(i+1,y),col-i)
+    const a=col*Math.PI/30,r=.0044+.0025*Math.sin(t*Math.PI)+.00085*Math.cos(23*f)
+    dst.setXYZ(k,p.x+Math.sin(a)*r,p.y-.0028*(1-t),p.z+Math.cos(a)*r)
+  }
+  dst.needsUpdate=true
+  g.computeVertexNormals()
+  g.computeBoundingSphere()
+}
+
+/** Additional per-digit coordinates recovered from the original separate
+ * longitudinal loops. Zero on every non-hand surface and clothing piece. */
+export function knuckles(mesh:SkinnedMesh){
+  const g=mesh.geometry
+  if(g.attributes.finger)return
+  const src=g.attributes.skinIndex
+  const fingers=new BufferAttribute(new Float32Array(src.count*2),2)
+  if(mesh.name==='Token8')for(let i=0;i<src.count;i++)fingers.setX(i,-1)
+  if(mesh.name==='Ward'){
+    const neck=mesh.skeleton.bones.findIndex(b=>b.name==='cervical')
+    for(let i=0;i<src.count;i++){
+      if(g.attributes._cloth.getX(i)===5)fingers.setX(i,-2)
+      if(src.getX(i)===neck&&g.attributes._cloth.getX(i)===1)fingers.setX(i,-3)
+    }
+  }
+  if(mesh.name==='Ward')for(const side of ['L','R']){
+    const wrist=mesh.skeleton.bones.findIndex(b=>b.name==='wrist'+side)
+    const members=[]
+    for(let i=0;i<src.count;i++)if(src.getX(i)===wrist)members.push(i)
+    for(const [j,id] of members.slice(-500).entries()){
+      fingers.setXY(id,1+Math.floor(j/100),Math.floor((j%100)/10)/9)
+    }
+  }
+  g.setAttribute('finger',fingers)
+}
+
+const shared=`
+  uniform vec4 form,expression;
+  uniform vec3 lamp;
+  uniform float focus,reveal,flip,identity,deck,grille;
+  varying vec2 layer,tex,digit;
+  varying vec3 norm,world,rest;
+  float falloff(float x){return exp(-x*x);}
+`
 const vertex=`
   #include <common>
   #include <morphtarget_pars_vertex>
   #include <skinning_pars_vertex>
-  attribute vec2 _cloth;
-  varying vec2 layer;
-  varying vec2 tex;
-  varying vec3 norm,world,rest;
+  attribute vec2 _cloth,finger;
+  ${shared}
   void main(){
     #include <beginnormal_vertex>
     #include <skinbase_vertex>
@@ -30,10 +140,53 @@ const vertex=`
     #include <defaultnormal_vertex>
     #include <begin_vertex>
     #include <morphtarget_vertex>
-    #include <skinning_vertex>
     layer=_cloth;
     tex=uv;
+    digit=finger;
     rest=position;
+    #ifdef USE_MORPHTARGETS
+      // The thumb opposes first. Distal phalanges then wrap in staggered
+      // order. At full contact use the exact calibrated morph, unmodified.
+      if(finger.x>.5){
+        int grip=position.x>0.?1:0;
+        float f=morphTargetInfluences[grip];
+        float offset=finger.x>4.5?-.14:.09-.027*finger.x;
+        float advance=clamp(f+4.*f*(1.-f)*(-offset+.023-.056*finger.y),0.,1.);
+        transformed+=getMorph(gl_VertexID,grip,0).xyz*(advance-f);
+      }
+    #endif
+    if(finger.x< -2.5){
+      transformed.x*=1.-.084*falloff((rest.y-1.511)/.047);
+      transformed.z+=.007*falloff((rest.y-1.522)/.017)*falloff(rest.x/.014);
+    }else if(position.y>1.536){
+      float a=abs(rest.x),y=rest.y,z=rest.z;
+      float face=smoothstep(.02,.083,z);
+      float side=sign(rest.x);
+      float jaw=falloff((y-1.583)/.042);
+      float cheek=falloff((y-1.632)/.019)*falloff((a-.049)/.022);
+      float bridge=falloff(a/.02)*falloff((y-1.644)/.024);
+      float mouth=falloff(a/.033)*falloff((y-1.6)/.016);
+      float orbit=falloff((a-.03)/.018)*falloff((y-1.672)/.013);
+      // The same analytic profile covers scalp, pinna, brows and jaw.
+      transformed.x*=1.+jaw*form.x*.11+.022*form.y*falloff((y-1.695)/.047)+.117*falloff((y-1.565)/.018);
+      transformed.y-=(.006+.009*form.w)*smoothstep(1.698,1.79,y);
+      transformed.x-=side*.0041*cheek*form.y;
+      transformed.z+=face*(.008*bridge*form.z-.0049*cheek*form.y+.0031*jaw*form.x);
+      transformed.y+=face*(.0017*side*sin(identity+1.)*orbit-.0024*mouth*form.y);
+      transformed.y-=mouth*smoothstep(-.003,.009,1.601-y)*expression.w*.0078;
+      if(abs(_cloth.x-7.)<.1){
+        float pupil=float(_cloth.y<21.||_cloth.y>150.);
+        transformed.x+=pupil*.0028*expression.y;
+        transformed.y-=pupil*.0011*expression.z;
+        transformed.y=mix(transformed.y,1.67,expression.x*.935);
+        transformed.z-=.0061*expression.x;
+      }else{
+        float lid=smoothstep(.08,.095,z)*orbit;
+        transformed.y+=lid*expression.x*(y>1.673?-.0088:.0031);
+        transformed.z+=.0017*lid*expression.x;
+      }
+    }
+    #include <skinning_vertex>
     norm=inverseTransformDirection(transformedNormal,viewMatrix);
     vec4 p=modelMatrix*vec4(transformed,1.);
     world=p.xyz;
@@ -42,60 +195,177 @@ const vertex=`
 `
 const fragment=`
   uniform vec3 albedo;
-  uniform float focus,reveal,flip,identity;
-  varying vec2 layer;
-  varying vec2 tex;
-  varying vec3 norm,world,rest;
+  uniform sampler2D derma;
+  uniform float mapped;
+  ${shared}
   ${grain}
   float material(float n){return 1.-step(.3,abs(layer.x-n));}
+  float oval(vec2 p,vec2 span){vec2 q=p/span;return exp(-dot(q,q));}
+  // Project the same .176 m rods and handrail used by Threshold.grate
+  // onto the actor, with increasing penumbra away from the bars.
+  float fence(vec3 source){
+    float ray=(source.x-world.x);
+    float k=(-3.282-world.x)/(abs(ray)<.001?-.001:ray);
+    vec3 q=mix(world,source,k);
+    float gate=step(.0,k)*step(k,1.)*step(abs(q.z+5.87),1.87)*step(.47,q.y-deck)*step(q.y-deck,3.125);
+    float penumbra=.016+.033*clamp(k,0.,1.);
+    float rod=abs(mod(q.z+5.87+.088,.176)-.088);
+    float bar=1.-smoothstep(.006,.013+penumbra,rod);
+    float rail=1.-smoothstep(.015,.043+penumbra,abs(q.y-deck-1.964));
+    return 1.-grille*gate*max(bar,rail)*.71;
+  }
   void main(){
-    vec3 N=normalize(norm), V=normalize(cameraPosition-world);
-    if(dot(N,V)<-.002) N=-N;
-    vec3 L=normalize(vec3(-5.4-world.x,.56-world.y,-7.41-world.z));
+    vec3 N=normalize(norm),V=normalize(cameraPosition-world);
+    if(dot(N,V)<0.)N=-N;
+    vec3 L=normalize(lamp-world);
     vec3 back=normalize(vec3(-.6-world.x,2.2-world.y,-flip*18.-world.z));
     float face=material(1.),leather=material(4.),steel=material(6.),hair=material(5.);
     float eye=material(7.),skin=face+material(10.);
     float textile=material(2.)+material(3.)+material(8.)+material(9.);
-    float diffuse=face*.63+material(2.)*albedo.x+material(3.)*albedo.y+leather*.125+
-      hair*albedo.z+steel*.365+eye*.88+material(8.)*(1.-albedo.x*.83)+material(9.)*.8+material(10.)*.33;
+    float diffuse=face*.487+material(2.)*albedo.x+material(3.)*albedo.y+leather*.166+
+      hair*albedo.z+steel*.365+eye*.7+material(8.)*(1.-albedo.x*.83)+material(9.)*.8+material(10.)*.24;
     float occlusion=layer.y/127.;
     vec2 local=vec2(tex.x,rest.y);
     float wet=1.-smoothstep(.05,.35,rest.y-.08*noise(local*vec2(7.,18.)));
     float fleck=noise(64.*local+identity);
-    float fiber=sin(1196.*local.x)*cos(1340.*local.y);
     float detail=1.-smoothstep(.45,1.5,length(fwidth(local))*197.);
-    float crease=.96+.13*noise(local*vec2(23.,8.));
-    float stain=smoothstep(.57,.84,noise(local*vec2(18.,5.)+identity));
-    diffuse*=mix(1.,(.97-.14*stain+.066*(fleck-.5)+.058*fiber*detail)*crease,textile);
-    diffuse*=1.-.33*wet;
-    float specular=.045*textile+.086*skin+eye*.52+material(10.)*.29+leather*.26+
-      hair*.17+steel*.96+wet*.242;
+    float polish=.016*textile+.031*skin+eye*.41+material(10.)*.102+leather*.12+
+      hair*.043+steel*.86+wet*.117;
+    float reflected=0.;
+    if(digit.x< -2.5){
+      float tendon=falloff((abs(rest.x)-.022-.27*(rest.y-1.5))/.006);
+      float throat=falloff(rest.x/.013)*falloff((rest.y-1.524)/.018);
+      float fold=falloff((rest.y-1.512+rest.x*rest.x*4.)/.002);
+      float collar=smoothstep(1.452,1.49,rest.y)*(1.-smoothstep(1.532,1.585,rest.y));
+      occlusion*=.72+.29*collar;
+      diffuse*=.96+.38*tendon+.32*throat-.17*fold+.18*(noise(rest.xy*141.+identity)-.5);
+      polish*=.28;
+    }else if(skin+eye>.5&&rest.y>1.53){
+      // Millimetres in the neutral head keep lid folds and pores anchored
+      // to the face through eyelid closure, yaw and grimace.
+      vec2 p=vec2(abs(rest.x),rest.y-1.673)*1000.;
+      float x=p.x,y=p.y,side=sign(rest.x),age=form.y;
+      float front=smoothstep(.019,.084,rest.z);
+      float left=side*sin(identity+.9);
+      float stepMM=max(length(fwidth(rest))*1000.,.24);
+      float soft=.65+.22*min(stepMM,5.);
+      vec2 skull=vec2(atan(rest.x,rest.z-.012)*.146+.5,(rest.y-1.545)*3.58+.03);
+      vec3 pores=texture2D(derma,clamp(skull,.01,.99)).rgb;
+      float balance=mix(0.,pores.b-.5,mapped);
+      float ageSpot=noise(rest.xy*132.+rest.z*39.+identity)-.5;
+      float mottled=noise(43.*rest.zy+rest.x*62.+identity)-.5;
+      float mid=noise(391.*rest.xy+rest.z*144.+identity)-.5;
+      float grain=noise(1451.*rest.xy+rest.z*371.+identity)-.5;
+      float socket=oval(p-vec2(31.,-1.),vec2(25.,17.));
+      float brow=oval(p-vec2(33.+left,15.),vec2(28.,6.));
+      float fold=falloff((x-17.+.46*(y+42.)+mottled)/(.97*soft+age))*falloff((y+54.)/16.);
+      float nose=oval(p-vec2(9.,-43.),vec2(9.,3.9));
+      float cleft=falloff((x-4.-.18*(y-19.))/.98)*falloff((y-22.)/12.);
+      float bag=falloff((y+11.-.012*(x-31.)*(x-31.)+.54*left+mottled)/soft)*falloff((x-29.)/14.);
+      float hollow=oval(p-vec2(47.,-38.),vec2(15.,17.));
+      float socketLip=falloff((y-7.+.015*(x-31.)*(x-31.)+.2*left)/soft)*falloff((x-30.)/14.);
+      float crease=falloff((y+6.9-.009*(x-29.)*(x-29.)-.3*left)/soft)*falloff((x-29.)/16.);
+      float stubble=smoothstep(1.696,1.778,rest.y+.027*(1.-front))*(1.-smoothstep(1.736,1.79,rest.y));
+      float dent=falloff((x-19.-.17*(y-14.))/(soft+.89))*falloff((y-27.)/17.);
+      float forehead=falloff(sin(y*.281-.38*sin(x*.084)+.17*ageSpot)/.32)*oval(p-vec2(23.,39.),vec2(38.,14.));
+      float moustache=oval(p-vec2(11.,-62.),vec2(15.,5.));
+      float temples=oval(p-vec2(63.,14.),vec2(14.,21.));
+      float smudge=oval(p-vec2(28.+2.*left,-12.),vec2(15.,7.));
+      float river=x-29.-side*4.4+.12*(y+9.)+1.6*sin(.129*y+side)+ageSpot;
+      float trace=falloff(river/1.16)*falloff((y+22.)/12.5)*smoothstep(4.,8.,-y);
+      float scalpAge=age*form.w*smoothstep(1.68,1.724,rest.y+.039*(1.-front))*
+        (1.-smoothstep(1.75,1.788,rest.y-.021*(1.-front)));
+      float vein=falloff((x-55.+5.2*sin(y*.116+identity)+ageSpot*2.)/1.04)*falloff((y-32.)/24.);
+      float spots=max(0.,ageSpot-.134)*age;
+      float shade=.61*socket+.34*bag+.47*socketLip+.48*crease+.57*nose+.29*smudge+.35*trace
+        +age*(.49*fold+.36*cleft+.39*hollow+.32*forehead+.27*temples+.28*vein)+.22*moustache;
+      float abrasion=age*form.w*dent*max(0.,side);
+      float reflectance=.96+.38*balance+.32*ageSpot+.31*mottled+.39*mid+.32*grain-.84*spots-.19*stubble*form.w;
+      reflectance*=1.-scalpAge*(.18+.47*grain+.28*mid);
+      reflectance*=1.-min(.79,front*(shade+.41*abrasion));
+      float glisten=front*(.38*nose+.66*crease+.16*brow+.46*abrasion+.91*trace);
+      if(eye>.5){
+        float iris=smoothstep(.12,.22,occlusion);
+        float highlight=step(1.18,occlusion);
+        float spokes=.5+.5*cos(31.*atan(y,x-28.)+7.*mid);
+        float ring=falloff((length(p-vec2(28.,0.))-4.)/1.39);
+        diffuse=mix(.015+ring*(.123+.14*spokes),.44,iris);
+        occlusion=mix(.25,.68,iris)*(1.-.78*expression.x);
+        reflected=highlight*(1.-expression.x)*(.13+.34*max(0.,dot(N,L)));
+        polish=.093;
+      }else{
+        diffuse*=max(.15,reflectance);
+        vec3 dx=dFdx(world),dy=dFdy(world);
+        vec2 tx=dFdx(skull),ty=dFdy(skull);
+        vec3 U=normalize(dx*ty.y-dy*tx.y+vec3(.000000001,0.,0.));
+        vec3 W=normalize(dy*tx.x-dx*ty.x+vec3(0.,.000000001,0.));
+        N=normalize(N+mapped*.57*((pores.r-.5)*U-(pores.g-.5)*W)+.098*(grain*U-mid*W));
+        polish=mix(.012,.19,glisten)+.055*material(10.);
+      }
+    }else if(digit.x>.1||skin>.5){
+      float fold=falloff((digit.y-.33)/.038)+falloff((digit.y-.68)/.036);
+      float nail=smoothstep(.695,.79,digit.y)*(1.-smoothstep(.925,.99,digit.y))*falloff((tex.x-.25)/.169);
+      diffuse*=.92-.31*fold+.17*nail-.08*noise(87.*rest.yz);
+      polish+=.127*nail;
+    }else if(textile+leather>.5){
+      float fiber=sin(1196.*local.x)*cos(1340.*local.y);
+      float seam=falloff((tex.x-.25)/.007)+falloff((tex.x-.75)/.007);
+      float wear=noise(local*vec2(21.,66.)+identity);
+      float crease=.96+.13*noise(local*vec2(23.,8.));
+      float stain=smoothstep(.43,.88,noise(local*vec2(18.,5.)+identity));
+      float button=falloff(sin(rest.y*58.)/.25)*falloff((rest.x-.022)/.007)*step(1.,rest.y)*step(.085,rest.z);
+      float stitch=seam*(.66+.34*sin(426.*rest.y));
+      float distress=.41*stain+.063*(fleck-.5)+.095*fiber*detail+.13*wear;
+      diffuse*=clamp((1.12-distress-.32*stitch+.17*button)*crease,.36,1.21);
+      float hem=falloff((rest.y-.127)/.005)+falloff((rest.y-.896)/.005);
+      diffuse*=1.-.27*hem;
+      polish+=.028*hem+.051*button+.063*stitch;
+      if(leather>.5&&rest.y<.14){
+        float welt=falloff((rest.y-.022)/.007);
+        float creases=falloff((rest.z-.091)/.044)*pow(.5+.5*cos(rest.z*332.+sin(rest.x*81.)),7.);
+        diffuse*=1.-.19*creases-.25*welt+.034*fleck;
+        polish+=.21*welt-.07*creases;
+      }
+    }else if(hair>.5){
+      float lock=noise(vec2(429.*rest.x,28.*rest.y)+rest.z*113.);
+      diffuse*=.624+.72*lock;
+      polish*=.4+lock;
+      if(digit.x< -.5){
+        float strand=noise(tex*vec2(317.,8.));
+        float beard=smoothstep(-1.6,-.6,digit.x);
+        float root=smoothstep(.72,.99,tex.y+strand*.17);
+        diffuse*=.56+.73*strand+.54*beard*root;
+        polish*=.14+.41*strand;
+        if(beard>.5&&tex.y>.816+strand*.21)discard;
+      }
+    }
+    diffuse*=1.-.31*wet;
     float enamel=1.+steel*2.+eye;
     float broad=clamp(.17+.86*dot(N,L),0.,1.);
     float rim=pow(max(0.,1.-max(0.,dot(N,V))),2.1);
-    float lamp=pow(max(0.,dot(normalize(L+V),N)),enamel*24.);
-    float nape=pow(max(0.,dot(normalize(back+V),N)),enamel*15.);
+    float lampGlow=pow(max(0.,dot(normalize(L+V),N)),enamel*32.);
+    float nape=pow(max(0.,dot(normalize(back+V),N)),enamel*19.);
     float bounce=.046+.069*max(0.,-N.y);
-    float key=broad*(.45+focus*.27);
-    float faceLamp=skin*(.062+.144*abs(N.x))*(1.-smoothstep(.0,.32,abs(rest.y-1.68)));
     float headlight=smoothstep(.06,.97,max(0.,dot(N,normalize(vec3(.71,.32,flip)))));
-    key+=faceLamp+.065*headlight;
+    float key=broad*(.51+focus*.36)*fence(lamp);
     float exitLight=max(0.,dot(N,back));
-    float edgeLight=exitLight*(.131+.44*rim);
-    // Cloth in the shade keeps a weak floor return and light from the exit.
-    float lit=occlusion*diffuse*(bounce+key+edgeLight+.12)+specular*(lamp+nape*.75)+
-      rim*(.023+.35*exitLight)*(.32+.68*occlusion);
-    lit+=.146*headlight*eye*occlusion+.057*skin*pow(max(0.,N.y),2.);
+    float edgeLight=exitLight*(.119+.36*rim);
+    float floorShade=.52+.48*smoothstep(.012,.277,world.y-deck);
+    float lit=occlusion*diffuse*(bounce+key+edgeLight+.12+.069*headlight);
+    lit+=polish*(lampGlow+nape*.71)+reflected;
+    lit+=rim*(.014+.29*exitLight)*(.25+.75*occlusion);
     float fog=smoothstep(8.,23.,distance(cameraPosition,world));
-    lit=mix(lit,.278,fog*.58);
-    gl_FragColor=vec4(vec3(clamp(lit,.008,1.25)),reveal);
+    lit=mix(floorShade*lit,.278,fog*.58);
+    gl_FragColor=vec4(vec3(clamp(lit,.004,1.25)),reveal);
   }
 `
 export function robe(id:number){
   const [, ,shirt,trousers,hair]=wardrobe[id]
   return new ShaderMaterial({
     vertexShader:vertex,fragmentShader:fragment,side:DoubleSide,transparent:true,forceSinglePass:true,
-    uniforms:{albedo:{value:new Vector3(shirt,trousers,hair)},focus:{value:0},flip:{value:1},reveal:{value:1},identity:{value:id*.773}}
+    uniforms:{albedo:{value:new Vector3(shirt,trousers,hair)},focus:{value:0},flip:{value:1},reveal:{value:1},identity:{value:id*.773},
+      form:{value:new Vector4(...portraits[id])},expression:{value:new Vector4()},
+      derma:{value:null},mapped:{value:0},lamp:{value:new Vector3(-5.4,.56,-7.41)},deck:{value:-3.584},grille:{value:0}}
   })
 }
 
@@ -124,9 +394,18 @@ export class Footfalls extends InstancedMesh<PlaneGeometry,ShaderMaterial>{
         varying vec3 gait;
         ${grain}
         void main(){
+          if(gait.g<0.){
+            // The broad shadow recedes directly away from the active lamp.
+            float t=tex.y+.5;
+            float spread=.072+.103*t;
+            float torso=exp(-pow(abs(tex.x)/spread,2.))*smoothstep(.0,.13,t)*(1.-smoothstep(.63,.97,t));
+            float head=exp(-dot(vec2(tex.x,t-.778),vec2(tex.x,t-.778))/.018);
+            gl_FragColor=vec4(vec3(.002),gait.b*(.31*torso+.19*head));
+            return;
+          }
           float load=gait.r*gait.b;
           float d=length(tex*vec2(1.,1.76));
-          float occlusion=exp(-95.*d*d)+.57*exp(-19.*dot(tex,tex));
+          float occlusion=exp(-109.*d*d)+.69*exp(-22.*dot(tex,tex));
           float thrown=exp(-89.*pow(abs(tex.x-.234*tex.y),2.))*smoothstep(-.095,.02,-tex.y)*(1.-smoothstep(.31,.49,-tex.y));
           float wet=exp(-39.*pow(abs(tex.x-.21*tex.y),2.))*smoothstep(.071,.23,-tex.y)*(1.-smoothstep(.32,.44,-tex.y));
           float smear=wet*noise(tex*vec2(17.,139.))*.21;
@@ -136,7 +415,7 @@ export class Footfalls extends InstancedMesh<PlaneGeometry,ShaderMaterial>{
           glint*=gait.b*(1.-ring)*smoothstep(.0,.08,ring);
           gl_FragColor=vec4(vec3(glint*.512+smear),clamp((occlusion*.69+thrown*.55)*load+.32*glint+smear,0.,.9));
         }`
-    }),32)
+    }),48)
     // Allocate before first compilation, including an empty pre-roll.
     this.setColorAt(0,this.code.setRGB(0,0,0))
     this.instanceColor!.setUsage(DynamicDrawUsage)
@@ -145,17 +424,27 @@ export class Footfalls extends InstancedMesh<PlaneGeometry,ShaderMaterial>{
     this.renderOrder=-2
     this.count=0
   }
-  addSteps(actor:Player,opacity:number,runner:boolean){
+  addSteps(actor:Player,opacity:number,runner:boolean,lamp:Vector3){
     const base=actor.frame
     for(let i=0;i<2;i++){
       this.position3.copy(actor.feet[i]).multiply(base.scale).applyQuaternion(base.quaternion).add(base.position)
       this.position3.y=base.position.y+.013
       this.size.set(actor.height*.69,1,actor.height*1.12)
-      this.spin.setFromAxisAngle(this.axis,runner?Math.PI:0)
+      this.spin.setFromAxisAngle(this.axis,runner?Math.PI:base.rotation.y)
       this.basis.compose(this.position3,this.spin,this.size)
       this.setMatrixAt(this.count,this.basis)
       this.setColorAt(this.count++,this.code.setRGB(actor.pressure[i],actor.cycles[i],opacity))
     }
+    const theta=Math.atan2(lamp.x-base.position.x,lamp.z-base.position.z)
+    this.spin.setFromAxisAngle(this.axis,theta)
+    this.position3.copy(actor.feet[0]).lerp(actor.feet[1],.5).multiply(base.scale).applyQuaternion(base.quaternion).add(base.position)
+    this.position3.x-=.55*actor.height*Math.sin(theta)
+    this.position3.y=base.position.y+.009
+    this.position3.z-=.55*actor.height*Math.cos(theta)
+    this.size.set(actor.height*.913,1,1.177*actor.height)
+    this.basis.compose(this.position3,this.spin,this.size)
+    this.setMatrixAt(this.count,this.basis)
+    this.setColorAt(this.count++,this.code.setRGB(1,-1,opacity))
     this.instanceMatrix.needsUpdate=true
     this.instanceColor!.needsUpdate=true
   }

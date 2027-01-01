@@ -10,7 +10,9 @@ La sala contiene spoiler. Per ogni sequenza puoi saltare al contatto, rallentare
 
 ## Come giocare
 
-Nella 1.3.0 il profilo Cinema adatta il dettaglio al dispositivo. Usa Leggera se l’animazione rallenta. L’apertura parte prima della webcam. Nel menu il volto può avvicinarsi, ma i veri assalti dipendono dalle tue scelte. Attiva **Effetti ridotti** per attenuare il movimento e il suono dei contatti.
+Nella 1.4.0 attraversi quattordici reparti collegati. In Condotta segui la mano di Dario sotto il filtro, le barre e la pressione sul quadrante. Al terzo decesso guarda il dente che si scheggia. Se raggiungi le grate, cerca chi hai salvato. Il gioco disegna ogni sequenza in tempo reale. La sala conserva i confronti delle versioni precedenti.
+
+Il profilo Cinema adatta il dettaglio al dispositivo. Usa Leggera se l’animazione rallenta. L’apertura parte prima della webcam. Nel menu il volto può avvicinarsi, ma i veri assalti dipendono dalle tue scelte. Attiva **Effetti ridotti** per attenuare il movimento e il suono dei contatti.
 
 Appoggia il telefono in orizzontale o usa una webcam frontale. Inquadra entrambe le mani e illuminale di fronte. Se vuoi, seleziona gli effetti ridotti o lo schermo intero prima di premere **ENTRA**. Consenti la sola videocamera, poi mostra i palmi aperti e separati. Il modello lavora sul dispositivo. Nessun microfono, registrazione o invio di video.
 
@@ -37,6 +39,7 @@ npm run preview
 
 La base di Vite è `/okorfuckyou/`. La consegna è statica. La cronologia della partita resta in RAM. Il browser ricorda solo dati narrativi per le corse successive. Il contatore avanza dopo l’ultima decisione. **Azzera memoria** prima di entrare cancella i ricordi locali dopo una seconda conferma. I controlli sintetici vivono negli strumenti di QA e sono esclusi da `dist`.
 
+- [Ospedale, modelli e prove locali](docs/ospedale.md)
 - [Alma e il vetro](docs/alma.md)
 - [Lea, le comparse e il corridore](docs/cast.md)
 - [Continuità fra morso e gola](docs/jaws.md)
