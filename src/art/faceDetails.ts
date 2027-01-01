@@ -65,12 +65,15 @@ export class Tissues {
       // A real rim catches the moving service lamp. No floating glints on
       // the eyeball when the lid closes or the head changes direction.
       if(open>.13) {
+        const corner=g.at('EyeLow'+tag,dir<0?.93:.07)
+        brush.stain=clear
+        brush.tube(advance(corner,.011),advance(plus(corner,[.018*dir,.003,0]),.012),.008*open,.116,.015*open,8)
         const swell=.0045+.0061*p.crying+.003*p.act.press
         brush.stain=clear
         let a=advance(g.at('EyeLow'+tag,.109),.009)
         for(let n=1;n<=10;n++){
           const b=advance(g.at('EyeLow'+tag,.109+.078*n),.01)
-          brush.tube(a,b,swell*open,.265,swell*.73*open,5)
+          brush.tube(a,b,swell*open,.301+.101*Math.sin(n*.66),swell*.73*open,8)
           a=b
         }
       }
@@ -222,29 +225,32 @@ export class Tissues {
         brush.stain=fresh?plasma:clot
         for(const [anchor,dir] of [[a,1],[b,-1]] as const) {
           const lip=g.at(dir>0?'Upper':'Lower',point(j,dir>0))
-          const edge=advance(lip,.026)
-          const gash=plus(lerp(anchor,edge,.57),[.014*random()+scarShift,.006,.02+.014*snap])
-          const color=fresh?-.71:-.233
-          const width=.014+.01*random()+.009*p.strain+.006*snap
-          brush.tube(anchor,gash,.013,color,width,5)
-          brush.tube(gash,edge,width,color,.007,5)
+          // A shallow split immediately under the puncture, bending into
+          // the vermilion. End below the lip rather than beyond the wet line.
+          const edge=advance(lip,-.003)
+          const gash=plus(lerp(anchor,edge,.57),[.011*(random()-.5)+.39*scarShift,.002,.003+.014*snap])
+          const color=fresh?-.51:-.141
+          const width=.004+.005*random()+.003*p.strain+.004*snap
+          brush.tube(anchor,gash,.007,color,width,7)
+          brush.tube(gash,edge,width,color,.002,7)
           for(let n=0;n<3;n++){
-            const start=lerp(anchor,gash,n*.34)
-            brush.line(start,plus(start,[(random()-.5)*.082,.04*dir,.011]),.008,color,.001)
+            const start=lerp(anchor,gash,.17+n*.24)
+            const branch=plus(start,[(random()-.5)*.035,.007*dir,-.006])
+            brush.line(start,branch,.002,color,.0004)
           }
         }
         // Gather at the lowest margin. Only selected cuts sustain a hanging
         // droplet. Neighbours merge onto the lip instead of forming a fringe.
         const pooled=(index===1||index===4||index===10||index===13)
         const stream=mark?smooth((time-.09)/.382):1
-        const length=(pooled?.071+.092*random():.009+.021*random())*stream
-        const bend=plus(advance(b,.018),[.017*sin(j),-.012,.012])
-        const pull=index===10?.107*stream:0
-        const drop=plus(plus(bend,gravity,length),[v*.39+pull+.022*p.attack.rattle,0,.019])
+        const length=(pooled?.041+.049*random():.006+.012*random())*stream
+        const bend=plus(advance(b,.005),[.009*sin(j),-.012,.001])
+        const pull=index===10?.052*stream:0
+        const drop=plus(plus(bend,gravity,length),[v*.39+pull+.014*p.attack.rattle,0,.005])
         brush.stain=fresh?plasma:clot
-        brush.tube(b,bend,.017,fresh?-.71:-.27,.011,5)
-        brush.tube(bend,drop,.012,fresh?-.57:-.17,.003,5)
-        brush.disc(drop,.007,.013,fresh?-.81:-.23,6)
+        brush.tube(b,bend,.011,fresh?-.47:-.14,.005,6)
+        brush.tube(bend,drop,.005,fresh?-.41:-.11,.0015,6)
+        if(pooled)brush.disc(drop,.003,.006,fresh?-.69:-.21,8)
         if(mark&&time<1.46&&!s.reduced){
           brush.stain=plasma
           const count=s.reaction?.pair?17:9
@@ -292,16 +298,20 @@ export class Tissues {
         const tear=bite?max(retract,tension):tension
         const k=smooth((d-.057)/.11)*(1-.18*tear)
         const shear=s.reaction?.dead&&s.stage===10?.061*p.amount:0
-        const mid=plus(plus(lerp(a,b,.41+.078*sin(p.t*1.32+u*5)),gravity,.017+.024*tension),
-          [.016*cos(p.t*3.1+u)+shear+.037*p.attack.rattle,0,.009])
-        brush.stain=p.level>=4?plasma:clear
-        const color=p.level>=4?-.261:.31
-        const neck=k*(1-tear)*.003
-        const top=lerp(mid,a,.891*tear)
-        const low=lerp(mid,b,.736*tear)
-        brush.tube(a,top,.005*k,color,neck+.0007,4)
-        brush.tube(low,b,neck+.0008,color,.007*k,4)
-        const bead=k*(.002+.006*tear)
+        const mid=plus(plus(lerp(a,b,.41+.078*sin(p.t*1.32+u*5)),gravity,.018+.022*tension),
+          [.009*cos(p.t*3.1+u)+shear+.026*p.attack.rattle,0,.004])
+        brush.stain=clear
+        const color=.175+.035*sin(5*p.t+u)
+        const neck=k*(1-tear)*.00072
+        const curve=(x:number)=>lerp(lerp(a,mid,x),lerp(mid,b,x),x)
+        const top=curve(.47-.408*tear)
+        const low=curve(.47+.431*tear)
+        for(const [root,end,t] of [[a,top,0],[b,low,1]] as const){
+          const arc=curve(t===0?.241-.212*tear:.74+.211*tear)
+          brush.tube(root,arc,.0022*k,color,neck+.00041,5)
+          brush.tube(arc,end,neck+.00041,color,neck+.00023,5)
+        }
+        const bead=k*(.00082+.0026*tear)
         brush.disc(top,bead,bead*1.3,color,6)
         if(tear>0)brush.disc(low,bead*.87,bead*1.5,color,6)
         if(!s.reduced&&u===.554&&bite&&surge>0&&surge<.411){
@@ -310,7 +320,7 @@ export class Tissues {
           const to=advance(g.at('AnchorBottom',.649),.017)
           const split=lerp(from,to,drift*drift)
           split[2]+=.061*sin(PI*drift)
-          brush.disc(split,.008,.013,color,7)
+          brush.disc(split,.002,.0034,color,7)
         }
       }
     }

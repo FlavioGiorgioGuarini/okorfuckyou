@@ -10,7 +10,7 @@ import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {testHands} from './paths.mjs'
 
-const dir=resolve('test-results/120/neutral')
+const dir=resolve('test-results/130/neutral')
 const viewport={width:832,height:468}
 const people=JSON.parse(await readFile('src/people.json','utf8'))
 const port=4630,base='http://127.0.0.1:'+port+'/okorfuckyou/'

@@ -139,17 +139,26 @@ export function rigGlove(p:P[],aspect:number):P[] {
 // Only during the cutscene, frame the tracked fingertips around a narrative contact.
 export function directedGlove(points:P[],dir:number,c:Shot):P[] {
   const grip=c.hold, reach=c.reach
-  const out=c.escape || (c.reverse ? 1 : 0)
-  const stage=grip||reach||out||c.echo
+  const out=c.escape || (c.lost?smooth((c.t-12.31)/1.31):0)
+  const stage=Math.max(grip,reach,out,c.echo)
+  const brace=smooth((c.t-8.8)/1.66)
+  const impact=smooth((c.t-12.15)/.264)
   if(!stage) return points
   const script=glovePose(undefined,1.77,dir,0)
   const goal:P=c.echo ? [dir*.61,-.218,.004]
-    : out ? [dir*.65,-.90,0]
-    : grip ? [dir*.19,.027,.004] : [dir*.197,.092+.067*c.bite,.002]
+    : out&&!reach ? [dir*.65,-.90,0]
+    : grip ? [dir*.19,.027,.004] : [dir*(.197+.188*brace+.081*impact),.018-.089*brace-.068*impact-.85*out+.017*dir,.002]
   const blended=points.map((p,i)=>{
     const follow=sub(p,points[0]), pose=sub(script[i],script[0])
     const offset=lerp(pose,follow,.22)
     if(i>=5) offset[1]+=(reach?.024:c.echo?.012:0)*((i-1)%4)
+    if(i>0&&reach){
+      const j=Math.max(0,((i-1)%4)-.05)
+      const flex=brace*smooth((c.t-9.16-.17*Math.floor((i-1)/4))/.64)
+      offset[1]-=flex*j*j*.013
+      offset[2]+=flex*j*.014
+      offset[0]+=dir*(.024*flex-.013*impact)*j
+    }
     return lerp(p,plus(goal,offset),stage)
   })
   // Solve the blended directions once more, then pin to the scripted wrist.
@@ -159,54 +168,96 @@ export function directedGlove(points:P[],dir:number,c:Shot):P[] {
   return solved.map(joint=>plus(joint,shift))
 }
 
+// A section is oriented in the moving palm frame. Transport the side
+// vector around the bent knuckle so the seam cannot flip at a right angle.
+const circle=Array.from({length:14},(_,j)=>[Math.cos(j*Math.PI/7),Math.sin(j*Math.PI/7)])
+type Sample = P & {surface?:P}
+function loft(p:Ink) {
+  let last:Sample[]=[],tangent:P|undefined
+  return (origin:P,axis:P,across:P,width:number,depth:number,light:number,lip=0,tilt=0,round=0)=>{
+    const y=unit(cross(axis,tangent??across))
+    const x=tangent=unit(cross(y,axis))
+    const ring=circle.map(([u,v],j)=>{
+      const offset=tilt*u+.00047*Math.sin(j*3.4+origin[2]*8)
+      const seam=j===0||j===7?.00043:0
+      const pt:Sample=plus(plus(plus(origin,x,u*(width+seam)),y,v*depth),axis,offset)
+      pt.surface=unit(plus(plus([0,0,0],x,u*depth/width),plus(y,axis,0),v))
+      pt.surface=unit(plus(pt.surface,axis,round))
+      return pt
+    })
+    if(last.length)for(let i=0;i<circle.length;i++){
+      const n=(i+1)%circle.length
+      p.quad(last[i],ring[i],ring[n],last[n],light-(i===0||i===7?lip:0))
+    }
+    last=ring
+  }
+}
+
+export function finger(p:Ink,bones:P[],axis:P,width:number,col:number,dye=true){
+  const ring=loft(p)
+  for(let i=0;i<3;i++){
+    const a=bones[i],b=bones[i+1],dir=unit(sub(b,a))
+    const w=width*(1.04-.105*i)
+    const end=i===2?dir:unit(plus(dir,unit(sub(bones[i+2],b))))
+    if(dye)p.stain=.36+.223*i
+    if(!i){
+      ring(plus(a,dir,-w*.82),dir,axis,w*.77,w*.61,col)
+      ring(a,dir,axis,w*1.04,w*.91,col*.81,.05)
+    }
+    ring(lerp(a,b,.35),dir,axis,w*.949,w*.927,col*.97,.046)
+    ring(lerp(a,b,.71),dir,axis,w*.96,w*.89,col,.052)
+    if(i<2){
+      ring(lerp(a,b,.89),end,axis,w,w*.90,col*.94,.04,.0007,-.15)
+      ring(lerp(a,b,.94),end,axis,w*.967,w*.837,col*.82,.04,.0006,.25)
+      ring(b,end,axis,w*.974,w*.888,col*.94,.04,0,-.16)
+      ring(lerp(b,bones[i+2],.109),end,axis,w*.94,w*.86,col,.045,0,.12)
+    }else{
+      if(dye)p.stain=1
+      ring(b,dir,axis,w*.88,w*.84,col,.05,0,.21)
+      ring(plus(b,dir,w*.48),dir,axis,w*.73,w*.64,col,.04,0,.68)
+      ring(plus(b,dir,w*.716),dir,axis,w*.43,w*.34,col,.04,0,1.7)
+      ring(plus(b,dir,w*.79),dir,axis,.00005,.00005,col,.01,0,8)
+    }
+  }
+}
+
 function sketch(p:Ink,points:P[],side:number) {
   const wrist=points[0], axis=unit(sub(points[9],wrist))
   const across=unit(sub(points[5],points[17]))
-  const normal=unit(cross(across,axis))
   const size=clamp(Math.hypot(...sub(points[5],points[17]))/.115,.81,1.24)
-  const base=plus(wrist,axis,.032*size)
-  const left=plus(base,across,.054*size),right=plus(base,across,-.061*size)
-  const palm=[left,points[2],points[5],points[9],points[13],points[17],right]
-  p.stain=.267
-  const center=lerp(wrist,points[9],.57)
-  for(let i=0;i<palm.length;i++) {
-    const a=palm[i],b=palm[(i+1)%palm.length]
-    const h=(i===1?.018:.023)*size
-    const l=plus(a,normal,h),r=plus(b,normal,h)
-    const m=plus(a,normal,-h),n=plus(b,normal,-h)
-    p.tri(l,r,plus(center,normal,.041*size),.97)
-    p.tri(m,n,plus(center,normal,-.041*size),.98)
-    p.quad(l,r,n,m,.89)
-    if(i>1 && i<6) {
-      p.tube(plus(a,axis,-.014),b,.022*size,.96)
-    }
+  const palm=loft(p)
+  const elbow:P=[wrist[0]+side*.115,-.79,-.063]
+  const forearm=unit(sub(wrist,elbow))
+  p.stain=.038
+  palm(elbow,forearm,across,.092,.081,.55)
+  const arc=plus(wrist,unit(plus(axis,forearm)),-.062*size)
+  palm(lerp(elbow,arc,.51),forearm,across,.076,.064,.63)
+  palm(lerp(elbow,arc,.86),forearm,across,.061,.049,.74)
+  palm(arc,unit(plus(axis,forearm)),across,.054,.044,.78)
+  for(const [h,w,d,l,tip] of [
+    [-.043,.051,.041,.72,.28],[-.037,.055,.043,.47,-.22],
+    [-.033,.061,.049,.76,-.8],[-.029,.062,.05,.97,0],[-.026,.061,.048,.97,.66],
+    [-.023,.055,.043,.69,.58],[-.014,.054,.041,.93,-.2],[-.009,.055,.042,.97,.22],
+    [-.003,.053,.04,.82,.4],[.003,.054,.042,.93,-.24],[.018,.054,.041,.99,.14],
+    [.039,.059,.044,.97,-.11],[.068,.071,.044,.965,-.02],[.096,.078,.04,.99,.07],
+    [.119,.077,.033,.96,.16],[.134,.068,.025,.91,.65],[.145,.052,.007,.76,1.8]
+  ]){
+    p.stain=.05+.22*smooth(h/.1)
+    const c=plus(plus(wrist,axis,h*size),across,.004*Math.sin(h*21))
+    palm(c,axis,across,w*size,d*size,l,.064,.005*Math.cos(h*95)+.011*smooth(h/.076),tip)
   }
-  // Wrist wrap, cuff seams and first-person sleeve.
-  const below:P=[wrist[0]+side*.16,-.71,-.063]
-  p.stain=.046
-  p.tube(below,wrist,.106,.76,.054*size,9)
-  p.tube(plus(wrist,axis,-.026),plus(wrist,axis,.048),.057*size,.94,.068*size,10)
-  p.tube(plus(wrist,axis,-.021),plus(wrist,axis,-.014),.058*size,.28,.059*size,10)
-  p.tube(plus(wrist,axis,-.012),plus(wrist,axis,-.003),.061*size,.97,.061*size,10)
   for(let i=0;i<5;i++){
     const j=i*4+1
-    const width=[.023,.0195,.0201,.019,.016][i]*size
-    for(let k=0;k<3;k++){
-      const a=points[j+k], b=points[j+k+1],dir=unit(sub(b,a))
-      const w=width*(1.09-.12*k)
-      const A=plus(a,dir,-w*.44), B=plus(b,dir,w*.21)
-      p.stain=.375+.207*k+.025*i
-      p.tube(A,B,w,.995,w*.94,8)
-      if(k<2) {
-        p.tube(plus(b,dir,-.0052),b,w*1.03,.69,w*1.02,8)
-        p.tube(b,plus(b,dir,.0068),w*1.035,.98,w*.88,8)
-      } else {
-        p.stain=1
-        const tip=plus(b,dir,w*.78)
-        p.tube(B,tip,w*.94,.98,w*.59,8)
-        p.tube(tip,plus(b,dir,w*1.05),w*.59,.93,0,8)
-      }
-    }
+    p.stain=.293
+    const knuckle=points[j]
+    const root=lerp(knuckle,plus(wrist,axis,i?.073:.036),i?.56:.71)
+    const cushion=loft(p), bridge=unit(sub(knuckle,root))
+    const breadth=size*[.028,.024,.024,.023,.019][i]
+    cushion(root,bridge,across,breadth*.73,breadth*.76,.87)
+    cushion(lerp(root,knuckle,.71),bridge,across,breadth,breadth*1.03,.96)
+    cushion(knuckle,bridge,across,breadth*.91,breadth*.9,.94,.045,0,.32)
+    cushion(plus(knuckle,bridge,.007),bridge,across,.002,.003,.94,.02,0,1.3)
+    finger(p,points.slice(j,j+4),i?across:axis,[.023,.0194,.0198,.0189,.016][i]*size,.968)
   }
 }
 
@@ -215,8 +266,17 @@ export class Gloves extends Ink {
   private left:P[]=[]
   private right:P[]=[]
   private tracked=[false,false]
+  private smooth=new BufferAttribute(new Float32Array(24000*3),3)
+  private index=0
+  override clearInk(){super.clearInk();this.index=0}
+  override tri(a:Sample,b:Sample,c:Sample,col:number){
+    for(const pt of [a,b,c])this.smooth.setXYZ(this.index++,...pt.surface!)
+    super.tri(a,b,c,col)
+  }
+  override finish(){super.finish();this.smooth.needsUpdate=true}
   constructor(noise:DataTexture) {
-    super(pigment(noise,'GLOVE'),14700)
+    super(pigment(noise,'GLOVE'),24000)
+    this.geometry.setAttribute('section',this.smooth)
     // Fix the stains to the glove's surface before tracking deforms it.
     for(const dir of [-1,1]) sketch(this,glovePose(undefined,1.77,dir,0),dir)
     this.finish()
@@ -250,22 +310,46 @@ export class Gloves extends Ink {
       else this.right=points
       const displayed=hand||cut ? rigGlove(points,aspect) : points
       let rendered=cut ? directedGlove(displayed,dir,cut) : displayed
+      if(cut?.live){
+        const t=cut.t,lower=(1-smooth((t-1.11)/1.21))+smooth((t-4)/.87)*(1-smooth((t-8.28)/1.18))
+        if(lower>0){
+          const y=Math.max(...rendered.map(v=>v[1]))
+          const dx=dir*(dir<0&&t>4?.31:Math.min(aspect*.41,.58))-rendered[0][0]
+          rendered=rendered.map(v=>plus(v,[dx,Math.min(0,(dir<0&&t>4?-.322:-.12)-y),0],lower))
+        }
+      }
       const e=s.event
       if(e&&e.kind!=='calm'){
         const u=e.age-e.impact
         const rise=smooth(1+u/(s.reduced?.73:e.rush))
+        if(!e.final){
+          const hit=rise*(1-smooth((u-.28)/.68))*(s.reduced?.15:1)
+          const guard=glovePose(undefined,aspect,dir,s.time)
+          rendered=rendered.map((joint,k)=>{
+            const recoil=.011*Math.sin(u*19+dir)*Math.exp(-5*Math.max(0,u))
+            const reflex=k===0?0:((k-1)%4)**2
+            const bend=reflex*(.0028+.0023*Math.sin((k>>2)+e.seed*5.2))
+            const aim=plus(guard[k],[-dir*.038+.14*recoil,(e.kind==='fall'?.135:.06)+recoil+.04*dir-bend,.5*bend])
+            return lerp(joint,aim,hit*.82)
+          })
+          rendered=rigGlove(rendered,aspect)
+        }
         const reach=e.kind==='double'?rise*(1-smooth((u-2.31)/1.69)):
           e.kind==='palms'?rise*(1-smooth((u-.61)/1.75)):
           e.kind==='reverse'?smooth(e.age/1.53)*(1-smooth((u-2.9)/2.59)):0
         if(reach>0){
           const goal:P=[dir*Math.min(aspect*.37,e.kind==='double'?.396:e.kind==='palms'?.498:.227),
-            e.kind==='double'?-.158:e.kind==='palms'?-.228:-.184-.41*smooth((u+.15)/.15)*(1-smooth((u-.39)/1.9)),.008]
+            e.kind==='double'?-.158:e.kind==='palms'?-.398+.027*dir:-.184-.41*smooth((u+.15)/.15)*(1-smooth((u-.39)/1.9)),.008]
           const rest=glovePose(undefined,aspect,dir,0)
           const grip=e.kind==='reverse'?smooth((e.age-.5)/1.2)*(1-smooth((u-1.42)/2.2)):0
           rendered=rendered.map((joint,k)=>{
             const q=sub(rest[k],rest[0])
             if(k>=5){
               const j=(k-1)%4
+              if(e.kind==='palms'){
+                q[0]+=dir*(.012*j-.033)*smooth((u+.04)/.28)
+                q[1]-=.012*j*smooth((u+.03)/.32)
+              }
               q[1]-=grip*.021*j*j
               q[2]+=grip*.018*j
             }

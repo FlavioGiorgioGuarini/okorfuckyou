@@ -7,13 +7,23 @@ const home='https://flaviogiorgioguarini.github.io/okorfuckyou/'
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
 const allowed=/^(?:index\.html|mark\.svg|(?:art|sound|vision|assets|licenses)\/(?:v[0-9]+\/)?(?:[\w.-]+\.(?:glb|png|js|css|flac|woff2?|task|wasm|txt)|LICENSE|NOTICE))$/
 const version=JSON.parse(await readFile('package.json')).version
+const gallery=['bite','eye','fall','plate','palms','double','reverse']
+const required=new Set(['art/alma/alma.glb','art/alma/alma-derma.webp','art/cast.glb',
+ 'art/v5/derma-2048.png','art/v5/jaws.glb','sala/index.html',
+ ...['sala.css','sala.js','catalogo.js',...gallery.flatMap(key=>
+   ['-prima.jpg','-dopo.jpg','-hd.mp4','-uhd.mp4'].map(suffix=>key+suffix))].map(file=>'sala/v130/'+file)])
 const current={}
 for(const path of (await readdir('dist',{recursive:true})).sort()){
  const stat=await lstat('dist/'+path)
  if(stat.isDirectory())continue
- assert(stat.isFile()&&allowed.test(path),'File inatteso '+path)
- current[path]=digest(await readFile('dist/'+path))
+ assert(stat.isFile()&&(allowed.test(path)||required.has(path)),'File inatteso '+path)
+ assert(stat.size>0&&stat.size<99000000,'Dimensioni inattese '+path)
+ const data=await readFile('dist/'+path)
+ if(path.startsWith('sala/')&&/\.(?:html|css|js)$/.test(path))
+   assert.doesNotMatch(data.toString('utf8'),/https?:\/\/|localhost|\/Users\/|test-results|file:\/\/|getUserMedia|mediaDevices/i)
+ current[path]=digest(data)
 }
+for(const path of required)assert.ok(current[path],'File mancante '+path)
 for(const [folder,n] of [['v1',19],['v2',28],['v3',82]]){
   for(let i=0;i<n;++i)assert.ok(current['sound/'+folder+'/'+String(i).padStart(2,'0')+'.flac'])
 }
@@ -34,8 +44,8 @@ for(const file of await readdir('releases')){
  if(file===version+'.json'||!file.endsWith('.json'))continue
  const past=JSON.parse(await readFile('releases/'+file))
  for(const [path,sha] of Object.entries(past)){
-   if(path==='index.html')continue
-   assert(allowed.test(path))
+   if(path==='index.html'||path.startsWith('sala/'))continue
+   assert(allowed.test(path)||required.has(path))
    if(!current[path]){
      // Only fetch content-addressed bundles from our own last deploy, never arbitrary URLs.
      assert(path.startsWith('assets/'),'Manca una risorsa permanente '+path)

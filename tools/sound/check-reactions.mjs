@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 
-const folder='test-results/120/audio/'
+const folder='test-results/130/audio/'
 mkdirSync(folder,{recursive:true})
 const dev=await createServer({server:{host:'127.0.0.1',port:4817},cacheDir:folder+'cache',logLevel:'error'})
 await dev.listen()

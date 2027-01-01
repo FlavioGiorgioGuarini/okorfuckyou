@@ -4,9 +4,13 @@
 
 Un horror in prima persona, in italiano. Quattordici persone sotto un ospedale allagato. Quattro catene tengono il volto lontano da te. Un ago ricuce la sua bocca e a ogni scelta il filo cambia tensione. Contiene gore stilizzato, lampi e suoni intensi.
 
+[Sala di proiezione](https://flaviogiorgioguarini.github.io/okorfuckyou/sala/) · [Alma al vetro](https://flaviogiorgioguarini.github.io/okorfuckyou/sala/?film=palms#confronto) · [Le grate](https://flaviogiorgioguarini.github.io/okorfuckyou/sala/?film=double#confronto) · [Le fauci](https://flaviogiorgioguarini.github.io/okorfuckyou/sala/?film=reverse#confronto)
+
+La sala contiene spoiler. Per ogni sequenza puoi saltare al contatto, rallentare a un quarto della velocità e confrontare lo stesso istante nelle versioni 1.2.0 e 1.3.0 a 1024 × 576. I filmati sono render della scena del gioco a 24 fotogrammi al secondo, con audio del gioco. Il lettore parte in 1080p. Seleziona 4K per il master 3840 × 2160. La sala funziona senza webcam.
+
 ## Come giocare
 
-Nella 1.2.0 l’apertura parte prima della webcam. Nel menu il volto può avvicinarsi, ma i veri assalti dipendono dalle tue scelte. Attiva **Effetti ridotti** per attenuare il movimento e il suono dei contatti.
+Nella 1.3.0 il profilo Cinema adatta il dettaglio al dispositivo. Usa Leggera se l’animazione rallenta. L’apertura parte prima della webcam. Nel menu il volto può avvicinarsi, ma i veri assalti dipendono dalle tue scelte. Attiva **Effetti ridotti** per attenuare il movimento e il suono dei contatti.
 
 Appoggia il telefono in orizzontale o usa una webcam frontale. Inquadra entrambe le mani e illuminale di fronte. Se vuoi, seleziona gli effetti ridotti o lo schermo intero prima di premere **ENTRA**. Consenti la sola videocamera, poi mostra i palmi aperti e separati. Il modello lavora sul dispositivo. Nessun microfono, registrazione o invio di video.
 
@@ -33,6 +37,9 @@ npm run preview
 
 La base di Vite è `/okorfuckyou/`. La consegna è statica. La cronologia della partita resta in RAM. Il browser ricorda solo dati narrativi per le corse successive. Il contatore avanza dopo l’ultima decisione. **Azzera memoria** prima di entrare cancella i ricordi locali dopo una seconda conferma. I controlli sintetici vivono negli strumenti di QA e sono esclusi da `dist`.
 
+- [Alma e il vetro](docs/alma.md)
+- [Lea, le comparse e il corridore](docs/cast.md)
+- [Continuità fra morso e gola](docs/jaws.md)
 - [Il terzo colpo · eventi e controlli della 1.2.0](docs/third-knock.md)
 - [I quattordici reparti e le guide](docs/places.md)
 - [Fonti e condizioni delle registrazioni](docs/audio-credits.md)

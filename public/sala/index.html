@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Sala di proiezione · OK OR FUCK YOU</title>
+  <link rel="icon" href="../mark.svg">
+  <link rel="stylesheet" href="v130/sala.css">
+  <script type="module" src="v130/sala.js"></script>
+</head>
+<body>
+  <header><a href="../" aria-label="Torna al gioco">← OK OR FUCK YOU</a><span>Nightmare Edition · 1.3.0</span></header>
+  <main>
+    <div class="title"><h1>Sala di proiezione</h1><a id="link" href="#confronto">Prima e dopo ↓</a></div>
+    <section id="gate">
+      <div class="seams" aria-hidden="true">//////////////</div>
+      <h2>Prima di guardare</h2>
+      <p>18+ · Sangue, lampi, suoni improvvisi e spoiler sui tre finali. Regola il volume prima della proiezione.</p>
+      <p>Qui non servono webcam o microfono.</p>
+      <button id="admit" type="button">Apri la sala →</button>
+    </section>
+    <div id="hall" hidden>
+      <section class="layout">
+        <div>
+          <video id="screen" controls playsinline preload="none" aria-label="Filmato del gioco"></video>
+          <div class="bar">
+            <button type="button" id="start">Riproduci</button>
+            <button type="button" id="hit">All’impatto</button>
+            <button type="button" id="slow" aria-pressed="false">0,25×</button>
+            <select id="quality" aria-label="Risoluzione"><option value="hd">1080p</option><option value="uhd">4K</option></select>
+            <button type="button" id="full">Schermo intero</button>
+          </div>
+          <div class="bar">
+            <label><input id="auto" type="checkbox" checked> In sequenza</label>
+            <label>Volume <input type="range" min="0" max="1" value=".45" step=".01" id="level"></label>
+          </div>
+          <h2 id="now"></h2>
+          <p id="description"></p><p id="status" role="status"></p>
+        </div>
+        <nav id="reels" aria-label="Filmati"></nav>
+      </section>
+      <section id="confronto">
+        <h2>Prima e dopo</h2>
+        <p>Stesso istante e stessa risoluzione di prova. Seleziona un filmato per confrontare le due versioni.</p>
+        <div class="pair">
+          <figure><figcaption>1.2.0 · Il terzo colpo</figcaption><a id="past"><img id="old" alt="Fotogramma originale"></a></figure>
+          <figure><figcaption>1.3.0 · Cinema</figcaption><a id="future"><img id="new" alt="Fotogramma aggiornato"></a></figure>
+        </div>
+        <p id="evidence"></p>
+        <a href="#proiezione" id="back">Torna al filmato ↑</a>
+      </section>
+    </div>
+  </main>
+  <footer><span>Gioco e filmati · 1.3.0</span><a href="../">Entra nel tunnel →</a></footer>
+</body>
+</html>

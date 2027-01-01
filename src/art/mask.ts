@@ -7,6 +7,7 @@ import {approach} from './attack'
 import {smooth} from './ink'
 import { facePose, facialActions } from './faceMotion'
 import { FacialRig } from './faceRig'
+import { Jaws } from './jawsRig'
 
 export function faceLod(s:WorldState) {
   const close=s.phase==='scare'||s.phase==='intro'||s.phase==='ending'||s.phase==='result'
@@ -19,6 +20,7 @@ export class Mask extends Group {
   get anchors(){return this.tissues.anchors}
   private readonly materials=new FacialMaterials()
   private readonly tissues:Tissues
+  private readonly jaws:Jaws
   private readonly inverse=new Quaternion()
   private readonly target=new Vector3()
   private readonly gravity=new Vector3()
@@ -30,6 +32,8 @@ export class Mask extends Group {
   constructor(noise:DataTexture,private reflected=false){
     super()
     this.tissues=new Tissues(noise,this.materials)
+    this.jaws=new Jaws(reflected)
+    this.add(this.jaws)
     if(reflected){
       const water=new Plane(new Vector3(0,1,0),3.72)
       for(const mat of [this.materials.details,...Object.values(this.materials.parts)]){
@@ -38,13 +42,15 @@ export class Mask extends Group {
       }
     }
     this.add(this.tissues.mesh)
-    this.ready=this.load()
+    this.ready=Promise.all([this.load(),this.jaws.ready]).then(()=>{})
   }
 
   private async load(){
     const loader=new GLTFLoader()
     const levels=await Promise.allSettled([0,1,2].map(async lod=>{
-      const asset=await loader.loadAsync(import.meta.env.BASE_URL+'art/v3/volto-'+lod+'.glb')
+      const [asset]=await Promise.all([
+        loader.loadAsync(import.meta.env.BASE_URL+'art/v3/volto-'+lod+'.glb'),this.jaws.ready
+      ])
       const rig=new FacialRig(asset.scene,this.closed?null:this.materials)
       if(this.closed){rig.release();return}
       rig.root.visible=false
@@ -66,6 +72,7 @@ export class Mask extends Group {
     if(!rig)return
     for(const model of this.rigs)if(model)model.root.visible=model===rig
     const p=facePose(s)
+    if(!this.reflected)this.jaws?.pose(s,p)
     if(this.reflected){
       const left=s.torn.filter(i=>i<7).length
       const sign=left*2>=s.torn.length?-1:1
@@ -142,15 +149,23 @@ export class Mask extends Group {
     this.materials.glitch.value.set(p.tearGlitch,s.time*24)
     this.materials.scarFocus?.(p.focus)
     rig.apply(s,p,facialActions(s,p),this.target)
+    this.jaws?.apply(s,p,rig)
+    this.jaws?.look(this.target)
     this.tissues.draw(rig,s,p,this.gravity)
+  }
+
+  mouthView(s:WorldState,camera:import('three').PerspectiveCamera){
+    this.jaws.frame(this,s,camera)
   }
 
   look(eye:Vector3){
     this.current?.retarget?.(this.worldToLocal(this.target.copy(eye)))
+    this.jaws?.look(this.target)
   }
 
   release(){
     this.closed=true
+    this.jaws.release()
     for(const rig of this.rigs)rig?.release()
     this.rigs.length=0
     this.materials.dispose()

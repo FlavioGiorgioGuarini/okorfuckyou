@@ -2,6 +2,7 @@ import {
   DepthTexture, HalfFloatType, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene,
   ShaderMaterial, Vector2, WebGLRenderer, WebGLRenderTarget,
 } from 'three'
+import {raster, type Limits} from './format'
 import type { Hand } from './tracking'
 import printFrame from './print.glsl?raw'
 import optics from './optics.glsl?raw'
@@ -18,6 +19,7 @@ import { attackAt,type Attack } from './art/attack'
 import {closureAt,recession,shot,type Closure} from './art/cinema'
 import {Bead} from './art/bead'
 import {Contacts} from './art/contacts'
+import {Cast} from './art/cast'
 import {Alma} from './art/alma'
 import { Aftermath } from './art/aftermath'
 import type { ReactionPose } from './reactions'
@@ -50,13 +52,16 @@ export class World {
   private alma = new Alma(this.noise)
   private mask = new Mask(this.noise)
   private double = new Mask(this.noise,true)
-  private inward = new PerspectiveCamera(65,1,.055,41)
+  private cast = new Cast()
   private chains = new Chains()
   private gloves = new Gloves(this.noise)
   private tunnel = new Corridor(this.noise)
   private aftermath = new Aftermath(this.noise,this.gloves)
   private prologue = new Prologue(this.noise)
   private lighting:Lighting
+  private limits:Limits
+  private cinema=false
+  readonly supportsCinema:boolean
   private width = 0
   private height = 0
   private scale = 1
@@ -72,7 +77,7 @@ export class World {
   }
   private uniforms={
     tDepth:{value:this.target.depthTexture},center:{value:new Vector2(.5,.5)},
-    detailed:{value:0},iris:{value:0},focus:{value:0},
+    grille:{value:new Vector2()},cinema:{value:0},grain:{value:1},detailed:{value:0},iris:{value:0},focus:{value:0},
     tDiffuse:{value:this.target.texture},resolution:{value:new Vector2(1,1)},
     kick:{value:0},bass:{value:0},high:{value:0},time:{value:0},fade:{value:0},
   }
@@ -80,6 +85,13 @@ export class World {
   constructor(canvas:HTMLCanvasElement) {
     this.canvas=canvas
     this.renderer = new WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'})
+    const gl=this.renderer.getContext()
+    const side=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),...gl.getParameter(gl.MAX_VIEWPORT_DIMS))
+    const ram=(navigator as Navigator & {deviceMemory?:number}).deviceMemory
+    const compact=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1||(ram!==undefined&&ram<6)
+    this.supportsCinema=!compact&&navigator.hardwareConcurrency>=4&&side>=4096
+    // Conservative 32 bytes per pixel including the HDR pass and compositor.
+    this.limits={side,pixels:(compact?88:256)*1024*1024/32}
     canvas.addEventListener('webglcontextlost',this.invalidateTarget)
     this.renderer.autoClear=false
     this.renderer.localClippingEnabled=true
@@ -87,10 +99,10 @@ export class World {
     if(this.renderer.extensions.has('EXT_color_buffer_float'))this.target.texture.type=HalfFloatType
     this.lighting=new Lighting(this.renderer,this.scene)
     this.double.visible=false
-    this.scene.add(this.tunnel,this.mask,this.chains,this.double,this.bead)
+    this.scene.add(this.tunnel,this.mask,this.chains,this.double,this.bead,this.cast)
     this.close.position.z=1
     this.glass.add(this.alma,this.contacts)
-    this.foreground.add(this.gloves,this.aftermath,this.prologue)
+    this.foreground.add(this.gloves,this.alma.grip,this.aftermath,this.prologue)
     this.near.position.z=this.quad.position.z=2
     const material=new ShaderMaterial({
       uniforms:this.uniforms,
@@ -106,7 +118,7 @@ export class World {
         varying vec2 v;
         uniform sampler2D tDiffuse;
         uniform vec2 resolution;
-        uniform float time, kick, bass, high, fade;
+        uniform float time, kick, bass, high, fade, cinema, grain;
         ${optics}
         ${printFrame}
         void main(){
@@ -117,17 +129,24 @@ export class World {
     })
     this.post.add(new Mesh(new PlaneGeometry(2,2),material))
     this.resize()
-    this.ready=Promise.all([this.mask.ready,this.double.ready]).then(()=>{this.modelsReady=true})
+    this.ready=Promise.all([this.mask.ready,this.double.ready,this.alma.ready,this.cast.ready]).then(()=>{this.modelsReady=true})
   }
 
   get motion(){return this.chains.motion}
+
+  film(enabled:boolean,grain=true){
+    this.cinema=enabled
+    this.canvas.ownerDocument.body.classList.toggle('cinema',enabled)
+    this.uniforms.cinema.value=+enabled
+    this.uniforms.grain.value=+grain
+    this.resize()
+  }
 
   resize() {
     this.width=Math.max(2,this.canvas.clientWidth||window.innerWidth)
     this.height=Math.max(2,this.canvas.clientHeight||window.innerHeight)
     const aspect=this.width/this.height
-    const ratio=Math.min(1.5,devicePixelRatio||1,900/this.height,1664/this.width)*this.scale
-    const w=Math.max(2,Math.round(this.width*ratio)), h=Math.max(2,Math.round(this.height*ratio))
+    const [w,h]=raster(this.width,this.height,devicePixelRatio||1,this.scale,this.cinema,this.limits)
     this.renderer.setSize(w,h,false)
     this.target.setSize(w,h)
     this.uniforms.resolution.value.set(w,h)
@@ -175,11 +194,15 @@ export class World {
     attackLens(s,cam)
     s.eye=cam.position.toArray()
     this.lighting.draw(s)
-    this.mask.visible=!cut || (!cut.inside && cut.escape<.68)
+    this.mask.visible=!cut || cut.escape<.68
     if(this.mask.visible)this.mask.draw(s)
     if(cut) {
       cam.projectionMatrix.elements[9]-=.102*cut.arrival
       this.mask.scale.multiplyScalar(1-recession(cut))
+      if(cut.live){
+        const pan=smooth((cut.t-4.9)/2.54)*(1-smooth((cut.t-10.95)/2.86))
+        cam.projectionMatrix.elements[8]+=.58*pan/cam.aspect
+      }
       if(cut.reverse) cam.projectionMatrix.elements[9]=-.247
     }
     if (s.phase==='play' && cam.aspect>1 && this.height<=590) {
@@ -192,22 +215,29 @@ export class World {
     this.tunnel.draw(s,this.target.height,cut)
     this.chains.update(this.mask,this.mask.anchors,strike,s.reduced?0:s.time,s,this.tunnel.rail)
     this.bead.draw(s,this.chains)
+    this.mask.mouthView(s,cam)
+    if(cut?.reverse)this.mask.visible=false
+    s.eye=cam.position.toArray()
+    this.cast.draw(s,cut,cam,this.tunnel.rail)
     if(this.mask.visible)this.mask.look(cam.position)
     this.double.visible=s.event?.kind==='double'||!!cut?.echo
     if(this.double.visible){
       this.double.draw({...s,time:s.time+.371})
       this.double.look(cam.position)
     }
-    this.alma.draw(s,cam.aspect)
     this.gloves.draw(s,cam.aspect,cut)
+    this.alma.draw(s,cam.aspect,this.gloves.cuffs)
     const hands=s.event?.kind==='double'
     const contactLayer=hands?this.foreground:this.glass
     if(this.contacts.parent!==contactLayer)contactLayer.add(this.contacts)
     this.contacts.draw(s,cam.aspect,this.gloves)
     this.aftermath.draw(s,cut,cam.aspect)
     const u=this.uniforms
+    const impact=s.event?.kind==='eye'?s.event:undefined
+    const age=impact?impact.age-impact.impact:0
+    u.grille.value.set(impact?strike.taut:0,1.3*smooth((age-.29)/.95))
     u.center.value.set(.5-.5*cam.projectionMatrix.elements[8],.5-.5*cam.projectionMatrix.elements[9])
-    u.detailed.value=Number(s.quality>=.74)
+    u.detailed.value=Number(s.quality>=(this.cinema?.94:.74))
     u.iris.value=lens.iris
     u.focus.value=lens.focus
     this.prologue.draw(s,cam.aspect,u.center.value.x)
@@ -215,7 +245,7 @@ export class World {
     this.uniforms.kick.value=s.kick*calm
     this.uniforms.bass.value=s.bass*calm
     this.uniforms.high.value=s.high*calm
-    this.uniforms.fade.value=(cut?.32:.48*(1-smooth((s.shotAge??0)/3.2)))*final**4*(s.deaths===0?.73:s.deaths===14?-.61:-.24)
+    this.uniforms.fade.value=(cut?.32:.48*(1-smooth((s.shotAge??0)/3.2)))*final**4*(s.deaths===0?.41:s.deaths===14?-.61:-.24)
     const renderer=this.renderer
     // The local water plane requires different shader programs on WebKit.
     // Warm their actual lit pass during calibration (and after a lost
@@ -224,29 +254,23 @@ export class World {
       this.double.visible=true
       this.double.draw(s)
       this.double.position.set(0,0,-6)
+      this.cast.draw(s,shot({...s,phase:'ending',deaths:0,progress:.28}),cam,this.tunnel.rail)
       this.target.scissorTest=true
       this.target.scissor.set(0,0,1,1)
       renderer.setRenderTarget(this.target)
       renderer.clear()
       renderer.render(this.scene,this.camera)
+      this.cast.visible=false
+      this.alma.draw({...s,phase:'ending',deaths:0,progress:.075},cam.aspect,this.gloves.cuffs)
+      renderer.render(this.glass,this.close)
+      this.alma.draw(s,cam.aspect,this.gloves.cuffs)
       this.target.scissorTest=false
       this.double.visible=false
       this.primed=true
     }
     renderer.setRenderTarget(this.target)
     renderer.clear()
-    // The inside view faces back along the length of the ward. At the
-    // instant of the cut the occluding teeth leave only a thread of light.
-    if(cut?.lost&&(cut.t<7.85||cut.reverse)){
-      const view=this.inward
-      this.mask.visible=false
-      view.aspect=cam.aspect
-      view.position.set(this.mask.position.x+.073*Math.sin(cut.t*1.25),
-        this.mask.position.y-(cut.reverse?.12:1.04),this.mask.position.z+2.36)
-      view.rotation.set(.036,Math.PI,0)
-      view.updateProjectionMatrix()
-      renderer.render(this.scene,view)
-    }else renderer.render(this.scene,this.camera)
+    renderer.render(this.scene,this.camera)
     if(this.alma.visible||this.contacts.visible&&!hands){
       renderer.clearDepth()
       renderer.render(this.glass,this.close)
@@ -262,6 +286,8 @@ export class World {
   dispose() {
     this.canvas.removeEventListener('webglcontextlost',this.invalidateTarget)
     this.lighting.dispose()
+    this.cast.release()
+    this.alma.dispose()
     this.mask.release()
     this.double.release()
     this.chains.release()

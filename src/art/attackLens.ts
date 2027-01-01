@@ -41,7 +41,7 @@ export function attackLens(s:WorldState,c:PerspectiveCamera){
       c.position.z-=1.15*a+5.88*b
       c.position.y-=.03*b
       c.rotation.z-=.16*b
-      zoom+=1.24*b
+      zoom+=.61*b
       break
     case 'fall':
       c.position.z-=1.16*a+4.96*b

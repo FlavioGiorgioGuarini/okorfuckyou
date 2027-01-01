@@ -11,13 +11,22 @@ const opening=win==='Apertura'
 const gallery=win==='Condotta'
 const mask={Condotta:1,Apertura:0,Genocide:16383,Pacifist:0,Neutral:8195}[win]
 assert.notEqual(mask,undefined)
-const root='test-results/120/cinema/'+win
+const root=(process.env.FILM_DIR||'test-results/130/cinema')+'/'+win
+assert.match(root,/^test-results\/130\/[\w/-]+$/)
+const settings={
+  width:Number(process.env.FILM_WIDTH||(gallery?1512:1024)),height:Number(process.env.FILM_HEIGHT||(gallery?868:576)),
+  dpr:Number(process.env.FILM_DPR||1),fps:Number(process.env.FILM_FPS||60),
+  rate:Number(process.env.FILM_RATE||(gallery?14000000:6600000)),preset:process.env.FILM_PROFILE||'cinema'
+}
+const {width,height,dpr,fps,rate,preset}=settings
+assert.ok(width>=512&&height>=288&&dpr>0&&dpr<=4&&fps>=20&&fps<=120&&rate>=1000000)
+assert.ok(['cinema','1','0.75','0.5'].includes(preset))
 await mkdir(root,{recursive:true})
 const people=JSON.parse(await readFile('src/people.json','utf8'))
 const url='http://127.0.0.1:4491/okorfuckyou/'
-const server=await preview({preview:{host:'127.0.0.1',port:4491,strictPort:true}})
+const server=await preview({build:{outDir:process.env.FILM_DIST||'dist'},preview:{host:'127.0.0.1',port:4491,strictPort:true}})
 const browser=await chromium.launch({channel:'chrome',args:['--autoplay-policy=no-user-gesture-required']})
-const page=await browser.newPage({viewport:gallery?{width:1512,height:868}:{width:1024,height:576},hasTouch:true,deviceScaleFactor:1})
+const page=await browser.newPage({viewport:{width,height},hasTouch:false,deviceScaleFactor:dpr})
 const errors=[]
 page.on('pageerror',err=>errors.push(err.message))
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,200))})
@@ -34,7 +43,7 @@ await page.exposeFunction('savePart',async bytes=>{
 })
 if(!opening)await page.addInitScript(testHands,true)
 await page.addInitScript(probe)
-await page.addInitScript(highRate=>{
+await page.addInitScript(({fps,rate})=>{
   const connect=AudioNode.prototype.connect
   let audio,ctx
   AudioNode.prototype.connect=function(node,...args){
@@ -49,10 +58,10 @@ await page.addInitScript(highRate=>{
   window.movie=()=>{
     if(!audio||ctx.state!=='running')throw Error('Master non disponibile')
     const canvas=document.getElementById('world')
-    const data=canvas.captureStream(60)
+    const data=canvas.captureStream(fps)
     data.addTrack(audio.stream.getAudioTracks()[0])
     const recorder=new MediaRecorder(data,{mimeType:'video/webm;codecs=vp8,opus',
-      videoBitsPerSecond:highRate?14000000:5600000,audioBitsPerSecond:192000})
+      videoBitsPerSecond:rate,audioBitsPerSecond:192000})
     const stamps=[]
     const observer=new MutationObserver(()=>{
       const now=performance.now()
@@ -81,7 +90,38 @@ await page.addInitScript(highRate=>{
       return {audioStart,start,audioStop,stop,stamps,cast:window.cast,...window.takeImpactMarks(),...window.takeCues()}
     }
   }
-},gallery)
+},{fps,rate})
+// A private, local rehearsal log. The page above either uses testHands or
+// stays on the title. No access to production streams or to the actual camera.
+if(process.env.FILM_SCORE==='1'){
+  const score=[]
+  await page.exposeFunction('roll',chunk=>{score.push(...chunk)})
+  await page.addInitScript(()=>{
+    const samples=[]
+    window.takeState=(s,w)=>{
+      if(!window.testClock)return
+      const {eye,...pose}=s
+      samples.push([window.testClock.currentTime,w.canvas.width,w.canvas.height,pose])
+      if(samples.length>=90)void window.roll(samples.splice(0))
+    }
+    window.drain=()=>window.roll(samples.splice(0))
+  })
+  await page.route(url+'assets/index-*.js',async route=>{
+    const response=await route.fetch()
+    const src=await response.text()
+    const patched=src.replace(/(previousMask:[\w$]+\.take\.previousMask\},)([\w$]+)\.render\(([\w$]+)\)/,
+      '$1window.takeState($3,$2),$2.render($3)')
+    assert.notEqual(src,patched,'Nessun punto di osservazione')
+    await route.fulfill({response,body:patched})
+  })
+  page.on('close',()=>{})
+  globalThis.closeScore=async()=>{
+    await page.evaluate(()=>window.drain())
+    assert.ok(score.length>160)
+    await writeFile(root+'/score.json',JSON.stringify(score))
+    console.log('Pose e clock del gioco',score.length)
+  }
+}
 const phase=v=>page.locator('body[data-phase='+v+']').waitFor({timeout:34000})
 const palms=async()=>{
   await page.evaluate(()=>window.mode=['open','open'])
@@ -92,6 +132,8 @@ const shot=id=>page.screenshot({path:root+'/'+id+'.jpg',quality:94})
 try{
   await page.goto(url)
   await page.locator('#enter:enabled').waitFor()
+  if(await page.inputValue('#preset')!==preset)await page.selectOption('#preset',preset,{force:true})
+  await writeFile(root+'/settings.json',JSON.stringify(settings))
   if(opening){
     await page.waitForFunction(()=>window.testClock?.state==='running')
     await page.evaluate(()=>window.movie())
@@ -111,7 +153,7 @@ try{
   await shot('failed')
   throw err
 }finally{
-  await browser.close()
+  try{await globalThis.closeScore?.()}finally{await browser.close()}
   await server.httpServer.close()
 }
 

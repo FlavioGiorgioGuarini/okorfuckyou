@@ -1,0 +1,39 @@
+@font-face{font-family:Anton;src:url(../../assets/anton-latin-400-normal-BN8C3kLj.woff2)}
+@font-face{font-family:Plex;src:url(../../assets/ibm-plex-mono-latin-400-normal-DTeCSTVy.woff2)}
+*{box-sizing:border-box}
+html{background:#090909;color:#f3f2ef;font:15px/1.53 Plex,monospace;color-scheme:dark;scroll-padding-top:2rem}
+body{max-width:1540px;margin:auto;padding:2.1rem 5vw 6vh}
+header,footer,.title,.bar,label,nav button{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer,.title{justify-content:space-between}
+header,footer,figcaption,nav small,.seams{font-size:.84rem;text-transform:uppercase;letter-spacing:.1em;color:#bebebd}
+header,footer{padding-block:1.15rem;border-block:1px solid #474747}
+footer{margin-top:5vh}
+a{color:inherit;text-underline-offset:.35em}
+a:hover{color:white}
+h1,h2{font:400 clamp(38px,6.6vw,88px)/1.14 Anton,Impact,sans-serif;letter-spacing:-.012em;text-transform:uppercase;margin:0}
+.title{padding-block:3.4vh}
+h2{font-size:clamp(28px,3vw,48px);margin-top:1.7rem}
+p{font:1.11rem/1.54 system-ui,sans-serif;color:#c5c5c4;max-width:64ch}
+#gate{padding:5vh 5vw 7vh;background:linear-gradient(110deg,#161616 30%,#222 63%,#111);border-left:3px solid #8e0a12}
+.seams{font-size:1.54rem;letter-spacing:.14em}
+button,select{cursor:pointer;background:#131313;color:inherit;border:1px solid #555;font:inherit;min-height:44px;padding:8px 14px}
+button:hover,select:hover{border-color:white}
+button[aria-pressed=true],#admit,#start{background:#eee;color:#080808}
+#admit{padding:11px 26px;margin-top:1rem;font-weight:bold}
+.layout,.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,27%);gap:2vw;align-items:start}
+video,img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#000}
+.bar{margin-top:.84rem;gap:7px}
+label{gap:7px;margin-right:18px}
+input{accent-color:#e4e3df}
+nav button{width:100%;border:0;border-bottom:1px solid #434343;padding:10px 8px;flex-wrap:nowrap;text-align:left;background:transparent}
+nav button[aria-current=true]{background:#222;border-left:3px solid #b61e24}
+nav button:hover{background:#191919}
+nav img{width:32%;max-width:116px}
+nav span,nav small{display:block}
+nav small{font-size:.72rem;color:#aaa}
+#status,#evidence{font: .85rem/1.65 Plex,monospace}
+#confronto{border-top:1px solid #424242;margin-top:3rem;padding-top:1rem}
+.pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+figure{margin:0}figcaption{padding:1rem 0}
+@media(max-width:850px){.layout,.pair{display:block}nav{display:grid;grid-template-columns:1fr 1fr}nav button{font-size:13px}body{padding:1rem 4vw}html{font-size:14px}}
+@media(max-width:535px){nav{display:block}button,select{font-size:13px;padding:7px 10px}.title{display:block}h1{margin-bottom:14px}nav img{max-width:87px}}

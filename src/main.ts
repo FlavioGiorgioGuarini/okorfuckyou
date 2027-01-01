@@ -62,7 +62,9 @@ let time=0,age=0,last=0,quality=mobile?.75:1,paused=false,stitches=0,lastCard=-1
 const preset=el('preset') as HTMLSelectElement
 let maxQuality=1
 preset.onchange=()=>{
-  maxQuality=Number(preset.value)
+  const cinema=preset.value==='cinema'
+  maxQuality=cinema?1:Number(preset.value)
+  world?.film(cinema)
   quality=maxQuality
   pacer.reset()
   last=frames=measured=stableWindows=0
@@ -368,7 +370,8 @@ function tick(now:number){
   if(eraseUntil&&performance.now()>eraseUntil)resetButton()
   if(measured>2&&phase!=='scare'&&!(phase==='ending'&&age<1.6)){
     const fps=frames/measured
-    const next=quality+(fps<42 ? -.125 : fps>56 ? .0625 : 0)
+    const cinema=preset.value==='cinema'
+    const next=quality+(fps<(cinema?51:42) ? (fps<31?-.25:cinema?-.0625:-.125) : fps>58 ? .0625 : 0)
     if(quality===.5 && fps>=29) stableWindows++
     else stableWindows=0
     quality=Math.min(maxQuality,stableWindows>=5 ? .625 : Math.max(.5,next))
@@ -466,6 +469,10 @@ async function boot(){
   resetButton()
   try{
     world=new World(canvas)
+    if(world.supportsCinema&&!mobile){
+      preset.value='cinema'
+      world.film(true)
+    }
     sync()
     if(!paused)void sound.unlock().catch(()=>{})
     enter.disabled=false

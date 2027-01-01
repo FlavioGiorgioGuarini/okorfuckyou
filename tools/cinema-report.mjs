@@ -3,7 +3,7 @@
 import {readFile,writeFile,mkdir} from 'node:fs/promises'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
-const root='test-results/120/cinema'
+const root='test-results/130/cinema'
 const num=n=>+n.toFixed(3)
 const json=async path=>JSON.parse(await readFile(path,'utf8'))
 const verify=process.argv.includes('--verify')
@@ -40,7 +40,7 @@ for(const win of out?[out]:['Genocide','Neutral','Pacifist']){
     // A stylesheet change can rename Vite's entry chunk. A different
     // renderer requires new captures even if the package version is unchanged.
     const {createHash}=await import('node:crypto')
-    const captured=await json('test-results/120/registrazione.json')
+    const captured=await json('test-results/130/registrazione.json')
     assert.equal(createHash('sha256').update(await readFile('dist/'+live)).digest('hex'),
       captured[d.build.replace('/okorfuckyou/','')])
     for(const [path,digest]of Object.entries(captured)){

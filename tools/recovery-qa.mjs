@@ -14,7 +14,7 @@ import {probe} from './cutscene-qa.mjs'
 const edge=process.argv.find(arg=>arg.startsWith('--s3='))?.slice(5)
 if(edge!==undefined)assert.ok(['contatto','uscita'].includes(edge),'Usa --s3=contatto o --s3=uscita')
 const quick=Boolean(edge)||process.argv.includes('--solo-assalto')
-const dir=resolve('test-results/120/'+(edge?'recovery-s3-'+edge:quick?'recovery-assalto':'recovery'))
+const dir=resolve('test-results/130/'+(edge?'recovery-s3-'+edge:quick?'recovery-assalto':'recovery'))
 const port=4629,base='http://127.0.0.1:'+port+'/okorfuckyou/'
 const viewport={width:704,height:396}
 const people=JSON.parse(await readFile('src/people.json','utf8'))

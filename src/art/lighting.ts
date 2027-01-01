@@ -80,10 +80,13 @@ export class Lighting{
     this.key.position.set(lampX*1.27+4.1*lean*motion+4.7*swing,
       5.2+lampY*.94-1.6*lean*motion+2.3*shaft-1.66*below,-9.6+.23*z)
     this.edge.position.set(-.42*lampX+2*k*key[2],.61+lampY*.26,-19-2*k)
-    this.key.intensity=(2.08+(.112*s.kick-.31*handoff+.28*wet)*motion)*(1-.29*shade)
-    this.edge.intensity=(4.34+(.41*s.high+1.24*k)*motion)*(1-.17*shade)
+    const cold=s.phase==='entry'?1-smooth((t-1.6)/2.41):0
+    const lamps=1-motion*cold*(.39-.16*smooth((t-1.7)/.24)-.21*smooth((t-2.37)/.34))
+    const across=event?.kind==='eye'?shade:0
+    this.key.intensity=lamps*(2.08+(.112*s.kick-.31*handoff+.28*wet)*motion)*(1-.29*shade)
+    this.edge.intensity=lamps*(4.34+(.41*s.high+1.24*k)*motion)*(1-.17*shade)
     this.fill.groundColor.setScalar(.063+.07*b.water+.029*ripple+.12*below)
-    this.fill.intensity=(.194-.063*wet*motion)*(1-.42*shade)
+    this.fill.intensity=(.221-.063*wet*motion)*(1-.42*shade)+.33*across
   }
   dispose(){
     this.key.shadow.dispose()

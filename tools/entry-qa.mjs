@@ -9,7 +9,7 @@ import {createServer} from 'vite'
 
 const label=process.argv[2]??'dopo',baseline=label==='prima'
 assert.match(label,/^[a-z0-9-]+$/)
-const delayMs=3500,port=4478,dir='test-results/120/avvio-'+label
+const delayMs=3500,port=4478,dir='test-results/130/avvio-'+label
 await mkdir(dir,{recursive:true})
 if(process.argv.includes('--report')){
   await report()
@@ -193,7 +193,7 @@ async function compare(){
   const num=(n,d=3)=>n.toFixed(d).replace('.',',')
   for(const name of ['prima','dopo']){
     const sub='avvio-'+name
-    const capture=JSON.parse(await readFile('test-results/120/'+sub+'/frames.json','utf8'))
+    const capture=JSON.parse(await readFile('test-results/130/'+sub+'/frames.json','utf8'))
     const m=analyse(capture),f=m.freeze
     const title=name==='prima'?'Prima · dc1c98b':'Dopo · correzione locale'
     const rel=m.crossing.filter(c=>c.visible).length
@@ -214,12 +214,12 @@ async function compare(){
       page.push('<p>Rotazione massima del bullone nei due passaggi '+m.crossing.map(s=>num(s.studPeakDeg,2)+'°').join(' e ')+'. Corsa dell’occhiello '+m.crossing.map(s=>num(s.seatMm,2)+' mm').join(' e ')+'.</p>',
         '<p>All’uscita dal fermo, massimo intervallo tra due render '+num(gap,1)+' ms. Avanzamento massimo del tempo di scena '+num(step*1000,1)+' ms. La cattura di immagini aggiunge lavoro al browser.</p>',
         '<p>Nei tre passi all’uscita dal fermo, spostamento massimo dell’anello della chiave '+num(limit,1)+' px su 720 e della guida '+num(travel,4)+' m. Il controllo segnala spostamenti di almeno 52 px o 0,083 m.</p>',
-        ...(await readFile('test-results/120/avvio-intermedia/misure.json','utf8').then(()=>['<p><a href="avvio-intermedia/attacco.jpg">Primo tentativo di correzione</a> · <a href="avvio-intermedia/ripresa.jpg">Salto di 150 ms al passo successivo</a> · <a href="avvio-intermedia/misure.json">Dati intermedi</a></p>']).catch(()=>[])),
+        ...(await readFile('test-results/130/avvio-intermedia/misure.json','utf8').then(()=>['<p><a href="avvio-intermedia/attacco.jpg">Primo tentativo di correzione</a> · <a href="avvio-intermedia/ripresa.jpg">Salto di 150 ms al passo successivo</a> · <a href="avvio-intermedia/misure.json">Dati intermedi</a></p>']).catch(()=>[])),
         '<p><a href="'+sub+'/primo.jpg">Inizio</a> · <a href="'+sub+'/fermo.jpg">Fermo</a> · <a href="'+sub+'/attacco.jpg">Primo aggancio</a> · <a href="'+sub+'/seguente.jpg">Passo successivo</a> · <a href="'+sub+'/ripresa.jpg">Ripresa</a></p>')
     }
     page.push('<p>Web Audio attivo in '+m.activeAudio+' fotogrammi. Le quattro guide producono '+m.allCrossings+' attraversamenti e '+m.allJointSources+' avvii di campioni di giunto.</p>',
       '<a href="'+sub+'/misure.json">Misure</a> · <a href="'+sub+'/frames.json">Fotogrammi e sorgenti audio</a></article>')
   }
   page.push('</main><footer><p>Le misure sono riferite al tempo del gioco. Il numero dei fotogrammi parte da zero. Le sorgenti effettive sono rilevate alla chiamata di avvio in Web Audio. Chrome ha l’uscita silenziata per la prova. La misura riguarda la sincronia software e lascia aperte latenza fisica e resa all’ascolto.</p></footer></html>')
-  await writeFile('test-results/120/avvio-report.html',page.join('\n'))
+  await writeFile('test-results/130/avvio-report.html',page.join('\n'))
 }

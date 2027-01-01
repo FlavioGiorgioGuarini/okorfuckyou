@@ -50,7 +50,7 @@ export function shot(s:Frame,closure?:Closure) {
     bite:lost ? ramp(12.15,13.16) : 0,
     inside:lost && t>=7.85 && t<17.45,
     reverse:lost && t>=17.45,
-    blink:lost ? ramp(7.25,7.84)*(1-ramp(7.9,8.48))+ramp(16.64,17.4)*(1-ramp(17.48,18.38)) : 0,
+    blink:0,
   }
 }
 /** Camera clearance is also part of the rig used by the collision sweep. */

@@ -1,5 +1,13 @@
 # OK OR FUCK YOU
 
+## 1.3.0 · Cinema
+
+- Alma appoggia i palmi sul vetro, riconosce le mani e afferra i polsi. Le palpebre e la mandibola si muovono indipendentemente. Il viso conserva i segni dell’acqua mentre cambia espressione.
+- Lea aziona il tornello. Il registro delle quattordici scelte determina chi passa le grate. Il corridore nel finale Genocide ha una propria andatura.
+- La terza morte e il finale Genocide usano la stessa arcata tridimensionale. L’incisivo conserva la scheggiatura.
+- Profili Cinema e Leggera. La risoluzione interna si adatta al carico e alle dimensioni dello schermo, fino a 3840 × 2160 sui dispositivi compatibili.
+- Sette filmati a richiesta nella sala, confronti con la 1.2.0 e controlli di velocità, impatto, volume e risoluzione. L’avvio del gioco non scarica i video.
+
 ## 1.2.0 · Il terzo colpo
 
 - Due colpi sul vetro all’apertura. La provenienza del terzo dipende dalle quattordici scelte. Il giocatore può fermarsi sui comandi e leggere quanto vuole.

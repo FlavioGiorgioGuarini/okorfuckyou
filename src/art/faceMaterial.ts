@@ -89,7 +89,7 @@ function surfaceMaps(){
 
 function skinResolution(){
   if(typeof window==='undefined')return 512
-  return Math.min(window.innerWidth,window.innerHeight)<470||navigator.hardwareConcurrency<=4?512:1024
+  return Math.min(window.innerWidth,window.innerHeight)<470||navigator.hardwareConcurrency<=4?512:navigator.maxTouchPoints>1?1024:2048
 }
 function dermis(size:number){
   const legacy=new DataTexture(new Uint8Array([128,193,128,128]),1,1,RGBAFormat)
@@ -98,7 +98,7 @@ function dermis(size:number){
   let closed=false
   const ready=(async()=>{
     if(typeof window==='undefined')return
-    const response=await fetch(import.meta.env.BASE_URL+'art/v4/derma-'+size+'.png')
+    const response=await fetch(import.meta.env.BASE_URL+(size===2048?'art/v5/':'art/v4/')+'derma-'+size+'.png')
     if(!response.ok)throw Error('Mappa del volto non disponibile')
     const image=await createImageBitmap(await response.blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'})
     if(closed){image.close();return}
@@ -171,7 +171,8 @@ export function paintSurface(mesh:SkinnedMesh){
       if(z<0)l*=.36
     } else if(mesh.name==='Iridi'){
       const a=abs(x)-.338, b=y-.203, radius=hypot(a,b)/.048
-      l=(.47+.5*rand())*clamp((.864-radius)*3.4)
+      uv.setXY(i,a/.048,b/.048)
+      l=(.64+.31*rand())*clamp((.975-radius)*4.2)
     } else if(mesh.name==='Denti'){
       const radial=(x/.506)**2
       const lower=joints.getX(i)===jaw
@@ -261,7 +262,7 @@ export class FacialMaterials {
   readonly parts:Record<string,MeshStandardMaterial>={
     Maschera:new MeshStandardMaterial({normalMap:this.maps.grain,
       roughnessMap:this.maps.grain,roughness:.95,metalness:0,envMapIntensity:.22}),
-    Bulbi:new MeshPhysicalMaterial({map:this.eyes,color:0x4a4a4a,roughness:.239,clearcoat:.33,
+    Bulbi:new MeshPhysicalMaterial({map:this.eyes,color:0x686868,roughness:.21,clearcoat:.33,
       clearcoatRoughness:.18,ior:1.19,envMapIntensity:.17}),
     Iridi:new MeshStandardMaterial({color:0xa7a7a7,emissive:0x838383,roughness:.37,envMapIntensity:.13}),
     Pupille:new MeshStandardMaterial({color:0x050505,roughness:.164,envMapIntensity:.22}),
@@ -286,6 +287,9 @@ export class FacialMaterials {
         vec3 surface=normalize(vViewPosition);
         vec3 halfLamp=normalize(surface+directionalLights[0].direction);
         float spec=pow(max(0.,dot(normal,halfLamp)),268.);
+        vec2 wet=reflect(-surface,normal).xy;
+        float strip=(1.-smoothstep(.007,.036,abs(wet.y-.34+.18*wet.x)))*(1.-smoothstep(.08,.31,abs(wet.x+.18)));
+        outgoingLight+=vec3(.67*strip+.007*smoothstep(-.4,.15,wet.y));
         float rim=pow(1.-clamp(dot(normal,surface),0.,1.),3.);
         outgoingLight+=directionalLights[0].color*(.162*spec+.012*rim);
       #endif
@@ -301,8 +305,17 @@ export class FacialMaterials {
     const cornea=iris.onBeforeCompile.bind(iris)
     iris.onBeforeCompile=(shader,renderer)=>{
       cornea(shader,renderer)
-      shader.fragmentShader=shader.fragmentShader
-        .replace('#include <opaque_fragment>', 'outgoingLight*=vColor.r*vColor.r;\n'+film+'\n#include <opaque_fragment>')
+      shader.vertexShader='varying vec2 irisCoord;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n irisCoord=uv;')
+      shader.fragmentShader='varying vec2 irisCoord;\n'+shader.fragmentShader
+        .replace('#include <opaque_fragment>', `
+          float radius=length(irisCoord);
+          float angle=atan(irisCoord.y,irisCoord.x);
+          float split=sin(57.*angle+2.7*sin(angle*14.)+radius*7.);
+          float leaf=sin(angle*128.+split*2.+3.*sin(12.*radius));
+          float spokes=.76+.28*split+.147*leaf;
+          float collarette=.43*exp(-abs(radius-.51-.048*split)*49.);
+          outgoingLight*=vColor.r*(spokes+collarette)*(1.-.6*smoothstep(.71,.95,radius));
+          `+film+'\n#include <opaque_fragment>')
     }
     // The lower arch disappears into the sides of the oral chamber. Shade
     // exposed enamel in the cheek's shadow, including rear-light highlights.

@@ -12,7 +12,7 @@ for(const name of (await readdir('releases')).sort()){
   if(!name.endsWith('.json')||name===version+'.json')continue
   const previous=JSON.parse(await readFile('releases/'+name))
   for(const [path,hash] of Object.entries(previous)){
-    if(path==='index.html')continue
+    if(path==='index.html'||path.startsWith('sala/'))continue
     if(complete[path])strictEqual(complete[path],hash,path+' changed')
     else complete[path]=hash
     older++
@@ -25,6 +25,8 @@ async function get(name){
   strictEqual(response.status,200,name)
   const body=new Uint8Array(await response.arrayBuffer())
   const type=response.headers.get('content-type')
+  if(name.endsWith('.mp4'))ok(type.includes('video/mp4'),name)
+  if(name.endsWith('.html'))ok(type.includes('text/html'),name)
   if(name.endsWith('.wasm'))ok(type.includes('application/wasm'))
   if(name.endsWith('.js'))ok(type.includes('javascript'))
   if(name==='index.html'||!release[name])console.log(name,response.status,type,digest(body))
@@ -37,6 +39,6 @@ async function check(){
   while(pending.length)await get(pending.shift())
 }
 await get('index.html')
-await Promise.all([check(),check()])
+await check()
 strictEqual(files,Object.keys(complete).length)
 console.log({version,files,archiveEntries:older,retainedBundles:files-Object.keys(release).length,bytes})

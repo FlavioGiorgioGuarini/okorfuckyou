@@ -1,15 +1,19 @@
 import type {DataTexture} from 'three'
 import {Ink,lerp,plus,rng,smooth,pigment,type P} from './ink'
 import type {WorldState} from '../world'
-import type {Gloves} from './gloves'
+import {finger,type Gloves} from './gloves'
 import {approach} from './attack'
+import {JawsLid} from './jawsLid'
 
 const {PI,sin,cos,min,max,exp,abs}=Math
 /** The close camera is one metre behind the contact plane, one metre high.
  * All movements use the same local clock as the scored contact. */
 export class Contacts extends Ink{
+  private readonly aperture:JawsLid
   constructor(noise:DataTexture){
     super(pigment(noise,'INK'),42500)
+    this.aperture=new JawsLid(noise)
+    this.add(this.aperture)
   }
   private ring(x:number,y:number,z:number,r:number,h:number,w:number,col:number,tilt=0){
     const sample=(a:number):P=>[x+r*cos(a),y+h*sin(a)+tilt*cos(a),z+.009*sin(a)]
@@ -68,7 +72,8 @@ export class Contacts extends Ink{
         const x=(j+.21)*.354-1.3*(1-travel)+.038*sin(y*2)-.024*w
         const q:P=[x,y,-.132+flex]
         if(p){
-          this.tube(p,q,.021,.135,.021,7)
+          this.tube(p,q,.024,.185,.024,12)
+          this.line(plus(p,[.013,0,.019]),plus(q,[.013,0,.019]),.003,.072)
           this.line(plus(p,[-.011,0,.019]),plus(q,[-.011,0,.019]),.002,.57)
           if(u>=0&&abs(y)<.27&&(k%3||j%2))this.line(plus(p,[.008,.01,.021]),plus(q,[.008,-.022,.021]),.004,.69,.001)
         }
@@ -78,7 +83,14 @@ export class Contacts extends Ink{
   }
   private beam(u:number,w:number){
     const fall=smooth((u+.58)/.28)
-    const y=.18+.49*(1-fall)-.47*w-.39*smooth((u-.16)/.5)
+    const kick=u>0?Math.exp(-u*11)*sin(37*u):0
+    const y=.18+.49*(1-fall)-.47*w-.39*smooth((u-.16)/.5)-.055*kick
+    if(u<-.033){
+      const h=max(0,u+.73)
+      const p:P=[-.13+.037*h,.67-1.42*h*h,-.042]
+      this.tube(p,plus(p,[.002,.03+.057*h,0]),.008,.68,.001,8)
+      this.line(p,plus(p,[-.002,.016,.009]),.0028,1.96,.001)
+    }
     for(let i=0;i<3;i++){
       const z=-.3+.028*i
       this.tube([-2,y+i*.041,z],[2,y+i*.041,z],i===1?.036:.021,[.11,.204,.45][i])
@@ -97,14 +109,6 @@ export class Contacts extends Ink{
       this.tube(p,plus(p,[r,.004+min(t*.085,i<8?.065:.011),.004]),r,i<8?.91:rand()*.51+.22,.0012,4)
     }
   }
-  private enamel(u:number,side:number){
-    if(u<0)return
-    const c:P=[side*(.053+.26*u),-.03+.195*u-1.97*u*u,.033+.176*u]
-    const q=plus(c,[.024*cos(26*u),.032*sin(26*u),.023])
-    this.tube(c,q,.013,1.94,.008,5)
-    this.tube(plus(c,[0,0,-.013]),c,.005,.35,.013,5)
-    if(u<.23)this.line([side*.053,.05,-.09],c,.0019,.81,.0006)
-  }
   private claws(t:number,gloves:Gloves){
     const lift=smooth((t+.15)/.15)
     const release=smooth((t-2.27)/1.44)
@@ -119,15 +123,15 @@ export class Contacts extends Ink{
       this.tube(p,plus(p,[0,.114,0]),.065,.42,.056,8)
       for(let i=0;i<5;i++){
         const thumb=i===4,dir=d*(thumb?-1:1)
-        const k=smooth((t+.12+i*.012)/.133)*(1-release)
-        const a=plus(p,[dir*.049,.101-i*.023,.034])
-        const b=plus(a,[dir*.043,.092*(1-k)+.017,.119])
-        const c=plus(b,[-dir*(.021+.053*k),.065*(1-k)-.01,.028])
-        const q=plus(c,[-dir*.048,.016-.029*k,-.022*k])
-        this.tube(a,b,.019,.41,.016,8)
-        this.tube(b,c,.016,.54,.014,8)
-        this.tube(c,q,.015,.64,.011,7)
-        this.line(plus(q,[.016*dir,.003,.012]),plus(q,[.003,.002,.012]),.008,.22)
+        const k=smooth((t+.127-i*.031-(d>0?.019:0))/.169)*(1-release)
+        const lag=.0037*sin(16*t-i)*exp(-6*max(t,0))
+        const a=plus(p,[dir*.049,thumb?.016:.113-i*.027,.034])
+        const b=plus(a,[dir*(thumb?.031:.039),.092*(1-k)+(thumb?.006:.012),.089])
+        const c=plus(b,[-dir*(.017+.024*k),.065*(1-k)+(thumb?.009:-.004)+lag,.038+.004*k])
+        const q=plus(c,[-dir*(thumb?.029:.044-.002*i),.016-(thumb?.016:.027)*k,-.011*k])
+        finger(this,[a,b,c,q],[0,1,0],thumb?.019:.0159-.00085*i,.397+.052*sin(i*8),false)
+        const tip=plus(q,[dir*.012,.003,.013])
+        this.tube(tip,plus(q,[-dir*.006,0,.01]),.008,.245,.003,8)
       }
     }
     for(let i=0;i<147;i++){
@@ -140,39 +144,6 @@ export class Contacts extends Ink{
       this.tube(p,plus(p,[.007*a,.015-.062*age,.004]),.0015+.005*rand(),.58+.41*rand(),.0007,4)
     }
   }
-  private jaws(t:number,aspect:number,w:number){
-    const shift=.97*(1-w)
-    const gap=.006+.38*smooth((t-.05)/3.41)+shift+.67*smooth((t-5.8)/2)
-    const rand=rng(5287)
-    for(const dir of [-1,1]){
-      const n=Math.ceil(aspect*3.48)+1
-      for(let j=-n;j<n;j++){
-        const x=(j+.5)*.147
-        const base=gap+.019+.005*cos(8*x)+.012*rand()+.018*abs(x)
-        const gum=.10+.115*rand()+.064*abs(x)
-        const depth=-.058+.104*x*x
-        const a:P=[x,dir*(base+gum),depth]
-        const b:P=[x*.956,dir*(base+gum*.51),depth+.059]
-        const tooth:P=[x*.915+(rand()-.5)*.021,dir*base,depth+.065]
-        const tip=plus(tooth,[0,dir*(-.022-.004*rand()),-.017])
-        this.tube(a,b,.077,.23+rand()*.16,.064,8)
-        this.tube(b,tooth,.064,.61+rand()*.19,.045,8)
-        this.tube(tooth,tip,.045,.68+rand()*.21,.014,8)
-        this.line(plus(tooth,[-.021,.001,.056]),plus(b,[-.03,.005,.064]),.003,.94,.001)
-        this.tube(plus(a,[0,dir*1.12,-.136]),a,.205,.048,.111,7)
-        this.tube(a,plus(a,[0,-dir*.014,.077]),.105,-.18,.05,8)
-        this.tube(plus(a,[0,-dir*.014,.077]),plus(a,[0,dir*.144,.12]),.05,-.095,.115,7)
-        if(dir>0&&j>=-1&&j<=0){
-          const palm=plus(b,[0,-.013,.071])
-          this.disc(palm,.018,.021,-.45,7)
-          for(let k=0;k<5;k++)this.tube(palm,plus(palm,[(k-2)*.011,.03+.007*cos(k),.004]),.006,-.73,.003,5)
-        }
-        if(j%4===0){
-          this.line(plus(tip,[0,0,.033]),[x*.948,0,.036],.0018,.49,.0007)
-        }
-      }
-    }
-  }
   draw(s:WorldState,aspect:number,gloves:Gloves){
     this.visible=false
     const age=s.shotAge??s.time
@@ -183,11 +154,10 @@ export class Contacts extends Ink{
       const {u,reach}=approach(e)
       if(e.kind==='eye')this.grille(u,reach,s.reduced)
       if(e.kind==='fall')this.beam(u,reach)
-      if(e.kind==='bite')this.enamel(u,e.direction)
       if(e.kind==='double')this.claws(u,gloves)
-      if(e.kind==='reverse')this.jaws(u,aspect,smooth(1+u/(s.reduced?.8:e.rush)))
-    }else if(s.phase==='ending'&&s.deaths===14&&age<7.85)this.jaws(age,aspect,1)
+    }
+    this.aperture.draw(this,s,aspect)
     this.finish()
-    this.visible=this.geometry.drawRange.count>0
+    this.visible=this.aperture.visible||this.geometry.drawRange.count>0
   }
 }

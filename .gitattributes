@@ -2,6 +2,9 @@
 *.flac binary
 *.task binary
 *.glb binary
+*.mp4 binary
+*.jpg binary
+*.webp binary
 *.wasm binary
 public/vision/v1/NOTICE binary
 public/vision/v1/vision_wasm_module_internal.js binary

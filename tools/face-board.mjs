@@ -3,7 +3,7 @@ import {chromium} from 'playwright'
 import {readFile,writeFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
-const dir=resolve('test-results/120/volto')
+const dir=resolve('test-results/130/volto')
 const {rows,browser:version}=JSON.parse(await readFile(dir+'/board.json'))
 const people=JSON.parse(await readFile('src/people.json'))
 const pairs=people.map(({name,place},i)=>`<section><h2><i>${String(i+1).padStart(2,'0')}</i> ${name} <span>${place}</span></h2>

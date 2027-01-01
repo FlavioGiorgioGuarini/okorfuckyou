@@ -8,7 +8,7 @@ import {once} from 'node:events'
 import assert from 'node:assert/strict'
 const label=process.argv[2]||'render'
 assert.match(label,/^[a-z0-9-]+$/i)
-const dir='test-results/120/'+label
+const dir='test-results/130/'+label
 const low=process.argv.includes('--low')
 const film=process.argv.includes('--film')
 const width=film?960:1280,height=film?540:720

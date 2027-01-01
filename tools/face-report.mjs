@@ -3,7 +3,7 @@ import {readFile,writeFile,stat} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {Script} from 'node:vm'
 import assert from 'node:assert/strict'
-const dir=resolve('test-results/120/volto')
+const dir=resolve('test-results/130/volto')
 const load=async file=>JSON.parse(await readFile(dir+'/'+file+'.json','utf8'))
 const [angles,uv,glass,board,movie]=await Promise.all(['angles','uv','alma','board','movie'].map(load))
 const check=async path=>assert.ok((await stat(dir+'/'+path)).size>500,path)

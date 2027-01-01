@@ -315,7 +315,7 @@ export function performance(s:WorldState,age:number){
     }else if(e.kind==='eye'){
       const wide=reduced?charge:smooth((u+.301)/.112)*(1-smooth((u-.5)/.536))
       act.open=[.092*soft,wide]
-      act.lids=[.611*soft,.157*soft]
+      act.lids=[.611*soft,.44*soft]
       act.pupil[1]=.312*wide
       act.press=soft
       act.cheeks[1]=.71*soft
@@ -379,5 +379,18 @@ export function performance(s:WorldState,age:number){
   act.pitch*=still
   act.roll*=still
   act.yaw*=still
+  if((r||s.phase==='intro'&&s.introId!==5)&&!reduced){
+    // Gaze establishes a target before the neck, the lower cheek settles last.
+    const tick=r?timing:Math.round(age-.315)+.315
+    const direction=Math.sin((i+1)*2.1+(s.introId??0)*5.41)
+    const glance=beat(tick-.127,.129)
+    const after=beat(tick+.206,.162)
+    for(const k of [0,1]){
+      act.look[k]+=.091*direction*glance
+      act.cheeks[k]+=(.092+.048*Math.sin(i+k))*after
+    }
+    act.yaw+=.037*direction*beat(tick+.029,.168)
+    act.lip+=.073*after+.026*Math.sin(age*5.36+i)
+  }
   return act
 }

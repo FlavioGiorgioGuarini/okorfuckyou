@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import {resolve} from 'node:path'
 
 const task=process.argv[2]??'smoke'
-const dir=resolve('test-results/120/volto')
+const dir=resolve('test-results/130/volto')
 const tracker=[],errors=[],rows=[]
 const size=task==='movie'?520:task==='uv'?900:task==='angles'?420:640
 const base='http://127.0.0.1:4627/okorfuckyou/'

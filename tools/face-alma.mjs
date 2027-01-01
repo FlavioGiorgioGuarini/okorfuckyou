@@ -3,7 +3,7 @@ import {chromium} from 'playwright'
 import {writeFile,mkdir} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import assert from 'node:assert/strict'
-const dir=resolve('test-results/120/volto')
+const dir=resolve('test-results/130/volto')
 const base='http://127.0.0.1:4627/okorfuckyou/'
 const server=await createServer({server:{host:'127.0.0.1',port:4627,strictPort:true,hmr:false,watch:null,open:false}})
 await server.listen()

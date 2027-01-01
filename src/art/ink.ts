@@ -49,7 +49,9 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
       attribute vec2 paint;
       #ifdef GLOVE
         attribute vec2 restUV;
+        attribute vec3 section;
         varying vec2 cloth;
+        varying vec3 sleeve;
       #endif
       varying vec2 mark;
       varying vec3 local, eye;
@@ -65,6 +67,7 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
         mark = paint;
         #ifdef GLOVE
           cloth = restUV;
+          sleeve = normalMatrix * section;
         #endif
         gl_Position = projectionMatrix * vec4(eye,1.);
       }
@@ -74,6 +77,7 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
       varying vec3 local, eye;
       #ifdef GLOVE
         varying vec2 cloth;
+        varying vec3 sleeve;
       #endif
       uniform sampler2D grain;
       uniform float moisture,haze,bank;
@@ -82,6 +86,10 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
       vec3 blood(float l) {return vec3(l,l*.026,l*.046);}
       void main(){
         vec3 N = normalize(cross(dFdx(eye),dFdy(eye)));
+        #ifdef GLOVE
+          vec3 soft=normalize(sleeve);
+          N=normalize(mix(N,soft*sign(soft.z),.91));
+        #endif
         float key = max(0.,dot(N,normalize(vec3(-.65,.85,.39))));
         float rim = pow(1.-abs(N.z),2.);
         float spec = pow(max(0.,dot(N,normalize(vec3(-.32,.42,.89)))),11.);
@@ -119,11 +127,18 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
           if(tone>1.)v=(tone-1.)*(.92+.08*grit);
           color=mark.x<0.?blood(v):vec3(v);
         #elif defined(GLOVE)
-          vec2 uv = floor(cloth*270.);
-          float wet = n(uv)*.13+n(uv*.31)*.22+n(uv*.11)*.28 + .37*(1.-mark.y);
-          float v = tone * (.53+key*.42+spec*.19+rim*.18-.05*n(uv));
-          bool wetGlove = gore>=1. || (gore>0. && wet<gore);
-          color = wetGlove ? blood(min(.96,v*.81+.18*spec+echo*.24)) : vec3(v*(1.-echo*.97));
+          vec2 uv=cloth*270.;
+          float lint=n(uv*4.2);
+          float pooled=n(uv*.11);
+          float fibres=.32*n(uv*.48)+.45*n(uv*vec2(.31,.094))+.23*n(uv*1.23);
+          float wet=.1*n(uv)+.255*fibres+.275*pooled+.37*(1.-mark.y);
+          float weave=.012*sin(uv.x*9.+sin(uv.y*.63))+.025*(lint-.5);
+          float v=tone*(.414+key*.42+spec*.095+rim*.27+weave);
+          float film=gore>=1.?1.:gore<=0.?0.:smoothstep(wet-.022,wet+.022,gore);
+          float clots=.42+.41*fibres+.24*pooled;
+          float gleam=pow(spec,4.)*(.22+.33*pooled);
+          vec3 ink=blood(min(.95,.12+v*.78*clots))+vec3(gleam*.65);
+          color=mix(vec3(v),ink,film)*(1.-echo*.77);
         #else
           float v = tone>1. ? tone-1. : tone*(.68+key*.39+spec*.27);
           color = mark.x<0. ? blood(v) : vec3(v);

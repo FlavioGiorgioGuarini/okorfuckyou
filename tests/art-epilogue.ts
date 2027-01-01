@@ -1,5 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {InstancedMesh,PerspectiveCamera, Vector3} from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {Cast,custodian,processionPose,survivors,witness,runner} from '../src/art/cast.ts'
+import {gripRadius} from '../src/art/castSet.ts'
+import {RailTravel} from '../src/art/placePlan.ts'
 import { Aftermath } from '../src/art/aftermath.ts'
 import { closureAt, recession, shot, type Closure } from '../src/art/cinema.ts'
 import { Gloves } from '../src/art/gloves.ts'
@@ -91,7 +97,7 @@ test('Geometrie finite in 15 esiti e due modalità, tinta dei guanti conservata 
       gloves.draw(current,aspect,cut)
       foreground.draw(current,cut,aspect)
       assert.equal(gloves.material.uniforms.gore.value,gloveMask(deaths))
-      assert.equal(foreground.visible,true)
+      assert.equal(foreground.visible,deaths===0&&t>20.4)
       const n=foreground.geometry.drawRange.count
       assert.equal(n%3,0)
       const xyz=foreground.geometry.getAttribute('position').array
@@ -106,4 +112,167 @@ test('Geometrie finite in 15 esiti e due modalità, tinta dei guanti conservata 
     assert.equal(gloves.visible,true)
     assert.equal(gloves.material.uniforms.gore.value,gloveMask(deaths))
   }
+})
+async function loadWard(){
+  const data=await readFile(new URL('../public/art/cast.glb',import.meta.url))
+  const {scene}=await new GLTFLoader().parseAsync(Uint8Array.from(data).buffer,'')
+  const cast=new Cast(scene)
+  await cast.ready
+  return cast
+}
+
+test('I 16.384 registri determinano esattamente il cast. Due gruppi di sette cambiano prospettiva e vestiario',()=>{
+  for(let mask=0;mask<16384;mask++) {
+    const dead=people.flatMap((_,i)=>mask&(1<<i)?[i]:[])
+    const live=survivors(dead)
+    assert.equal(live.length+dead.length,14)
+    assert.ok(live.every(i=>!(mask&(1<<i))))
+  }
+  const odd=survivors([0,2,4,6,8,10,12]),even=survivors([1,3,5,7,9,11,13])
+  const poses=(ids:number[])=>ids.map((id,i)=>witness(id,i,ids.length,6.97,-3.584,4))
+  assert.notDeepEqual(poses(odd),poses(even))
+  for(const [a,b,c] of [poses(odd),poses(even)]){
+    assert.ok(a.touch!>.5&&a.z>b.z+1&&b.z>c.z+1)
+    assert.ok(b.look<-.4)
+    assert.ok(c.x>2.42&&c.z< -11.24)
+  }
+  assert.ok(witness(13,0,1,8.5,-3.584,0).look>.7)
+})
+
+test('Personaggi in prospettiva, scarpe e scheletro validi, distinzione tra vivi e corridore, replay senza interpreti',async()=>{
+  const cast=await loadWard(), rail=new RailTravel(),camera=new PerspectiveCamera(65,1.77,.05,45)
+  camera.position.z=-8.72
+  const p=new Vector3()
+  let instances=0
+  cast.traverse(o=>{
+    if(o instanceof InstancedMesh){
+      assert.ok(o.instanceColor,'attributo colore disponibile anche prima del primo passo')
+      instances++
+    }
+  })
+  assert.equal(instances,3)
+  for(let deaths=0;deaths<=14;deaths++)for(const t of [0,6.3,7.36,9.78,15.77,18.75,22.72,23.98]){
+    const s=state(deaths,t),cut=shot(s)
+    cast.draw(s,cut,camera,rail)
+    if(!cast.visible)continue
+    cast.updateMatrixWorld(true)
+    const actors=cast.people.filter(a=>a.frame.visible)
+    if(deaths===14)assert.deepEqual(actors.map(a=>a.id),[14])
+    if(deaths===13&&t===7.36)assert.deepEqual(actors.map(a=>a.id),[13])
+    for(const a of actors){
+      assert.ok(!s.torn.includes(a.id))
+      assert.equal(a.body.skeleton.bones.length,18)
+      assert.equal(a.body.morphTargetInfluences?.length,5)
+      const g=a.body.geometry
+      for(let j=0;j<g.attributes.position.count;j+=237){
+        a.body.getVertexPosition(j,p)
+        assert.ok(Number.isFinite(p.lengthSq()))
+      }
+    }
+  }
+  cast.draw(state(5,24),undefined,camera,rail)
+  assert.equal(cast.visible,false)
+  cast.release()
+})
+
+test('Lea tiene il perno per tutta la corsa e scarica il peso prima della presa di Alma',async()=>{
+  const cast=await loadWard(),lea=cast.people[0]
+  const foot=new Vector3(),tip=new Vector3()
+  const geo=lea.body.geometry
+  const wrist=lea.body.skeleton.bones.indexOf(lea.joints.wristL.bone)
+  const grasp=Array.from({length:geo.attributes.position.count},(_,i)=>i)
+    .filter(i=>geo.attributes.skinIndex.getX(i)===wrist)
+  // The loft uses ten cross sections of ten vertices for each curled digit.
+  const digits=grasp.slice(-500)
+  assert.equal(digits.length,500)
+  let worst=0,slip=0
+  for(let i=0;i<91;i++){
+    const t=6.28+i/60,p=custodian(t,-4.42)
+    lea.pose(p)
+    worst=Math.max(worst,lea.handle.distanceTo(p.target!))
+    lea.frame.updateMatrixWorld(true)
+    const nearest=Array(5).fill(Infinity)
+    for(const [j,k] of digits.entries()){
+      lea.body.getVertexPosition(k,tip).applyMatrix4(lea.frame.matrixWorld).sub(p.target!)
+      const finger=Math.floor(j/100)
+      const distance=Math.hypot(tip.x,tip.y)
+      nearest[finger]=Math.min(nearest[finger],distance)
+      assert.ok(tip.z>-.11&&tip.z<.123,'falange oltre la rondella')
+    }
+    assert.ok(nearest.every(r=>r>=gripRadius-.0001&&r<=gripRadius+.004),'spazio attorno alla presa '+nearest)
+    if(i===0)foot.copy(lea.feet[1])
+    else slip=Math.max(slip,foot.distanceTo(lea.feet[1]))
+    assert.equal(shot(state(0,t))!.hold,0)
+  }
+  assert.ok(worst<.002,'separazione dal perno '+worst)
+  assert.ok(slip<.002,'scivolamento '+slip)
+  assert.equal(shot(state(0,8.35))!.latch,1)
+  assert.equal(shot(state(0,8.35))!.hold,0)
+  assert.ok(shot(state(0,8.51))!.hold>0)
+  const wait=runner(18.47,-3.72,-8.72),push=runner(19.51,-3.72,-8.72),rush=runner(23.95,-3.72,-8.72)
+  assert.ok(wait.shift!<0&&push.shift!>0&&rush.z<push.z-4)
+  cast.release()
+})
+test('Le suole skinnate restano a terra, la mano tocca la grata e il piede di appoggio non arretra',async()=>{
+  const cast=await loadWard()
+  const ankle=new Vector3()
+  let slip=0,float=0,dip=0,touch=0
+  for(const id of [0,1,6,11,13,14]){
+    const actor=cast.people[id],rest=actor.body.geometry.attributes.position
+    const soles=[[],[]] as [number[],number[]]
+    for(let i=0;i<rest.count;i++)if(rest.getY(i)<.008)soles[rest.getX(i)<0?0:1].push(i)
+    assert.ok(soles.every(a=>a.length>=12))
+    const last:[Vector3|null,Vector3|null]=[null,null]
+    const from=id===14?17.45:3
+    for(let j=0;j<=198;j++){
+      const t=from+j/30
+      const pose=id===14?runner(t,-3.72,-8.72):witness(id,0,id===0?1:7,t,-3.584,5)
+      actor.pose(pose)
+      actor.frame.updateMatrixWorld(true)
+      if(pose.touch===1){
+        assert.ok(actor.handle.distanceTo(pose.target!)<.001)
+        touch++
+      }
+      let ground=Infinity
+      for(let d=0;d<2;d++){
+        for(const i of soles[d]){
+          actor.body.getVertexPosition(i,ankle)
+          ground=Math.min(ground,ankle.y*actor.height)
+        }
+        if(actor.pressure[d]!==1){last[d]=null;continue}
+        const pos=actor.feet[d].clone().applyMatrix4(actor.frame.matrixWorld)
+        if(last[d])slip=Math.max(slip,pos.distanceTo(last[d]!))
+        last[d]=pos
+      }
+      float=Math.max(float,ground)
+      dip=Math.min(dip,ground)
+    }
+  }
+  assert.ok(touch>150)
+  assert.ok(float<.001&&dip>-.001,'appoggio verticale '+JSON.stringify({float,dip}))
+  assert.ok(slip<.002,'deriva sul piano '+slip)
+  cast.release()
+})
+test('Le traiettorie mantengono lo spazio del busto anche dopo uno scambio di superstiti',()=>{
+  let pairs=0
+  // Identity and queue rank determine motion. Enumerating all compatible
+  // rank pairs covers every ledger without evaluating 16,384 full movies.
+  for(let f=0;f<=480;f++){
+    const t=f/20
+    const poses=[]
+    for(let i=0;i<13;i++)for(let id=i;id<14;id++){
+      const p=witness(id,i,13,t,-3.584,5)
+      if(p.opacity>.12&&p.z> -16&&p.z<-.6)poses.push({id,i,...p})
+    }
+    const crowd=people.map((_,id)=>({id,i:id,...processionPose(id,t,-4.41)}))
+      .filter(p=>p.opacity>.12&&p.z> -16)
+    for(const frame of [poses,crowd])for(let a=1;a<frame.length;a++)for(let b=0;b<a;b++){
+      const p=frame[a],q=frame[b]
+      if(q.i>=p.i||p.id-q.id<p.i-q.i)continue
+      const d=Math.hypot((p.x-q.x)/.889,(p.z-q.z)/.612)
+      if(d<1)assert.fail('Margine busti a '+t+' s fra '+p.id+' e '+q.id+' pari a '+d)
+      pairs++
+    }
+  }
+  assert.ok(pairs>180000)
 })

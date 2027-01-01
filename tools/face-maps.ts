@@ -194,14 +194,14 @@ function png(src:Uint8Array,w:number){
   return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ihdr),
     chunk('IDAT',deflateSync(lines,{level:7})),chunk('IEND',Buffer.alloc(0))])
 }
-const dir='test-results/120/volto'
+const dir='test-results/130/volto'
 await mkdir(dir,{recursive:true})
 const t=performance.now()
 let image=paint(2048)
 console.log('Pittura fuori linea',Math.round(performance.now()-t),'ms')
 for(const size of [2048,1024,512]){
   const raw=png(image,size)
-  const target=size===2048?dir:'public/art/v4'
+  const target=size===2048?'public/art/v5':dir
   await mkdir(target,{recursive:true})
   const path=target+'/derma-'+size+'.png'
   await writeFile(path,raw)

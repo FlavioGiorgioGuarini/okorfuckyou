@@ -182,7 +182,7 @@ export function facialActions(s:WorldState,p:FacePose) {
       p.intro===5&&sign===1?.59*pulse(p.film,.562,.171):0,
     )*(1-.885*a.open[k]))
     const attenuation=(1-blinkNow)**2
-    const eyeShift=clamp(a.open[k]+p.eyeWide+shift*.18+p.twitch*sign)
+    const eyeShift=clamp(a.open[k]*(s.event?.kind==='eye'?.53:1)+p.eyeWide+shift*.18+p.twitch*sign)
     const smile=clamp(p.smile*(1+.38*shift)+p.split*sign+.34*a.corners[k]*a.smile)
     const frown=clamp(p.frown*(1-.28*shift)-p.split*sign+Number(p.prologue)*(.49-.059*sign)*(1-.68*p.attack.bite))
     const sorrow=clamp(p.grimace-frown*.1)

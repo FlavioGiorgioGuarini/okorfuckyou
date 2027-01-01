@@ -5,6 +5,8 @@ body{position:relative;width:100vw;height:100vh;height:100dvh;overflow:hidden;is
 [hidden]{display:none!important}
 #world,#grain,main,#rotate,#graphics{position:absolute;inset:0;width:100%;height:100%}
 #world{image-rendering:pixelated;z-index:-3}
+.cinema #world{image-rendering:auto}
+.cinema #grain:after{display:none}
 #grain{pointer-events:none;z-index:-2;background:linear-gradient(180deg,#000a,transparent 13%,transparent 36%,#0007 63%,#000b)}
 #grain:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(#0000,#0000 2px,#0002 3px,#0002 4px);opacity:.52}
 [data-phase=entry] #grain{background:linear-gradient(90deg,#030303ef 1%,#040404e0 23%,#030303a8 39%,transparent 56%),linear-gradient(0deg,#000a,transparent 28% 80%,#0009)}
@@ -173,6 +175,8 @@ li{padding-left:.65em}
 #mixer input[type=range]{appearance:auto;display:block;height:28px;border:none}
 #mixer select{font:inherit;background:#141414;border:1px solid #fff6;padding:.5em;max-width:48vw}
 #mixer[open]{z-index:3}
+#mixer a{display:block;color:inherit;padding:.6em 0;white-space:nowrap}
+#mixer div{max-height:calc(100dvh - 100px);overflow:auto}
 @media(max-height:310px){#mixer label{min-height:36px}#mixer div{padding:5px 12px}}
 
 /* Keep dialogue inside the two glove silhouettes at rest. */
