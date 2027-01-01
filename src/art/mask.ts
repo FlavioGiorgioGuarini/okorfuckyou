@@ -1,13 +1,15 @@
-import { Group, Quaternion, Vector3, type DataTexture } from 'three'
+import { Plane, Group, Quaternion, Vector3, type DataTexture } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { WorldState } from '../world'
 import { Tissues } from './faceDetails'
 import { FacialMaterials } from './faceMaterial'
+import {approach} from './attack'
+import {smooth} from './ink'
 import { facePose, facialActions } from './faceMotion'
 import { FacialRig } from './faceRig'
 
 export function faceLod(s:WorldState) {
-  const close=s.phase==='intro'||s.phase==='ending'||s.phase==='result'
+  const close=s.phase==='scare'||s.phase==='intro'||s.phase==='ending'||s.phase==='result'
   return s.quality>=(close?.69:.79)?0:s.quality>=(close?.53:.63)?1:2
 }
 
@@ -22,10 +24,19 @@ export class Mask extends Group {
   private readonly gravity=new Vector3()
   private readonly rigs:FacialRig[]=[]
   private closed=false
+  private current?:FacialRig
+  private locked?:number
 
-  constructor(noise:DataTexture){
+  constructor(noise:DataTexture,private reflected=false){
     super()
     this.tissues=new Tissues(noise,this.materials)
+    if(reflected){
+      const water=new Plane(new Vector3(0,1,0),3.72)
+      for(const mat of [this.materials.details,...Object.values(this.materials.parts)]){
+        mat.clippingPlanes=[water]
+        mat.clipShadows=true
+      }
+    }
     this.add(this.tissues.mesh)
     this.ready=this.load()
   }
@@ -40,35 +51,102 @@ export class Mask extends Group {
       this.add(rig.root)
       this.rigs[lod]=rig
     }))
+    await this.materials.ready
     if(!this.closed&&!this.rigs.length)throw Error('Modello del volto non disponibile')
     for(const level of levels)if(level.status==='rejected')console.warn('Livello del volto non disponibile',level.reason)
   }
 
   draw(s:WorldState){
-    const lod=faceLod(s)
+    const lock=s.phase==='scare'||s.phase==='ending'&&s.progress<.1
+    const lod=lock?(this.locked??=faceLod(s)):faceLod(s)
+    if(!lock)this.locked=undefined
     const rig=this.rigs[lod]??this.rigs[1]??this.rigs[2]??this.rigs[0]
     this.tissues.mesh.visible=!!rig
+    this.current=rig
     if(!rig)return
     for(const model of this.rigs)if(model)model.root.visible=model===rig
     const p=facePose(s)
+    if(this.reflected){
+      const left=s.torn.filter(i=>i<7).length
+      const sign=left*2>=s.torn.length?-1:1
+      p.micro=0;p.release=0;p.eyeWide=.81
+      p.act={...p.act,open:[1,.87],lids:[0,0]}
+      p.smile=.73;p.frown=.84;p.split=.76*sign;p.crying=1
+      p.eyeX=0;p.eyeY=.09;p.jaw=.38+.25*Math.sin(3*s.time+.4)
+      p.strain=.96;p.warp=.19
+    }
     const zoom=s.phase==='intro'?.26*Math.sin(s.progress*Math.PI):0
     const step=p.approach*(s.reduced?.25:1)
     const bass=s.bass*p.micro
-    const r=3.68*(1+.016*p.breath+.021*bass+.095*step+zoom-.23*p.release+.31*p.eruption)
+    const breath=3.68*(1+.016*p.breath+.021*bass+.095*step+.09*zoom-.23*p.release+.31*p.eruption)
+    // The cranium has a finite excursion. Ease the final part of inflation
+    // before applying rotation, without a change of scale at chain contact.
+    const r=breath<=3.76?breath:3.76+.14*Math.tanh((breath-3.76)/.14)
     this.scale.set(.904*r*(1+.017*bass),r*(1-.027*bass),r)
     this.rotation.set(p.pitch,p.yaw,p.roll)
     const rush=p.attack.drive
-    const advance=s.phase==='entry'?3.76:1.96
+    const advance=4.31
     this.position.set(.079*Math.sin(p.t*.7)*p.micro+.128*p.attack.rattle,.073*Math.sin(p.t*1.21)*p.micro+
-      zoom*3.1+p.release*1.1+p.eruption*1.08-.28*rush,-13+.57*step+p.eruption*1.92+rush*advance)
+      zoom*.44+p.release*1.1+p.eruption*1.08-.28*rush,-13+.57*step+p.eruption*1.92+rush*advance)
+    const e=s.event
+    if(e&&e.kind!=='calm'){
+      const {reach,prep}=approach(e)
+      const k=e.reduced?.18:1
+      const w=reach*k,anticipate=prep*k
+      switch(e.kind){
+        case 'bite': this.rotation.x+=.12*anticipate-.09*w;this.position.x+=.12*w*e.direction;break
+        case 'eye':
+          this.position.x+=.55*anticipate-.94*w
+          this.rotation.y+=.31*anticipate+.18*w
+          this.rotation.z-=.24*w
+          break
+        case 'fall':
+          this.position.y+=.77*anticipate+.59*w
+          this.rotation.x-=.33*anticipate-.25*w
+          this.rotation.z+=.11*e.direction*(w+anticipate)
+          break
+        case 'plate':
+          this.position.x+=.9*w-.25*anticipate
+          this.position.y+=.58*w
+          this.rotation.z+=.29*w
+          break
+        case 'palms':this.position.x+=1.05*(anticipate+w);break
+        case 'double':
+          this.rotation.x+=.04*(anticipate+w);this.position.x-=.51*(anticipate+w)
+          break
+        case 'reverse':this.rotation.z*=1-.88*(anticipate+w);break
+      }
+    }
+    if(s.phase==='entry'&&!s.reduced){
+      const t=s.shotAge??s.time
+      this.rotation.y+=.063*smooth((t-4.1)/.4)*(1-smooth((t-5.17)/.73))
+    }
+    if(this.reflected){
+      const t=s.phase==='ending'?s.progress*24:(e?.age??0)-(e?.impact??0)
+      const rise=smooth(1+t/(s.reduced?.86:.145))
+      const lift=rise*(1-smooth((t-1.11)/3.35))
+      const echo=smooth((t-11.53)/1.77)*(1-smooth((t-16.31)/1.93))
+      const drift=e?.direction??1
+      const scale=1.12+.33*lift-.47*echo
+      this.scale.set(-.904*scale,scale,scale)
+      this.position.set(-.058+.37*drift*(1-lift)-.51*echo,
+       -3.69+2.32*lift+.86*echo-1.54*smooth((t-3.63)/1.51)*(1-echo),
+       -5.02+1.93*lift-1.4*echo)
+      this.rotation.set(-.59+.69*lift,.046+.081*Math.sin(s.time),.081*drift-.27*lift)
+    }
     this.updateMatrixWorld(true)
     this.inverse.copy(this.quaternion).invert()
     this.target.fromArray(s.eye??[0,0,0]).sub(this.position).applyQuaternion(this.inverse).divide(this.scale)
     this.gravity.set(0,-1,0).applyQuaternion(this.inverse)
-    this.materials.wounds(p.emotion.cuts,s.deaths+s.saves-1,p.level)
-    this.materials.glitch.value.set(.31*p.tearGlitch,s.time*24)
+    this.materials.wounds(p.ruptured,s.deaths+s.saves-1,p.level)
+    this.materials.glitch.value.set(p.tearGlitch,s.time*24)
+    this.materials.scarFocus?.(p.focus)
     rig.apply(s,p,facialActions(s,p),this.target)
     this.tissues.draw(rig,s,p,this.gravity)
+  }
+
+  look(eye:Vector3){
+    this.current?.retarget?.(this.worldToLocal(this.target.copy(eye)))
   }
 
   release(){

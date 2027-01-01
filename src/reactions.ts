@@ -121,6 +121,21 @@ export function pressure(s:Syllable, t:number, dead:boolean) {
   return s[2]*attack*release*(dead ? 1-.27*x : .75+.25*Math.sin(Math.PI*x))
 }
 
+// Shared by the edit, lip contact and sound. Independent of pitch/rate.
+const rescueMarks=[.47,.61,.52,.67,.53,.72,.48,.67,.56,.54,.58,.75,.68,.76]
+const cutMarks=[.89,.87,.69,.76,.87,1.08,.74,1.31,.47,.82,.68,1.41,1.02,1.33]
+export function reactionTiming(index:number,dead:boolean){
+  return (dead?cutMarks:rescueMarks)[index]
+}
+/** A single support interval. First draw taut, then hold the displaced
+ * tissue for several rendered frames and progressively close the seam. */
+export function fracture(index:number,pair:boolean,age:number){
+  const u=age-rescueMarks[index],pull=.064+(index%4)*.014
+  const hold=.093+(index%3)*.016+(pair?.044:0)
+  const release=.188+(index%5)*.021+(pair?.064:0)
+  return ramp(1+u/pull)*(1-ramp((u-hold)/release))
+}
+
 export function reactionPose(r:Reaction,seconds:number,reduced:boolean):ReactionPose {
   const {index,dead,pair,performance:p,intensity,side}=r
   const t=seconds*r.rate
@@ -147,8 +162,8 @@ export function reactionPose(r:Reaction,seconds:number,reduced:boolean):Reaction
   const beat=motion*(press-.55*close)
   const twist=motion*amount*side
   const gasp=bump(t-.15,.16)+.68*bump(t-2.96,.19)
-  const glitchAt=p.syllables[0][0]+p.syllables[0][1]*.36
-  const glitch=pair&&!dead&&!reduced?sat(bump(t-glitchAt,.025)+.62*bump(t-glitchAt-.076,.026)):0
+  const glitchAt=reactionTiming(index,dead)
+  const glitch=!dead&&!reduced?fracture(index,pair,seconds):0
   const pose:ReactionPose = {
     index,dead,pair,seconds,amount,voice:force,
     jaw:sat(.11*amount+.8*force+.08*lips+.05*tremor),
@@ -296,8 +311,15 @@ export function reactionPose(r:Reaction,seconds:number,reduced:boolean):Reaction
       pose.tongue=sat(pose.tongue+.39*hit(2.21,.68))
       break
   }
-  if(pair) {
-    const snap=motion*(hit(glitchAt,.045)-.63*hit(glitchAt+.09,.052))
+  if(dead){
+    const onset=.46-.045*Math.min(6,r.streak)+.19*(index+1-r.deaths)/14
+    const release=ramp((3.45-seconds)/.38)
+    const holdGrin=ramp((seconds-onset)/.23)*release
+    pose.smile=sat((.82*pose.smile+.32*release)*holdGrin)
+    pose.cheek=sat(pose.cheek*ramp((seconds-onset-.14)/.26)+.21*holdGrin)
+  }
+  if(pair&&!reduced) {
+    const snap=motion*(hit(glitchAt,.057)-.58*hit(glitchAt+.12,.079))
     pose.asymmetry+=.18*snap
     pose.tremor+=.24*snap
   }

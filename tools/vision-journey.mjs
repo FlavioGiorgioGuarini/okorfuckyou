@@ -100,7 +100,9 @@ try {
       const result = draw.call(this,mode,count,type,offset)
       if (!framebuffer && mode===gl.TRIANGLES && count===6) {
         const phase = document.body.dataset.phase
-        if (phase==='play' || phase==='result') {
+        // Include the consecutive draws between verdict and next dilemma.
+        // Omitting the new attacks counted their entire duration as one frame.
+        if (phase==='play' || phase==='result' || phase==='scare') {
           const now = performance.now()
           if (last) {
             samples.push(now-last)

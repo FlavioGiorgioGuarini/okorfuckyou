@@ -70,7 +70,7 @@ test('28 prestazioni, vincoli cinematici, doppio gesto, modalità ridotta e dura
         assert.ok(value<1.00001&&value>=(signed.includes(key)?-1:0),r.key+' '+key+' '+value)
       }
     }
-    assert.equal(maxGlitch>.9,p.pair&&!dead)
+    assert.equal(maxGlitch>.9,!dead)
     envelopes.add(createHash('sha256').update(JSON.stringify(path)).digest('hex'))
     assert.equal(reactionPose(r,3.5,false).amount,0)
   }

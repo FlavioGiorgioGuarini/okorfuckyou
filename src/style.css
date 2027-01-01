@@ -174,3 +174,20 @@ li{padding-left:.65em}
 #mixer select{font:inherit;background:#141414;border:1px solid #fff6;padding:.5em;max-width:48vw}
 #mixer[open]{z-index:3}
 @media(max-height:310px){#mixer label{min-height:36px}#mixer div{padding:5px 12px}}
+
+/* Keep dialogue inside the two glove silhouettes at rest. */
+@media(orientation:landscape) and (min-height:351px) and (min-aspect-ratio:3/2){
+ [data-phase=play] #scene{width:min(52vw,90vh)}
+ [data-phase=play] #scene::before{background:radial-gradient(ellipse,#000d 22%,transparent 73%)}
+}
+@media(orientation:landscape) and (max-height:350px){
+ [data-phase=play] #scene{bottom:22.6%}
+ [data-phase=play] #scene :is(p,strong){max-width:52vw;margin-inline:auto}
+ [data-phase=play] #scene p{font-size:1.04em}
+ [data-phase=play] #scene strong{font-size:1.1em;margin-top:3px}
+}
+[data-phase=play] #scene :is(p,strong){text-shadow:0 1px 3px #000,0 0 5px #000,0 0 11px #000}
+/* The first picture of each ending belongs to the impact. */
+[data-phase=scare] header,[data-phase=scare] #scene,[data-arrival=contact] :is(#scene,header,#skip){visibility:hidden}
+[data-arrival=memory] #scene{animation:recap .42s ease-out both}
+@keyframes recap {from{opacity:0}to{opacity:1}}

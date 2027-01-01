@@ -1,8 +1,10 @@
 import type { WorldState } from '../world'
 import { clamp, smooth } from './ink'
 import { people } from '../story'
-import { expression } from './verdict'
+import { expression,stitch } from './verdict'
 import { attackAt } from './attack'
+import { performance } from './faceScore'
+import { reactionTiming } from '../reactions'
 
 const {abs,sin,cos,max,PI}=Math
 const crueltyTotal=people.reduce((n,person)=>n+person.cruelty,0)
@@ -68,10 +70,12 @@ export function facePose(s:WorldState) {
   const intro=cutscene?s.introId??0:-1
   const t=s.time,v=s.variation??0
   const elapsed=r?.seconds??s.shotAge??(result?s.progress*3.5:0)
+  const act=performance(s,elapsed)
   const verdictDead=r?.dead??s.torn.includes(s.deaths+s.saves-1)
   const w=expression(s)
   const calm=s.reduced?.12:1
-  const newImpact=result ? 1-smooth(elapsed/.51) : 0
+  const cutAt=result?reactionTiming(s.stage,verdictDead):0
+  const newImpact=result ? 1-smooth((elapsed-.04)/(.37+.54*cutAt)) : 0
   const reveal=result ? smooth((elapsed-.039)/.395):1
   let side=0,streak=0
   for(let i=s.deaths+s.saves-1;i>=0;i--){
@@ -96,12 +100,12 @@ export function facePose(s:WorldState) {
   const arrest=(intro===1?smooth(film/.18)*(1-smooth((film-.66)/.22))
     :intro===5?1-smooth((film-.57)/.12)
     :intro===12?1-smooth((film-.74)/.16):0)
-  const freeze=clamp(arrest+(result&&r?.pair?1-smooth(elapsed/.17):0))
+  const freeze=clamp(act.hold+arrest+(result&&r?.pair?1-smooth(elapsed/.17):0))
   const micro=(1-freeze)*calm
   const rhythm=(s.stage*.7+streak+v)*.37
   const breathId=intro===11?2:intro===5?5:prologue?0:r?.dead?4:r?3:
     grief>.6?3:joy>.66?4:streak>=3?2:joy>.23?1:0
-  const breath=clamp(.05+.76*breathe[breathId](t*1.65+rhythm)*micro+.46*(r?.breath??0))
+  const breath=act.inhale*clamp(.05+.76*breathe[breathId](t*1.65+rhythm)*micro+.46*(r?.breath??0))
   const twitch=(intro===11?sin(film*89)*sin(film*31)*.39:0)*micro
   const split=intro===6?sin(PI*film)*.67:intro===3&&prior==='Neutral'?.45*(1-smooth(film/.71)):ending&&s.deaths>0&&s.deaths<14
     ? (.49+.12*sin(end*8*PI))*sin(end*PI*3+.69+memory*6):0
@@ -115,23 +119,23 @@ export function facePose(s:WorldState) {
   const priorSmile=haunted*Number(prior==='Genocide')
   const grimace=clamp((r?.grief??0)+grief*.58+.5*priorGrief+.27*release)
   const warp=clamp((r?.warp??0)*.59+.24*scar+.34*intrusion(s)+max(0,(joy-.56)*1.6)+.37*eruption)
-  const smile=clamp(.84*evil+.48*(r?.smile??0)+.73*priorSmile+.32*invitation
+  const smile=act.smile*clamp(.84*evil+(1-.6*evil)*.48*(r?.smile??0)+.73*priorSmile+.32*invitation
     +(prologue?.018:cutscene?(intro===2?.053:.13)*surgery:0)+(intro===2?.184*pulse(film,.01,.248):0)
     +.17*echo*Number(echoDead))
-  const frown=clamp(.9*grief+.44*(r?.grief??0)+.58*priorGrief+.14*release+.23*echo*Number(!echoDead))
+  const frown=act.frown*clamp(.9*grief+(1-.56*grief)*.58*(r?.grief??0)+.58*priorGrief+.14*release+.23*echo*Number(!echoDead))
   const strain=clamp(.4*evil+.29*grimace+.33*(r?.strain??0)+.19*warp)
-  const crying=clamp(.75*(r?.tear??0)+.08*grief+.88*release)
+  const crying=clamp(.76*act.tear+.73*(r?.tear??0)*smooth((elapsed-.46)/.34)+.08*grief+.88*release)
   const quiver=calm*(.021*sin(t*34)*grief+.04*swing+.027*sin(t*39)*release)
   const defaultOpen=prologue?.135+.033*breath+.44*attack.bite:cutscene?.22*surgery:0
   const gasp=intro===7?.65*pulse(film,.04,.74,.5):intro===13?.52*pulse(film,.46,.39):0
-  const jaw=clamp(.021*breath+defaultOpen+.515*evil+.092*joy+.057*s.bass*micro
-    +gasp+quiver+.106*echo+.16*priorSmile+.32*eruption+(.65-.24*joy)*(r?.jaw??0))
+  const jaw=clamp((.021*breath+defaultOpen+.515*evil+.092*joy+.057*s.bass*micro
+    +gasp+quiver+.106*echo+.16*priorSmile+.32*eruption+(.65-.24*joy)*(r?.jaw??0))*(1-.98*act.lock)+act.jaw)*(1-.973*act.chew)
   const headPause=1-freeze
   const tremor=calm*(swing+.19*twitch+.51*warp*sin(t*21.31)*Number(!!r?.pair))
   const drop=smooth((elapsed-.11)/.34)*(r?.pitch??0)
-  const pitch=.137+.012*cos(t*1.67)*micro-.205*release+.164*drop+.049*tremor+.092*lean-.098*attack.bite+.043*attack.rattle
-  const yaw=-.042+.028*sin(t*.71)*micro+.163*(r?.yaw??0)*headPause+.027*tremor+.018*side+.069*attack.drive
-  const roll=-.081+.018*sin(t*.97)*micro+.158*(r?.roll??0)+.077*twitch+.019*tremor+.063*attack.drive
+  const pitch=act.pitch+.137+.012*cos(t*1.67)*micro-.205*release+.164*drop+.049*tremor+.092*lean-.098*attack.bite+.043*attack.rattle
+  const yaw=act.yaw-.042+.028*sin(t*.71)*micro+.163*(r?.yaw??0)*headPause+.027*tremor+.018*side+.069*attack.drive
+  const roll=act.roll-.081+.018*sin(t*.97)*micro+.158*(r?.roll??0)+.077*twitch+.019*tremor+.063*attack.drive
     +(s.deaths>0&&s.deaths<14?.227*smooth(end):0)
   // Eye leads head. Never feed an interpolated target back to the decision engine.
   const glance=(t+v*1.23)%14.79
@@ -139,20 +143,22 @@ export function facePose(s:WorldState) {
   const attention=clamp(lean+(aim?.x!==undefined && s.phase==='play'?pulse(glance,10.07,.77,.24)*micro:0))
   const saccade=(t+.71*v)%9.81
   const snap=pulse(saccade,6.15,.36,.15)-pulse(saccade,6.55,.29,.16)
-  const eyeX=(aim?.x!==undefined?aim.x-.5:.25)*attention*.57+.031*snap*micro
-  const eyeY=-attention*.26-(r?.lookDown??0)*.265+.013*sin(t*2.35)*micro
+  const eyeX=act.x+(aim?.x!==undefined?aim.x-.5:.25)*attention*.57+.031*snap*micro
+  const eyeY=act.y-attention*.26-(r?.lookDown??0)*.265+.013*sin(t*2.35)*micro
   const pupil=clamp(.961+.17*sin(t*.71)*micro-.133*s.kick*micro+.53*(r?.pupil??0)-.26*evil,.64,1.34)
   const one=intro===12?pulse(film,.69,.249,.46):0
   const eyeWide=clamp(.086+.15*echo+.22*smile+.52*(r?.eyeWide??0)+.17*warp+.46*one+.67*attack.bite)
   const amount=clamp((r?.amount??0)+.43*scar)
   return {
     t,elapsed,intro,prologue,echo,film,level,evil,grief,joy,breath,micro,memory,freeze,reveal,smile,frown,attack,
-    strain,crying,release,eruption,warp,jaw,pitch,yaw,roll,eyeX,eyeY,pupil,eyeWide,split,amount,
+    act,focus:act.focus,strain,crying,release,eruption,warp,jaw,pitch,yaw,roll,eyeX,eyeY,pupil,eyeWide,split,amount,
     tremor,twitch,attention,scar,one,grimace,surgery,
     asym:clamp((r?.asymmetry??0)+memory+twitch*.52,-1,1),
     approach:clamp((r?.approach??0)+.27*amount),
     voice:r?.voice??0,
-    tearGlitch:!s.reduced&&r?.pair&&!r.dead?r.glitch:0,
+    tearGlitch:!s.reduced&&r&&!r.dead?r.glitch:0,
+    ruptured:result&&verdictDead&&elapsed<cutAt ? w.cuts&~(1<<stitch[s.stage]) : w.cuts,
+    cutAge:elapsed-cutAt,
     blinkPhase:t+.69*v,emotion:w,
   }
 }
@@ -164,51 +170,54 @@ export type FacePose=ReturnType<typeof facePose>
 export function facialActions(s:WorldState,p:FacePose) {
   const r=s.reaction
   const values:Record<string,number>={}
+  const a=p.act
   for(const [sign,side] of [[-1,'L'],[1,'R']] as const){
+    const k=sign<0?0:1
     const shift=sign*p.asym
     const blinkNow=clamp(max(
+      a.lids[k],
       blink(p.blinkPhase,sign)*p.micro,
       (r?.blink??0)*(1+shift*.18),
       p.release,
       p.intro===5&&sign===1?.59*pulse(p.film,.562,.171):0,
-    ))
+    )*(1-.885*a.open[k]))
     const attenuation=(1-blinkNow)**2
-    const eyeShift=clamp(p.eyeWide+shift*.18+p.twitch*sign)
-    const smile=clamp(p.smile*(1+.38*shift)+p.split*sign)
+    const eyeShift=clamp(a.open[k]+p.eyeWide+shift*.18+p.twitch*sign)
+    const smile=clamp(p.smile*(1+.38*shift)+p.split*sign+.34*a.corners[k]*a.smile)
     const frown=clamp(p.frown*(1-.28*shift)-p.split*sign+Number(p.prologue)*(.49-.059*sign)*(1-.68*p.attack.bite))
     const sorrow=clamp(p.grimace-frown*.1)
     const corner=clamp(.14*p.amount*shift+.38*p.strain+.22*smile)
-    const purse=r?.purse??0
+    const purse=clamp((r?.purse??0)+a.purse)
     const add=(name:string,x:number)=>{values[name+'_'+side]=clamp(x)}
-    add('AU01_InnerBrow',.42*sorrow+.42*(r?.browInner??0)+.13*frown)
-    add('AU02_OuterBrow',.05+p.eyeWide*.27+.21*shift+.14*p.one)
-    add('AU04_BrowLower',.47+.21*smile+.42*(r?.browDown??0)+.09*(1-p.breath)-.25*sorrow)
+    add('AU01_InnerBrow',.42*sorrow+.42*(r?.browInner??0)+.13*frown+.56*a.brows[k])
+    add('AU02_OuterBrow',.05+eyeShift*.27+.15*a.pin[k]+.21*shift+.14*p.one)
+    add('AU04_BrowLower',.38+.21*smile+.24*a.brows[k]+.42*(r?.browDown??0)+.09*(1-p.breath)-.25*sorrow)
     add('AU05_LidRaise',eyeShift*attenuation)
-    add('AU06_CheekLift',.35*smile+.28*(r?.cheek??0))
+    add('AU06_CheekLift',.24*smile+.31*(r?.cheek??0)+.55*a.cheeks[k])
     add('AU07_Squint',attenuation*(.48*(r?.squint??0)+.21*frown+(.44+.15*sign)*(1-eyeShift)))
     add('AU09_NoseWrinkle',.48*(r?.sneer??0)+.19*corner)
-    add('AU10_UpperLip',(.68+.19*sign+.09*p.attack.bite)*Number(p.prologue)+.25*smile+.37*(r?.lipCurl??0)+.26*(r?.teeth??0))
+    add('AU10_UpperLip',(.68+.19*sign+.09*p.attack.bite)*Number(p.prologue)+.25*smile+.51*a.lift[k]+.37*(r?.lipCurl??0)+.26*(r?.teeth??0))
     add('AU11_Nasolabial',.51*smile+.51*(r?.sneer??0)+.11*p.breath)
     add('AU12_Smile',.96*smile)
     add('AU13_SharpPull',.21*smile+.22*corner+.18*(r?.strain??0))
-    add('AU14_Dimple',.27*smile+.28*warpSide(p.warp,shift))
+    add('AU14_Dimple',.27*smile+.34*max(0,-a.puff[k])+.28*warpSide(p.warp,shift))
     add('AU15_Frown',frown)
-    add('AU16_LowerLip',.36*p.jaw+.17*frown+.12*p.voice)
+    add('AU16_LowerLip',.36*p.jaw+.12*frown+.12*p.voice-.29*a.lip)
     add('AU18_Pucker',.21*purse+.12*frown)
     add('AU20_Stretch',.27*smile+.143*p.jaw)
-    add('AU22_Funnel',.45*purse+.17*p.breath)
+    add('AU22_Funnel',.26*purse+.17*p.breath+.41*max(0,a.puff[k]))
     add('AU23_Tighten',.31*p.strain+.28*p.voice+.15*p.surgery)
-    add('AU24_Press',.34*frown+.47*purse+.066*(1-p.jaw))
-    add('AU28_Suck',.17*purse+.21*(1-p.breath))
-    add('AU38_Flare',.66*p.breath+.21*p.voice+.08*p.twitch*sign)
+    add('AU24_Press',.21*frown+.29*purse+.066*(1-p.jaw)+.24*a.lip)
+    add('AU28_Suck',.17*purse+.21*(1-p.breath)+.17*max(0,-a.puff[k]))
+    add('AU38_Flare',.66*p.breath+.21*p.voice+.08*p.twitch*sign+.81*a.nose[k])
     add('AU39_Compress',.22*(1-p.breath)+.19*corner)
     add('AU43_Blink',blinkNow)
     add('CorrectLid',4*blinkNow*(1-blinkNow))
     add('CorrectJaw',p.jaw*(.35+.41*smile))
     add('ScarPull',warpSide(p.warp,shift)*.76)
-    add('SplitTemple',warpSide(p.warp,shift)*.89)
+    add('SplitTemple',warpSide(p.warp,shift)*.89+.61*a.pin[k])
   }
-  values.AU17_Chin=clamp(.36*p.frown+.21*(r?.lipCurl??0))
+  values.AU17_Chin=clamp(.31*p.frown+.21*(r?.lipCurl??0)+.46*a.chin+.19*a.lip)
   values.AU25_Part=clamp(.84*p.jaw+.11*p.smile)
   values.AU26_Drop=.92*p.jaw
   values.AU27_Gape=clamp(.18*p.jaw+.28*p.eruption+.087*p.attack.bite*Number(p.prologue))

@@ -1,5 +1,6 @@
 import {DataTexture,DirectionalLight,EquirectangularReflectionMapping,FloatType,HemisphereLight,LinearFilter,PCFShadowMap,RGBAFormat,Scene,WebGLRenderer} from 'three'
 import {smooth} from './ink'
+import {lampShade,places} from './placePlan'
 import {reels} from '../director'
 import type {WorldState} from '../world'
 
@@ -64,11 +65,25 @@ export class Lighting{
     const lean=k*(key[6]+.15*(s.variation??0))*Math.sin(key[7]*t*.7)
     const wet=s.reaction?.amount??0
     const motion=s.reduced?.12:1
-    this.key.position.set(-6.9+5*lean*motion,7.8-1.6*lean*motion,-10.45)
-    this.edge.position.set(2+2*k*key[2],1,-19-2*k)
-    this.key.intensity=2.13+(.18*s.kick-.31*handoff+.32*wet)*motion
-    this.edge.intensity=4.5+(.57*s.high+1.24*k)*motion
-    this.fill.intensity=.188-.075*wet*motion
+    const stage=Math.max(0,Math.min(s.stage,places.length-1))
+    const b=places[stage]
+    const prev=places[Math.max(0,stage-1)]
+    const walk=s.phase==='play'?smooth(t/(s.reduced?1.67:1.04)):1
+    const event=s.event,shade=lampShade(event)
+    const swing=event?.kind==='eye'?Math.sin(4.85*event.age)*shade:0
+    const shaft=event?.kind==='fall'?shade:0
+    const below=event?.kind==='double'?shade:0
+    const lampX=b.lamp[0]*walk+prev.lamp[0]*(1-walk)
+    const lampY=b.lamp[1]*walk+prev.lamp[1]*(1-walk)
+    const z=b.lamp[2]*walk+prev.lamp[2]*(1-walk)
+    const ripple=Math.sin(2.14*s.time+stage)*b.water*motion
+    this.key.position.set(lampX*1.27+4.1*lean*motion+4.7*swing,
+      5.2+lampY*.94-1.6*lean*motion+2.3*shaft-1.66*below,-9.6+.23*z)
+    this.edge.position.set(-.42*lampX+2*k*key[2],.61+lampY*.26,-19-2*k)
+    this.key.intensity=(2.08+(.112*s.kick-.31*handoff+.28*wet)*motion)*(1-.29*shade)
+    this.edge.intensity=(4.34+(.41*s.high+1.24*k)*motion)*(1-.17*shade)
+    this.fill.groundColor.setScalar(.063+.07*b.water+.029*ripple+.12*below)
+    this.fill.intensity=(.194-.063*wet*motion)*(1-.42*shade)
   }
   dispose(){
     this.key.shadow.dispose()

@@ -34,7 +34,7 @@ const load=async page=>{
  console.log('ENTRA e caratteri pronti, ms',Math.round(performance.now()-t))
  await page.waitForTimeout(380)
 }
-const phase=(page,p)=>page.locator('body[data-phase='+p+']').waitFor({timeout:p==='replay'?34000:p==='play'?24000:15000})
+const phase=(page,p)=>page.locator('body[data-phase='+p+']').waitFor({timeout:p==='replay'?34000:p==='play'?24000:p==='ending'?22000:15000})
 const shot=async(page,id)=>page.screenshot({path:output+'/'+id+'.png',timeout:8000})
 async function ui(){
  const page=await pageFor({hasTouch:true})

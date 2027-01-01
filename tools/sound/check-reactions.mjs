@@ -1,16 +1,16 @@
-// Generate and meter synthetic samples in memory. No input devices or live output.
+// Meter the actual game mixes in memory. No input devices or live output.
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 
-const folder='test-results/sound-review/'
+const folder='test-results/120/audio/'
 mkdirSync(folder,{recursive:true})
 const dev=await createServer({server:{host:'127.0.0.1',port:4817},cacheDir:folder+'cache',logLevel:'error'})
 await dev.listen()
 try {
-  const browser=await chromium.launch(existsSync('/Applications/Google Chrome.app') ? {channel:'chrome'}:{})
+  const browser=await chromium.launch({channel:existsSync('/Applications/Google Chrome.app')?'chrome':undefined,args:['--mute-audio']})
   try {
     const p=await browser.newPage()
     const issues=[]
@@ -66,6 +66,7 @@ try {
           return typeof value==='function'?value.bind(t):value
         }})
         const s=new Sound(), original=window.AudioContext
+        s.preheat=()=>{} // isolate the chapter, without loading the opening's rail beds
         if(mode==='muted')s.mix(0,1,1)
         if(mode==='solo')s.mix(1,0,1)
         if(mode==='score')s.mix(1,1,0)
@@ -77,7 +78,7 @@ try {
         } finally {window.AudioContext=original}
         clearInterval(s.clock)
         const limit=performance.now()+8000
-        while(!s.pending || s.vocals.size<2) {
+        while(!s.pending || s.vocals.size<2 || !s.recorded.has('object'+index)||!s.recorded.has(dead?'crack':'splice')) {
           if(performance.now()>limit) throw Error('Caricamento '+key+' non riuscito')
           await new Promise(resolve=>setTimeout(resolve,4))
         }
@@ -134,7 +135,7 @@ try {
     writeFileSync(folder+'reactions.json',JSON.stringify({summary,rows},null,2))
     console.log(summary)
     for(const x of rows) {
-      assert.deepEqual(x.events,x.dead?['death','echo']:['save'])
+      assert.deepEqual(x.events,x.dead?['echo','death']:['rescue'])
       assert.ok(x.clockErrorMs<1 && x.leadMs<33 && Math.abs(x.envelopeLagMs)<=33)
       assert.ok(x.peak<1 && x.truePeak<0)
       if(x.mode==='muted'||x.mode==='fade')assert.ok(x.peak<.00001)

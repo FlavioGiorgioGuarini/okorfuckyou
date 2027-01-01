@@ -1,5 +1,6 @@
 import {joint,step,reachAlma,approach,procession,walkContact,type Walk} from './kinematics'
 import { Mesh, type DataTexture } from 'three'
+import {rescueLane} from './alma'
 import { Ink, clamp, lerp, mix, pigment, plus, rng, smooth, type P } from './ink'
 import type { WorldState } from '../world'
 import type { Gloves } from './gloves'
@@ -89,7 +90,7 @@ export class Aftermath extends Ink {
   }
 
   private witnesses(s:WorldState,c:Shot,edge:number) {
-    const wake= c.live ? c.arrival*(1-smooth((c.t-4.8)/1.44)) : c.arrival*(1-.52*c.echo)
+    const wake=c.arrival*(1-.52*c.echo)
     if(wake<=.01)return
     const distance=min(edge-.046,.89)
     for(let i=0;i<14;i++){
@@ -144,174 +145,122 @@ export class Aftermath extends Ink {
   private rescue(c:Shot,edge:number){
     const visible=c.gate
     if(visible<.005)return
-    const offset=.68*(1-visible)
-    const x=min(.43,edge-.159)+offset
-    const front=smooth((c.t-6.64)/1.31)*(1-smooth((c.t-12.31)/1.09))
-    const body=x*(1-front)
-    const height=.187
-    // Lea turns the mechanical lock from the far side of the gate.
-    // Keep her whole uniform, the lock and the rails behind the lifting gloves.
+    const offset=-.62*(1-visible)
+    const x=min(.43,edge-.159)
+    const body=rescueLane(c.t,edge)
+    // Lea and the mechanism share the same perspective space in Alma.
     this.layerZ=-.84
-    this.bust(-x,height,false,c)
-    const pivot:P=[-x+.112,.098,.079]
-    this.panel(pivot[0],pivot[1],.07,.062,.105,.17)
-    this.disc(pivot,.049,.049,1.94)
-    this.disc(plus(pivot,[0,0,.005]),.033,.033,.031)
-    const lever:P=plus(pivot,[.112*sin(2.28*c.latch),.112*cos(2.28*c.latch),.067])
-    this.tube(pivot,lever,.009,1.86)
-    const shoulder:P=[-x+.068,height-.084,.056]
-    const arm=joint(shoulder,lever,[-.31,-.92,.14],.114,.119)
-    const left:P=[-x-.083,height-.10,.026]
-    this.tube(left,plus(left,[-.039,-.188,.02]),.035,.166,.024)
-    this.tube(plus(left,[-.039,-.188,.02]),plus(left,[-.016,-.338,.047]),.026,.127,.019)
-    this.tube(shoulder,arm.hinge,.039,.26,.033)
-    this.tube(arm.hinge,arm.end,.029,.36,.017)
-    this.disc(plus(arm.end,[0,0,.022]),.023,.022,.85,7)
-    for(let j=0;j<4;j++){
-      const knuckle=plus(arm.end,[-.014,-.012+.008*j,.029])
-      this.tube(knuckle,plus(knuckle,[.026,.006,.003]),.004,.86,.004,5)
+    // The brass handle stays on the jamb. The entire pane, its feet and
+    // both crossbars roll to camera left after the latch reaches its detent.
+    const slide=(edge*2.094+.11)*c.latch
+    for(const dir of [-1,1]){
+      const x0=dir*(x-.032)-slide
+      this.tube([x0,-.28+offset,.087],[x0,.053+offset,.087],.019,.31,.016,8)
+      this.tube([x0-.033,-.28+offset,.087],[x0+.033,-.28+offset,.087],.018,.14)
+      this.disc([x0,-.301+offset,.116],.021,.021,.032,10)
+      this.disc([x0,-.301+offset,.119],.009,.009,.73,8)
     }
-    for(const sign of [-1,1]) {
-      const rail:P=[sign*(x-.032),.019,.087]
-      const theta=c.latch*1.45
-      const end=plus(rail,[-sign*(x-.079)*cos(theta),-.016,-.43*sin(theta)])
-      this.tube(rail,end,.014,.61)
-      for(let j=1;j<9;j+=2){
-        this.tube(lerp(rail,end,j/10),lerp(rail,end,(j+1)/10),.015,.082)
+    for(const h of [.019+offset,-.249+offset]){
+      const a:P=[-x+.032-slide,h,.087],b:P=[x-.032-slide,h,.087]
+      this.tube(a,b,.012,.51)
+      for(let j=1;j<12;j+=2){
+        this.tube(lerp(a,b,j/12),lerp(a,b,(j+1)/12),.0126,.094)
       }
     }
+    if(c.t<6.5){this.layerZ=0;return}
     // Alma reaches across the threshold. Her hands close on the player's cuffs.
-    this.layerZ=-.48
-    this.bust(body,height,true,c)
     this.layerZ=0
     for(const dir of [-1,1]) {
       const wrist=this.gloves.cuffs[dir<0?0:1]
       const {shoulder:start,hinge:elbow,end:cuff}=reachAlma(dir,body,c.hold,wrist)
-      this.tube(start,elbow,.039,.86,.031)
-      this.tube(elbow,cuff,.026,.64,.019)
-      this.tube(lerp(elbow,cuff,.76),lerp(elbow,cuff,.88),.024,1.97)
-      this.disc(cuff,.03,.032,.64,8)
-      this.tube(plus(cuff,[0,.02,.025]),plus(cuff,[-dir*.043,.043,.013]),.01,.48,.008)
+      this.tube(start,elbow,.039,.501,.031,10)
+      this.tube(elbow,cuff,.026,.592,.019,10)
+      this.tube(lerp(elbow,cuff,.646),lerp(elbow,cuff,.759),.026,.146)
+      this.tube(lerp(elbow,cuff,.676),lerp(elbow,cuff,.712),.027,1.87)
+      this.disc(cuff,.028,.029,.681,10)
+      const load=smooth((c.hold-.73)/.26)
+      const tug=.007*load*(1+.37*sin(6.7*c.t))
+      const palm=plus(cuff,[0,.016,.024])
+      const thumb=plus(cuff,[-dir*(.034+.01*load),.047-tug,.013])
+      this.tube(palm,thumb,.013,.67,.008)
+      this.disc(thumb,.008,.008,.72,7)
       for(let i=0;i<4;i++){
-        const a=plus(cuff,[-dir*.006,.022-.012*i,.024])
-        const knuckle=plus(a,[-dir*.028,.007,.017])
-        const bend=plus(knuckle,[-dir*.022,.002,.008-.006*c.hold])
+        const a=plus(cuff,[-dir*.006,.02-.012*i-.54*tug,.025])
+        const knuckle=plus(a,[-dir*(.026-.003*i),.004+.005*load,.017])
+        const bend=plus(knuckle,[-dir*(.021-.001*i),.002,.008-.006*c.hold])
         const tip=plus(bend,[-dir*.016*(1-.67*c.hold),-.004,-.018*c.hold])
-        this.tube(a,knuckle,.007,.43,.006)
-        this.tube(knuckle,bend,.006,.33,.005)
-        this.tube(bend,tip,.005,.49,.004)
-        this.disc(tip,.005,.005,.43,6)
+        this.tube(a,knuckle,.0075,.66,.006,8)
+        this.tube(knuckle,bend,.006,.554,.005,8)
+        this.tube(bend,tip,.005,.618+.166*load,.004,7)
+        this.disc(tip,.005,.005,.683+.126*load,6)
+        this.line(plus(knuckle,[0,-.004,.006]),plus(knuckle,[0,.005,.006]),.0008,.274)
+        this.line(plus(bend,[0,-.003,.005]),plus(bend,[0,.004,.005]),.0005,.164)
       }
-    }
-  }
-
-  private bust(x:number,y:number,alma:boolean,c:Shot){
-    const p=(u:number,v:number,z=0):P=>[x+u,y+v,z]
-    const cloth=alma?.66:.225
-    const worry=alma?c.hold:c.latch
-    const breath=.004*sin(c.t*2.7)*(c.calm?0:1)
-    // Structured tunic and lapels. Continue out of frame below the card.
-    const bodice=[
-      [.044,-.066,.028],[.112,-.112,.045],[.104,-.209,.066],[.083,-.331,.042],[.132,-.81,.061]
-    ]
-    for(const d of [-1,1]){
-      const fold=(i:number,j:number):P=>{
-        const [w,v,z]=bodice[i]
-        return p(d*w*j*.25,v+breath*(1-i*.25),z*(1-.036*j*j)+.009*cos(i+3*j)-.035)
-      }
-      for(let j=0;j<4;j++)for(let i=0;i<4;i++)
-        this.quad(fold(i,j),fold(i+1,j),fold(i+1,j+1),fold(i,j+1),cloth*(.96-.087*j+.05*cos(j*11+i)))
-      this.tri(p(0,-.201,.044),p(d*.06,-.085,.024),p(d*.025,-.051,.032),cloth*.57)
-      this.line(p(d*.095,-.136,.032),p(d*.053,-.367,.016),.002,cloth*.45,.004)
-      this.line(p(d*.08,-.347,.045),p(d*.102,-.633,.047),.002,cloth*.39,.006)
-    }
-    this.tube(p(0,-.118,-.015),p(0,-.034,.009),.032,.29,.027)
-    this.line(p(.006,-.178,.045),p(.006,-.77,.061),.002,cloth*.32)
-    for(let i=0;i<5;i++)this.disc(p(.015,-.189-i*.051,.048),.004,.004,.119,6)
-    if(alma){
-      this.line(p(-.068,-.104,.043),p(-.046,-.139,.04),.003,.084)
-      this.line(p(-.069,-.111,.048),p(-.054,-.14,.049),.002,1.94)
-      this.tri(p(-.087,-.182,.041),p(-.039,-.182,.042),p(-.051,-.219,.044),.39)
-    }else{
-      this.line(p(-.039,-.093,.048),p(0,-.19,.049),.002,.84)
-      this.line(p(.044,-.089,.048),p(0,-.19,.049),.002,.84)
-      this.panel(x,y-.209,.052,.025,.023,.82)
-      for(let j=0;j<3;j++)this.line(p(-.012,-.2-j*.007,.056),p(.018,-.2-j*.007,.056),.001,.062)
-    }
-    const dir=alma?-1:1
-    const turn=(alma?1-c.hold:c.latch)*dir
-    const head=(u:number,v:number,z:number):P=>p(u+turn*(z-.033)*.31,v+breath-.006*worry,z)
-    const lid=1-.96*Math.exp(-(((c.t-(alma?8.72:7.45))/.095)**2))
-    this.disc(head(0,.006,-.025),.077,.098,.044,12)
-    if(alma){
-      this.disc(head(.045,.089,-.025),.036,.039,.037)
-      for(let i=0;i<9;i++){
-        const w=.009*i
-        this.line(head(.039+w*.38,.112-w,.028),head(.084-.25*w,-.131+.047*cos(i*3),.006),.008,.041+.008*i,.002)
-      }
-    }else{
-      this.tube(head(-.073,.056,.031),head(.073,.057,.032),.034,.096,.03,8)
-      this.line(head(-.088,.046,.069),head(.084,.049,.072),.006,.399)
-      this.disc(head(0,.061,.082),.01,.01,1.92,7)
-      this.disc(head(0,.061,.085),.006,.006,.136,7)
-    }
-    // Bilateral cheek planes, recessed sockets, bridge of the nose and lower lip.
-    const ring=[
-      [.055,.061,.055],[.065,.024,.062],[.062,.003,.052],[.057,-.024,.059],
-      [.048,-.048,.052],[.033,-.074,.042],[.013,-.086,.034]
-    ]
-    const complexion=alma?.64:.52
-    for(const d of [-1,1]){
-      const at=(i:number,j:number):P=>{
-        const [w,v,z]=ring[i]
-        const bridge=i===3?.106:i===2?.094:i===4?.082:i===5?.076:.069
-        return head(d*w*j*.25,v,z+(bridge-z)*(1-j*.25)+(.008*sin(j*.92))*(i===2?-1:1))
-      }
-      for(let j=0;j<4;j++)for(let i=0;i<6;i++){
-        const dark=i===1||i===2?.58:i===5?.74:1
-        this.quad(at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1),complexion*dark*(.99-j*.048))
-      }
-      this.tri(at(0,0),at(0,4),head(d*.021,.081,.017),alma?.053:.071)
-      this.line(head(.009*d,.019+.009*worry,.089),head(.044*d,.024,.072),.004,.061,.0014)
-      this.disc(head(d*.028,.003,.092),.017,.009*lid,.052,8)
-      this.disc(head(d*.028,.003,.094),.013,.005*lid,.66,8)
-      this.disc(head(d*.028+.004*turn,.003,.096),.005,.005*lid,.027,6)
-      this.disc(head(d*.028+.004*turn-.001,.005,.097),.0015,.0015*lid,1.97,6)
-      this.line(head(.006*d,-.029,.106),head(.013*d,-.028,.105),.0016,.11)
-      this.line(head(.002,-.046,.096),head(.019*d,-.046-.006*worry,.089),.0025,.102,.001)
-      if(alma)this.line(head(.025*d,-.008,.089),head(.032*d,-.015-.036*worry,.089),.0011,1.75,.0006)
     }
   }
 
   private beyond(c:Shot,edge:number){
-    if(c.escape<=.004)return
-    const opening=c.escape
+    const emergence=smooth((c.t-12.14)/1.69)
+    if(emergence<=.004)return
+    const light=c.escape
+    const opening=(.862+.138*light)*emergence
     const w=opening*edge
-    this.panel(0,0,-.59,w,.505,1.91)
-    const horizon=.224
-    for(const d of [-1,1]){
-      this.tri([0,horizon,-.572],[d*w,-.36,-.572],[d*w,-.52,-.572],1.84)
-      this.line([0,horizon,-.571],[d*w,-.11,-.571],.0004,1.84,.003)
-      for(let j=0;j<6;j++){
-        const x=d*(.26+j*.109)*opening
-        this.line([x,horizon,-.58],[x*1.07,.6,-.58],.001,1.86,.014)
+    // The light starts on the flooded floor. Broken lines of reflection
+    // expand along the sleepers before the upper part of the gate opens.
+    const high=mix(-.037,.51,light)
+    const random=rng(4137)
+    const horizon=mix(-.121,.224,light)
+    const ripple=(i:number)=>{
+      const v=i/76
+      const x=w*mix(.48+.48*v,1,light)
+      const movement=sin(i*13.4+(c.calm?0:c.t*1.94))
+      const edgeX=x*(1+.14*(1-light)*movement)
+      const y=mix(high,-.521,v)
+      return {x:edgeX,y}
+    }
+    for(let i=0;i<76;i++){
+      const a=ripple(i),b=ripple(i+1)
+      const tone=mix(.94-i*.0038-.059*random(),.91,light)
+      this.quad([-a.x,a.y,-.59],[a.x,a.y,-.59],[b.x,b.y,-.59],[-b.x,b.y,-.59],1+tone)
+      if(light<1&&i%2===0)for(const d of [-1,1]){
+        const spread=(.051+.209*random())*(1-light)*emergence
+        this.line([d*.874*a.x,a.y,-.584],[d*(a.x+spread),a.y,-.583],.003,1.66+.203*random(),.0006)
       }
     }
-    // Reveal the procession from behind the jambs. Moving the walkers with
-    // the opening would shear the planted feet away from their contact shadows.
-    const inset=min(w,.174)*(1-smooth((opening-.78)/.124))
-    for(const dir of [-1,1]){
-      this.panel(dir*(w-inset*.5),0,.017,inset*.5,.505,1.91)
-      this.panel(dir*w,0,.026,.012,.505,.106)
-      this.panel(dir*(w-inset),0,.024,.006,.505,.63)
+    for(const d of [-1,1]){
+      this.tri([0,horizon,-.572],[d*w,-.478,-.572],[d*w,-.52,-.572],1.84)
+      this.line([0,horizon,-.571],[d*w,-.34,-.571],.0004,1.84,.003)
+      for(let j=0;j<6;j++){
+        const x=d*(.26+j*.109)*opening
+        this.line([x,horizon,-.58],[x*1.07,high,-.58],.001,1.86,.014)
+      }
     }
     for(let i=0;i<14;i++) {
-      const walk=procession(c.t,i,edge,c.calm)
+      const arrival=12.74+.057*abs(2*i-13)
+      const route=(at:number)=>{
+        const travel=17.7+max(0,at-arrival)*(.65+.068*sin(i*3.94))
+        const base=procession(travel,i,edge,c.calm)
+        const away=smooth((at-17.6)/2.6)
+        const stagger=.033*sin(i*4.429)
+        return {x:base.x+.027*sin(i*3.76)*(1-away),y:base.y+(-.292+stagger)*(1-away),
+          h:base.h*(.918+.061*sin(i*7.52))}
+      }
+      const walk={...procession(c.t,i,edge,c.calm),sample:route,...route(c.t)}
       const {x,y,h}=walk
-      if(abs(x)+.087>w)continue
+      if(abs(x)+.066>w||c.t<arrival-.21)continue
       this.line([x*(1+.21*h),y-h*.29,-.39],[x*(1+.41*h),y-h*.65,-.393],h*.088,1.53,h*.058)
       this.disc([x*(1+.41*h),y-h*.69,-.391],h*.058,h*.064,1.55,7)
       this.walker(x,y,-.33+i*.009,h,0,.04,false,false,walk,i)
+      const first=13.73+((i*5)%14)*.255
+      const vapor=smooth((c.t-first)/1.24)
+      if(vapor>0&&vapor<1){
+        const lift=h*(.84+vapor*.56)
+        const puff=h*.043*sin(vapor*PI)
+        for(let j=0;j<5;j++){
+          const wind=(v:number):P=>[x+h*(.042+v*.204+.057*sin(v*4+i)),y+lift+h*.196*v,-.104]
+          this.line(wind(j*.2),wind((j+1)*.2),puff*(1-j/5),1.603+.054*j,puff*(.82-j/5))
+        }
+      }
     }
     // The operator starts again behind us.
     const u=smooth((c.t-20.4)/2.3)
@@ -421,11 +370,7 @@ export class Aftermath extends Ink {
       this.reflection.scale.set(-r,r,r)
       this.reflection.position.set(0,.052+.174*c.echo,.32)
     }
-    if(!c.lost){
-      this.layerZ=c.live?-1.24:0
-      this.witnesses(s,c,edge)
-      this.layerZ=0
-    }
+    if(c.mixed)this.witnesses(s,c,edge)
     if(c.live) {
       this.rescue(c,edge)
       this.beyond(c,edge)

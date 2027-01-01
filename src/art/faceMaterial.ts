@@ -1,167 +1,27 @@
 import {
   BufferAttribute, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, type SkinnedMesh,
-  MeshPhysicalMaterial, MeshStandardMaterial, NearestFilter, RGBAFormat, Vector2,
+  MeshPhysicalMaterial, MeshStandardMaterial, RGBAFormat, Vector2, Vector4, Texture, NoColorSpace,
 } from 'three'
 import { clamp, rng, smooth } from './ink'
 import { stitch } from './verdict'
+import type { ScarFocus } from './faceScore'
 
 const {sin,cos,hypot,exp,abs,pow,min,max}=Math
 const fall=(x:number)=>exp(-x*x)
 const patch=(x:number,y:number,a:number,b:number,w:number,h:number)=>fall((abs(x)-a)/w)*fall((y-b)/h)
-const W=384
+// Static map generated offline by tools/face-maps.ts. The tiny live texture
+// records height, roughness, blood and wetness in the same rest-space UVs.
+const W=256
 function surfaceMaps(){
-  const rand=rng(843215)
-  const base=new Uint8Array(W*W*4)
   const grain=new Uint8Array(W*W*4)
-  const cells=Float32Array.from({length:W*W},rand)
-  // Correlated fields in rest coordinates. Both the pores and the deep marks
-  // follow the deforming dermis, including when the brow or jaw is pulled.
-  function noise(x:number,y:number,scale:number){
-    x=x/scale+45.13
-    y=y/scale+71.33
-    const a=Math.floor(x),b=Math.floor(y),u=smooth(x-a),v=smooth(y-b)
-    const n=(a+W*b)%(cells.length-W-1)
-    return (cells[n]*(1-u)+cells[n+1]*u)*(1-v)+(cells[n+W]*(1-u)+cells[n+1+W]*u)*v-.5
-  }
-  const cavities=new Float32Array(W*W),margin=new Float32Array(W*W),bruise=new Float32Array(W*W)
-  function deposit(layer:Float32Array,x:number,y:number,r:number,strength:number){
-    const p=(.5+.5*x)*W,q=(.5+(y-.07)/2.4)*W,d=max(.84,r*.5*W)
-    for(let b=max(0,Math.floor(q-d));b<=min(W-1,q+d);b++){
-      for(let a=max(0,Math.floor(p-d));a<=min(W-1,p+d);a++){
-        const k=1-((a-p)**2+1.44*(b-q)**2)/(d*d)
-        if(k>0)layer[a+b*W]=max(layer[a+b*W],strength*k*k)
-      }
-    }
-  }
-  type XY=[number,number]
-  // Trace the edges separately. An old incision has one raised, pale edge
-  // and a wider zone of collapsed tissue on the opposite side.
-  function lesion(path:XY[],width:number,depth:number,raised=0){
-    for(let j=1;j<path.length;j++){
-      const [x0,y0]=path[j-1],dx=path[j][0]-x0,dy=path[j][1]-y0
-      const length=hypot(dx,dy),nx=-dy/length,ny=dx/length,count=Math.ceil(length/.0035)
-      for(let a=0;a<count;a++){
-        const u=a/count,t=(u+j-1)/(path.length-1)
-        const edge=min(1,.06+5*t,6*(1-t))
-        const warp=width*(.72*noise(87*t,56*j,7)+.39*(rand()-.5))*4*u*(1-u)
-        const x=x0+u*dx+nx*warp,y=y0+u*dy+ny*warp
-        const d=width*(.72+.54*rand())*edge
-        const v=depth*edge*(.68+.42*rand())
-        deposit(bruise,x-d*nx,y-d*ny,d*3.71,v*.56)
-        deposit(cavities,x,y,d,v)
-        if(raised>0)deposit(margin,x+.96*nx*d,y+.96*ny*d,d*1.35,raised*v)
-      }
-    }
-  }
-  // Old damage runs counter to the cleaner surgical closure on the forehead.
-  lesion([[-.69,.67],[-.595,.563],[-.539,.52],[-.471,.393],[-.479,.34]],.029,.98,.79)
-  lesion([[-.59,.563],[-.533,.611],[-.511,.674]],.013,.61,.54)
-  lesion([[-.663,.607],[-.62,.527],[-.572,.486]],.011,.68,.45)
-  lesion([[.727,.152],[.637,.047],[.609,.019],[.556,-.097],[.55,-.149],[.488,-.247],[.435,-.375]],.031,.99,.92)
-  lesion([[.623,.031],[.646,-.073],[.609,-.146]],.017,.76,.62)
-  lesion([[.553,-.102],[.468,-.174],[.41,-.263]],.012,.56,.38)
-  lesion([[-.456,-.329],[-.551,-.372],[-.582,-.443],[-.611,-.576]],.027,.85,.61)
-  lesion([[-.302,-.655],[-.208,-.727],[-.133,-.75],[-.045,-.841]],.017,.69,.66)
-  lesion([[.073,.942],[.06,.877],[.096,.796],[.109,.738],[.179,.665]],.018,.62,.68)
-  // Subcutaneous vessels fork, thin out and break up around contusions.
-  function vessel(x:number,y:number,angle:number,length:number,width:number,level:number){
-    const path:XY[]=[[x,y]]
-    for(let j=0;j<7;j++){
-      angle+=.97*(rand()-.5)
-      x+=cos(angle)*length/7
-      y+=sin(angle)*length/7
-      path.push([x,y])
-      if(level>0&&(j===2||j===4))vessel(x,y,angle+(j===2?.79:-.92),length*.52,width*.66,level-1)
-    }
-    lesion(path,width,.17+.084*level)
-  }
-  vessel(.794,.602,3.54,.41,.014,2)
-  vessel(-.731,.336,-1.37,.415,.013,2)
-  vessel(-.446,.856,-.62,.44,.011,2)
-  vessel(.352,-.749,1.28,.222,.013,2)
-  vessel(-.309,-.09,-2.36,.237,.01,2)
-  vessel(.161,.075,-1.72,.173,.008,1)
-  for(let n=0;n<76;n++){
-    const x=(rand()-.5)*1.48,y=(rand()-.45)*1.76
-    const span=.011+.095*rand()**2
-    deposit(bruise,x,y,span,.17+.51*rand())
-    for(let k=0;k<8;k++){
-      const xx=x+span*(rand()-.5),yy=y+span*(rand()-.5)
-      const radius=.004+.018*rand()**3
-      deposit(cavities,xx,yy,radius,.12+.59*rand())
-      deposit(margin,xx+.77*radius,yy-.32*radius,radius,.18)
-    }
-  }
-  for(let j=0;j<W;j++)for(let i=0;i<W;i++){
-    const n=j*W+i,x=(i/W-.5)*2,y=(j/W-.5)*2.4+.07
-    const a=abs(x),side=x<0?-1:1,pore=cells[n]
-    const broad=noise(i,j,39),mottling=noise(i,j,14),coarse=noise(i,j,5)
-    const fine=noise(i,j,2),soot=.42*broad+.36*mottling+.22*coarse
-    const warp=.019*mottling+.012*coarse+.007*fine
-    const u=a+.027*broad+.013*coarse
-    const v=y+warp+.011*side
-    // Creases collect under the lower lid and retreat towards the temple.
-    const dx=u-.338,dy=v-.193-.065*dx
-    const orbit=hypot(dx/.259,dy/(dy>0?.193:.162))
-    const socket=1-.988*exp(-((orbit/(1.26+.27*soot))**5))
-    const trough=.021+1.56*dx*dx+.15*dx+.012*side
-    const bag=fall(dx/.224)*fall((v-trough)/.091)
-    const fold=fall(dx/.224)*fall((v-trough+.041)/(.014+.008*coarse))
-    const blackEye=patch(x,y,side<0?.423:.317,side<0?-.026:.023,.178,.133)
-    const ridge=.441+.111*dx-.74*dx*dx+warp
-    const brow=fall(dx/.233)*fall((v-ridge)/(.081+.024*mottling))
-    const tearDuct=patch(x,v,.144,.129,.072,.118)
-    const orbitShade=socket*(1-.83*brow)*(1-.68*bag)*(1-.63*fold)*(1-.57*tearDuct)
-      *(1-(side<0?.66:.43)*blackEye)
-    const furrow=fall((u-.061-.15*(v-.39))/.016)*fall((v-.483)/.124)
-    const creased=fall((v-.637+.32*x*x-.018*x)/.018)*fall((x+.08)/.491)
-      +.64*fall((v-.736+.21*x*x+.063*x)/.011)*fall((x-.19)/.292)
-    // The alar rim catches light. Nostrils taper into the crease of the cheek.
-    const wing=(u-.113)/.067
-    const rim=-.169+.018*wing-.016*wing*wing+.005*side
-    const nostril=exp(-(wing**4)-((y-rim+.27*warp)/.021)**2)
-    const ala=patch(x,y,.131,-.139,.083,.061)
-    const alarFold=fall((u-.186+.98*(v+.116)**2)/.022)*fall((v+.141)/.065)
-    const bridge=patch(x,v,.102,.056,.053,.155)
-    const philtrum=patch(x,v,.012,-.266,.036,.076)
-    const noseShade=(1-.992*nostril)*(1-.68*alarFold)*(1-.57*bridge)*(1-.36*philtrum)
-    const hollow=patch(x,v,.558,-.235+.31*(a-.51),.174,.14)
-    const cheekFold=fall((u-.208+.81*(v+.16)+.41*(v+.16)**2)/.033)*fall((v+.266)/.139)
-    const orbitRim=patch(x,v,.472,-.052+.42*(a-.453),.173,.066)
-    const mandible=patch(x,v,.444,-.598,.175,.174)
-    const lip=v+.447-.12*u*u
-    const mouth=fall(lip/.068)*fall((a/.555)**2)
-    const dry=abs(noise(i,j*.23,2))*.75+abs(fine)*.49
-    const fissure=clamp(cavities[n]+.38*Number(pore<.034+.026*soot))
-    const trauma=clamp(bruise[n]+max(0,-soot-.063)*1.74+.12*abs(coarse))
-    const weather=clamp(1-.84*fissure-.59*trauma-.23*creased-.49*furrow)
-    const pigment=.59+.28*broad+.23*mottling+.138*coarse+.086*fine+.076*(pore-.5)
-    const cheek=(1-.81*hollow)*(1-.67*cheekFold)*(1-.39*mandible)
-    const clampScar=patch(u,v,.69,.348,.09,.123)+patch(u,v,.641,-.243,.099,.098)
-    const crushed=fall((u-.657-.025*side-.018*coarse)/.042)*fall((v+.3)/.32)
-    const l=clamp((pigment+.19*orbitRim+.29*margin[n]+.07*ala)*weather*orbitShade*noseShade
-      *cheek*(1-mouth*(.41+.36*dry))*(1-.89*clampScar)*(1-.66*crushed))
-    const height=clamp(.492+.107*coarse+.115*fine+.126*(pore-.5)-.38*fissure+.39*margin[n]
-      -.16*fold-.097*creased-.22*furrow-.17*nostril-.12*cheekFold-.09*dry*mouth)
-    const rough=clamp(.72-.18*soot+.105*fine-.22*bag-.24*ala-.17*mouth+.11*trauma-.16*fissure)
-    base[n*4]=base[n*4+1]=base[n*4+2]=Math.round(255*l)
-    grain[n*4]=Math.round(255*height)
-    grain[n*4+1]=Math.round(255*rough)
-    grain[n*4+2]=0
-    base[n*4+3]=grain[n*4+3]=255
-  }
-  function map(data:Uint8Array){
-    const tex=new DataTexture(data,W,W,RGBAFormat)
-    tex.generateMipmaps=true
-    tex.magFilter=LinearFilter
-    tex.minFilter=LinearMipmapLinearFilter
-    tex.needsUpdate=true
-    return tex
-  }
-  const albedo=map(base)
-  albedo.magFilter=NearestFilter
-  const tissue=map(grain)
+  const rand=rng(843215),cells=Float32Array.from({length:W*W},rand)
+  for(let i=0;i<grain.length;i+=4){grain[i]=127;grain[i+1]=255}
   const clean=grain.slice()
+  const tissue=new DataTexture(grain,W,W,RGBAFormat)
+  tissue.generateMipmaps=true
+  tissue.magFilter=LinearFilter
+  tissue.minFilter=LinearMipmapLinearFilter
+  tissue.needsUpdate=true
   let key=0
   // The same texture carries height, roughness, coagulation and saturation.
   // Rest-space scars move with the skin. Repaint only when a verdict changes.
@@ -224,7 +84,41 @@ function surfaceMaps(){
     }
     tissue.needsUpdate=true
   }
-  return {albedo,grain:tissue,wounds}
+  return {grain:tissue,wounds}
+}
+
+function skinResolution(){
+  if(typeof window==='undefined')return 512
+  return Math.min(window.innerWidth,window.innerHeight)<470||navigator.hardwareConcurrency<=4?512:1024
+}
+function dermis(size:number){
+  const legacy=new DataTexture(new Uint8Array([128,193,128,128]),1,1,RGBAFormat)
+  legacy.needsUpdate=true
+  const uniform:{value:Texture}={value:legacy}
+  let closed=false
+  const ready=(async()=>{
+    if(typeof window==='undefined')return
+    const response=await fetch(import.meta.env.BASE_URL+'art/v4/derma-'+size+'.png')
+    if(!response.ok)throw Error('Mappa del volto non disponibile')
+    const image=await createImageBitmap(await response.blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'})
+    if(closed){image.close();return}
+    const tex=new Texture(image)
+    tex.flipY=false
+    tex.colorSpace=NoColorSpace
+    tex.generateMipmaps=true
+    tex.magFilter=LinearFilter
+    tex.minFilter=LinearMipmapLinearFilter
+    tex.needsUpdate=true
+    uniform.value=tex
+  })().catch(err=>console.warn('Volto con superficie di riserva',err))
+  return {uniform,ready,dispose(){
+    closed=true
+    if(uniform.value!==legacy){
+      uniform.value.dispose()
+      ;(uniform.value.image as ImageBitmap).close()
+    }
+    legacy.dispose()
+  }}
 }
 
 /** A pair of independently branching capillary beds, anchored to the eyeballs. */
@@ -263,6 +157,7 @@ export function paintSurface(mesh:SkinnedMesh){
   const color=new BufferAttribute(new Float32Array(pos.count*3),3)
   const uv=new BufferAttribute(new Float32Array(pos.count*2),2)
   const posterior=mesh.name==='Denti'?new BufferAttribute(new Float32Array(pos.count),1):null
+  const fracture=posterior?new BufferAttribute(new Float32Array(pos.count),1):null
   const jaw=posterior?mesh.skeleton.bones.findIndex(b=>b.name==='Jaw'):-1
   const joints=mesh.geometry.getAttribute('skinIndex')
   const rand=rng(18654)
@@ -282,7 +177,10 @@ export function paintSurface(mesh:SkinnedMesh){
       const lower=joints.getX(i)===jaw
       const root=abs(y+(lower?.458:.47)-(lower?.019:.102)*radial)
       const recede=lower?.91*smooth((abs(x)-.186)/.164):.68*smooth((abs(x)-.298)/.19)
-      posterior!.setX(i,(1-recede)*(lower?.69:1))
+      posterior!.setX(i,(1-recede)*(lower?.63:1))
+      // Upper central incisor. Keep a jagged oblique wedge missing after S3.
+      if(!lower&&x>.001&&x<.061&&y<-.388)
+        fracture!.setX(i,smooth((-.388-y)/.083)*(.014+.056*smooth((x-.013)/.03)))
       l=clamp(.93-.55*clamp(root/.133)-.19*rand()-.29*abs(x))
     } else if(mesh.name==='Bulbi') {
       uv.setXY(i,(x<0?.25:.75)+.25*(x-Math.sign(x)*.338)/.216,.5+.5*(y-.203)/.216)
@@ -298,38 +196,105 @@ export function paintSurface(mesh:SkinnedMesh){
     for(const i of z.lips)color.setXYZ(i,.29,.29,.29)
     for(const i of z.rim)color.setXYZ(i,.026,.026,.026)
   }
-  if(posterior)mesh.geometry.setAttribute('posterior',posterior)
+  if(posterior&&fracture){mesh.geometry.setAttribute('posterior',posterior);mesh.geometry.setAttribute('fracture',fracture)}
   mesh.geometry.setAttribute('color',color)
   mesh.geometry.setAttribute('uv',uv)
 }
 
+// Move the local tissue directly, before perspective and depth testing. The
+// previous and current outlines are interpolated analytically, without a stale
+// framebuffer surviving a resize, camera cut or context restoration.
+const vertexHead=`
+uniform vec2 uScar;
+uniform vec4 uPatch,uAct;
+varying float vRepair;
+`
+const tissueMotion=`
+  vRepair=0.;
+  if(uScar.x>0.001||uAct.y>0.001){
+    vec2 loc=(mix(position.xy,transformed.xy,.59)-uPatch.xy)/uPatch.zw;
+    float zone=(1.-smoothstep(.48,1.,dot(loc,loc)))*smoothstep(.04,.31,position.z);
+    float style=uAct.x;
+    float strain=clamp(2.7*uAct.w,0.,1.);
+    float x=loc.x,y=loc.y;
+    float bands=floor((y+1.)*7.);
+    float ghost=sin(bands*1.72+uScar.y*.38);
+    vec2 delta=vec2(0.);
+    if(style<.5) delta.x=sign(cos(x*6.3))*(.089+.025*ghost);
+    else if(style<1.5) delta.y=.163*(1.-smoothstep(.29,.83,abs(x-y*.32)));
+    else if(style<2.5) delta.y=-.183*smoothstep(-.71,.76,-y);
+    else if(style<3.5) delta.y=-sign(y)*.089*(1.-strain*.7);
+    else if(style<4.5) delta.x=.083*sin(8.*y-uScar.y*.27);
+    else if(style<5.5) delta=vec2(.073*ghost,.066)*step(.21,abs(ghost))*smoothstep(strain-.21,strain+.16,abs(x));
+    else if(style<6.5)delta=vec2(.068*sign(ghost),-.062);
+    else if(style<7.5)delta.y=.088*sign(y)*(.57+.43*ghost);
+    else if(style<8.5)delta=vec2(.099,-.041*sign(ghost))*smoothstep(strain-.41,strain+.19,x+.36);
+    else if(style<9.5)delta.x=.115*(step(x,0.)-smoothstep(.24,.73,strain));
+    else if(style<10.5)delta.y=.178*smoothstep(.69,.93,1.-x*x);
+    else if(style<11.5)delta.x=-.14*step(abs(y),.54);
+    else if(style<12.5)delta.x=.113*sign(cos(8.*x))*smoothstep(-.97,.087,abs(x)-.29);
+    else delta.y=.148*sign(y)*step(abs(x),.87)*(1.-.55*strain);
+    transformed.xy+=.68*zone*uScar.x*uAct.z*delta;
+    float fine=1.-smoothstep(.013,.082,abs(x+.049*sin(24.*y)));
+    vRepair=zone*(uAct.y*(.22+.78*fine)+uScar.x*(.52+.42*ghost));
+  }
+`
+function disturb(shader:import('three').WebGLProgramParametersWithUniforms,
+                 patch:{value:Vector4},act:{value:Vector4},scar:{value:Vector2}){
+  shader.uniforms.uScar=scar
+  shader.uniforms.uPatch=patch
+  shader.uniforms.uAct=act
+  shader.vertexShader=vertexHead+shader.vertexShader.replace('#include <project_vertex>',tissueMotion+'\n#include <project_vertex>')
+  shader.fragmentShader='varying float vRepair;\n'+shader.fragmentShader
+    .replace('#include <dithering_fragment>', 'gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.41),.41*vRepair);\n#include <dithering_fragment>')
+}
+
 export class FacialMaterials {
   readonly glitch={value:new Vector2()}
+  private readonly chip={value:0}
+  private readonly patch={value:new Vector4(0,0,1,1)}
+  private readonly gesture={value:new Vector4()}
+  private readonly dermis:ReturnType<typeof dermis>
+  readonly ready:Promise<void>
   private maps=surfaceMaps()
   private eyes=sclera()
   readonly parts:Record<string,MeshStandardMaterial>={
-    Maschera:new MeshStandardMaterial({map:this.maps.albedo,bumpMap:this.maps.grain,bumpScale:.0046,
+    Maschera:new MeshStandardMaterial({normalMap:this.maps.grain,
       roughnessMap:this.maps.grain,roughness:.95,metalness:0,envMapIntensity:.22}),
-    Bulbi:new MeshPhysicalMaterial({map:this.eyes,color:0x171717,roughness:.31,clearcoat:.06,
-      clearcoatRoughness:.18,ior:1.19,envMapIntensity:.15}),
-    Iridi:new MeshStandardMaterial({color:0xaaaaaa,emissive:0xd9d9d9,roughness:.37,envMapIntensity:.13}),
-    Pupille:new MeshStandardMaterial({color:0x030303,roughness:.34,envMapIntensity:.22}),
-    Denti:new MeshStandardMaterial({color:0xd9d9d9,roughness:.42,emissive:0x171717,envMapIntensity:.54}),
-    Gengive:new MeshStandardMaterial({color:0x434343,roughness:.64,envMapIntensity:.16}),
-    Lingua:new MeshStandardMaterial({color:0x252525,roughness:.81,envMapIntensity:.07,bumpMap:this.maps.grain,bumpScale:.0011}),
+    Bulbi:new MeshPhysicalMaterial({map:this.eyes,color:0x4a4a4a,roughness:.239,clearcoat:.33,
+      clearcoatRoughness:.18,ior:1.19,envMapIntensity:.17}),
+    Iridi:new MeshStandardMaterial({color:0xa7a7a7,emissive:0x838383,roughness:.37,envMapIntensity:.13}),
+    Pupille:new MeshStandardMaterial({color:0x050505,roughness:.164,envMapIntensity:.22}),
+    Denti:new MeshStandardMaterial({color:0xc9c9c9,roughness:.481,emissive:0x161616,envMapIntensity:.42}),
+    Gengive:new MeshStandardMaterial({color:0x525252,emissive:0x090909,roughness:.58,envMapIntensity:.19}),
+    Lingua:new MeshStandardMaterial({color:0x383838,roughness:.53,envMapIntensity:.07,bumpMap:this.maps.grain,bumpScale:.0011}),
   }
   readonly details=new MeshStandardMaterial({side:DoubleSide,flatShading:true,roughness:.59})
-  constructor(){
+  constructor(size=skinResolution()){
+    this.dermis=dermis(size)
+    this.ready=this.dermis.ready
     const fault=this.glitch
     for(const mat of Object.values(this.parts)){
       mat.side=DoubleSide
       mat.vertexColors=true
-      mat.onBeforeCompile=shader=>{
-        shader.uniforms.uScar=fault
-        shader.vertexShader='uniform vec2 uScar;\n'+shader.vertexShader.replace(
-          '#include <project_vertex>',`#include <project_vertex>
-          float gate=sin(mvPosition.y*13.+uScar.y)+sin(mvPosition.y*3.1-uScar.y*2.);
-          gl_Position.x+=gl_Position.w*.024*uScar.x*step(.91,abs(gate))*sign(gate);`)
+      mat.onBeforeCompile=shader=>disturb(shader,this.patch,this.gesture,fault)
+    }
+    // The thin film catches the real directional key. Its highlight travels
+    // with eye rotation and is occluded by both lids like the rest of the globe.
+    const film=`
+      #if NUM_DIR_LIGHTS > 0
+        vec3 surface=normalize(vViewPosition);
+        vec3 halfLamp=normalize(surface+directionalLights[0].direction);
+        float spec=pow(max(0.,dot(normal,halfLamp)),268.);
+        float rim=pow(1.-clamp(dot(normal,surface),0.,1.),3.);
+        outgoingLight+=directionalLights[0].color*(.162*spec+.012*rim);
+      #endif
+    `
+    for(const eye of [this.parts.Bulbi,this.parts.Pupille]){
+      const base=eye.onBeforeCompile.bind(eye)
+      eye.onBeforeCompile=(shader,renderer)=>{
+        base(shader,renderer)
+        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',film+'\n#include <opaque_fragment>')
       }
     }
     const iris=this.parts.Iridi
@@ -337,7 +302,7 @@ export class FacialMaterials {
     iris.onBeforeCompile=(shader,renderer)=>{
       cornea(shader,renderer)
       shader.fragmentShader=shader.fragmentShader
-        .replace('#include <opaque_fragment>', 'outgoingLight*=vColor.r*vColor.r;\n#include <opaque_fragment>')
+        .replace('#include <opaque_fragment>', 'outgoingLight*=vColor.r*vColor.r;\n'+film+'\n#include <opaque_fragment>')
     }
     // The lower arch disappears into the sides of the oral chamber. Shade
     // exposed enamel in the cheek's shadow, including rear-light highlights.
@@ -345,8 +310,9 @@ export class FacialMaterials {
     const enamel=teeth.onBeforeCompile.bind(teeth)
     teeth.onBeforeCompile=(shader,renderer)=>{
       enamel(shader,renderer)
-      shader.vertexShader='attribute float posterior; varying float density;\n'+shader.vertexShader
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n density=posterior;')
+      shader.uniforms.uChipped=this.chip
+      shader.vertexShader='attribute float posterior; attribute float fracture; varying float density; uniform float uChipped;\n'+shader.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n density=posterior; transformed.y+=uChipped*fracture;')
       shader.fragmentShader='varying float density;\n'+shader.fragmentShader
         .replace('#include <opaque_fragment>', 'outgoingLight*=density;\n#include <opaque_fragment>')
     }
@@ -354,24 +320,33 @@ export class FacialMaterials {
     const base=skin.onBeforeCompile.bind(skin)
     skin.onBeforeCompile=(shader,renderer)=>{
       base(shader,renderer)
-      shader.fragmentShader=shader.fragmentShader
-        .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-          vec2 exudate=texture2D(roughnessMap,vRoughnessMapUv).ba;
+      shader.uniforms.uSkinData=this.dermis.uniform
+      shader.fragmentShader='uniform sampler2D uSkinData;\n'+shader.fragmentShader
+        .replace('#include <roughnessmap_fragment>',`
+          vec4 dermal=texture2D(uSkinData,vRoughnessMapUv);
+          vec4 weeping=texture2D(roughnessMap,vRoughnessMapUv);
+          float roughnessFactor=roughness*dermal.g*weeping.g;
+          diffuseColor.rgb*=dermal.r;
+          vec2 exudate=weeping.ba;
           vec3 blood=vec3(.079+.40*exudate.y,.001,.005);
           diffuseColor.rgb=mix(diffuseColor.rgb,blood,exudate.x);`)
+        .replace('#include <normal_fragment_maps>',`
+          vec2 gradient=(dermal.ba*255.-128.)/127.;
+          gradient*=mix(.67,1.,smoothstep(.1,.5,vColor.r));
+          normal=normalize(tbn*vec3(gradient,sqrt(max(.12,1.-dot(gradient,gradient)))));`)
         .replace('#include <opaque_fragment>',`
           // Limit environment and rear-light leakage into the recessed oral lining.
           float occlusion=.079+.921*smoothstep(.03,.52,vColor.r);
           outgoingLight*=occlusion*mix(.24,1.,smoothstep(.004,.124,vColor.r));
+          // The far rim receives light from the service door. Keep the
+          // grazing edge legible without reproducing a white bar over the teeth.
+          outgoingLight=mix(outgoingLight/(1.+3.*outgoingLight),outgoingLight,smoothstep(.292,.6,vColor.r));
           #include <opaque_fragment>`)
     }
     this.details.onBeforeCompile=shader=>{
-      shader.uniforms.uScar=fault
-      shader.vertexShader='attribute vec2 paint; varying vec2 coat; uniform vec2 uScar;\n'+shader.vertexShader.replace(
-        '#include <project_vertex>',`#include <project_vertex>
-          coat=paint;
-          float gate=sin(mvPosition.y*13.+uScar.y)+sin(mvPosition.y*3.1-uScar.y*2.);
-          gl_Position.x+=gl_Position.w*.024*uScar.x*step(.91,abs(gate))*sign(gate);`)
+      disturb(shader,this.patch,this.gesture,fault)
+      shader.vertexShader='attribute vec2 paint; varying vec2 coat;\n'+shader.vertexShader.replace(
+        '#include <project_vertex>', 'coat=paint;\n#include <project_vertex>')
       shader.fragmentShader='varying vec2 coat;\n'+shader.fragmentShader
         .replace('#include <color_fragment>',`
           float tone=abs(coat.x);
@@ -381,15 +356,20 @@ export class FacialMaterials {
         .replace('#include <metalnessmap_fragment>',`
           float metalnessFactor=coat.y>.5&&coat.y<1.5?.79:0.;`)
         .replace('#include <emissivemap_fragment>',`
-          if(coat.y>4.5)totalEmissiveRadiance+=vec3(.82);
+          if(coat.y>4.5)totalEmissiveRadiance+=vec3(.159);
           if(coat.y>1.5 && coat.y<2.5)totalEmissiveRadiance.r+=tone*.035;`)
     }
+  }
+  scarFocus(focus:ScarFocus){
+    this.patch.value.fromArray(focus.region)
+    this.gesture.value.set(focus.style,focus.heal,focus.traction,focus.age)
+    this.chip.value=Number(focus.chip)
   }
   wounds(cuts:number,latest:number,level:number){
     this.maps.wounds(cuts,stitch[latest]??-1,level)
   }
   dispose(){
-    this.maps.albedo.dispose()
+    this.dermis.dispose()
     this.maps.grain.dispose()
     this.eyes.dispose()
     for(const mat of Object.values(this.parts))mat.dispose()

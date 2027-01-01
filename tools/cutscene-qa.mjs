@@ -1,13 +1,20 @@
 import assert from 'node:assert/strict'
 import {tsImport} from 'tsx/esm/api'
-const {foley}=await tsImport('../src/sound/foley.ts',import.meta.url)
+const {recordId}=await tsImport('../src/sound/impact.ts',import.meta.url)
 const {recallTime}=await tsImport('../src/sound/recall.ts',import.meta.url)
 
 // Inspect game-generated sound buffers only. No audio, camera or gesture recording.
 export function probe(){
   const start=AudioBufferSourceNode.prototype.start
+  const issued=new WeakMap()
+  const stop=AudioBufferSourceNode.prototype.stop
+  AudioBufferSourceNode.prototype.stop=function(at,...args){
+    const row=issued.get(this)
+    if(row)row.stop=at??this.context.currentTime
+    return stop.call(this,at,...args)
+  }
   let context
-  const sounds=[],labels=[],frames=[]
+  const sounds=[],labels=[],frames=[],marks=[],poses=[]
   const gl=WebGL2RenderingContext.prototype
   const bind=gl.bindFramebuffer, draw=gl.drawElements
   let output=null
@@ -17,19 +24,29 @@ export function probe(){
   }
   gl.drawElements=function(mode,n,...args){
     const result=draw.call(this,mode,n,...args)
-    if(!output&&n===6&&mode===this.TRIANGLES&&document.body?.dataset.phase==='ending'){
-      frames.push({time:performance.now(),width:this.drawingBufferWidth})
+    if(!output&&n===6&&mode===this.TRIANGLES){
+      const state=document.body?.dataset
+      if(state?.phase==='ending')frames.push({time:performance.now(),width:this.drawingBufferWidth})
+      if(state?.scare&&(state.phase==='scare'||state.phase==='ending')){
+        poses.push({kind:state.scare,contact:state.contact,phase:state.phase,time:performance.now(),
+          audio:window.testClock?.currentTime,width:this.drawingBufferWidth,height:this.drawingBufferHeight})
+      }
     }
     return result
   }
   AudioBufferSourceNode.prototype.start=function(at,...args){
     const result=start.call(this,at,...args)
     window.testClock=this.context
-    if(document.body.dataset.phase==='ending'){
+    const state=document.body.dataset
+    if(this.cue){
+      const row={cue:this.cue,asset:this.asset,at,time:performance.now(),audio:this.context.currentTime,phase:state.phase,kind:state.scare}
+      issued.set(this,row)
+      marks.push(row)
+    }
+    if(/^loop:1[678]$/.test(this.cue)||(state.phase==='ending'&&/^foley:(echo|save):/.test(this.cue))){
       context=this.context
       const buffer=this.buffer
-      sounds.push({at,loop:this.loop,rate:buffer.sampleRate,duration:buffer.duration,
-        signature:this.loop?[]:Array.from(buffer.getChannelData(0).subarray(90,122))})
+      sounds.push({at,loop:this.loop,asset:this.asset,cue:this.cue,rate:buffer.sampleRate,duration:buffer.duration/this.playbackRate.value})
     }
     return result
   }
@@ -41,6 +58,7 @@ export function probe(){
   })
   observer.observe(document,{subtree:true,attributes:true,attributeFilter:['aria-current']})
   window.takeCues=()=>({sounds:sounds.splice(0),labels:labels.splice(0),frames:frames.splice(0)})
+  window.takeImpactMarks=()=>({marks:marks.slice(),poses:poses.slice()})
 }
 
 export async function verifyCues(page,win,people){
@@ -54,15 +72,37 @@ export async function verifyCues(page,win,people){
   assert.equal(labels.length,14,win+' nomi')
   assert.equal(sfx.length,14,win+' richiami')
   const track=16+['Pacifist','Neutral','Genocide'].indexOf(win)
+  const {marks,poses}=await page.evaluate(()=>window.takeImpactMarks())
+  const hits=marks.filter(m=>m.cue.startsWith('impact:'))
+  const route=['palms','double','reverse'][track-16]
+  const count=win==='Genocide'?4:win==='Neutral'?2:0
+  const expectedHits=[...['bite','eye','fall','plate'].slice(0,count),route]
+  const actual=hits.slice(hits.length-expectedHits.length)
+  assert.deepEqual(actual.map(h=>h.cue),expectedHits.map(k=>'impact:'+k))
+  assert.equal(loops[0].at,actual.at(-1).at,'Il campione zero deve coincidere con il contatto finale')
+  for(const h of actual){
+    assert.equal(h.asset,'v3/'+recordId(h.cue.slice(7)),'Contatto senza registrazione')
+    const contact=poses.find(p=>p.kind===h.kind&&p.contact===h.kind&&p.time>=h.time)
+    assert.ok(contact,'Nessuna posa di contatto '+h.kind)
+    assert.ok(h.stop===undefined||h.stop>h.at,'Impatto cancellato '+h.kind)
+    const span=[h.time,...poses.filter(p=>p.kind===h.kind&&p.time>=h.time&&p.time<=contact.time).map(p=>p.time)]
+    const worst=Math.max(...span.slice(1).map((t,i)=>t-span[i]))
+    const error=(contact.audio-h.at)*1000
+    const local=poses.filter(p=>p.kind===h.kind&&Math.abs(p.time-contact.time)<320)
+    const gaps=local.slice(1).map((p,i)=>p.time-local[i].time).sort((a,b)=>a-b)
+    console.log(win,h.kind,'marcatore → disegno WebGL, ms',{
+      preparazioneMax:+worst.toFixed(2),delta:+error.toFixed(2),mediano:+gaps[Math.floor(gaps.length/2)]?.toFixed(2),
+      massimo:+gaps.at(-1)?.toFixed(2),oltreUnFrame:error>gaps[Math.floor(gaps.length/2)]
+    })
+  }
   let maxSkew=0,maxDelay=0
   for(const [i,p] of people.entries()){
     const sound=sfx[i],label=labels[i]
     const dead=win==='Genocide'||(win==='Neutral'&&i%2===0)
     assert.equal(label.name,(p.yesSaves!==dead?'SÌ':'NO')+' · '+p.name)
     assert.equal(label.dead,dead)
-    const expected=foley(dead?'echo':'save',i,sound.rate)
-    assert.equal(sound.signature.length,32)
-    assert.ok(sound.signature.every((s,k)=>Math.abs(s-expected[k+90])<.00001),'Timbro diverso per '+p.name)
+    assert.equal(sound.asset,'v3/'+recordId('object'+i),'Timbro diverso per '+p.name)
+    assert.equal(sound.cue,'foley:'+(dead?'echo:':'save:')+i)
     if(i>0)assert.ok(sound.at>=sfx[i-1].at+sfx[i-1].duration,'Richiami sovrapposti')
     maxSkew=Math.max(maxSkew,Math.abs(label.at-sound.at))
     maxDelay=Math.max(maxDelay,Math.abs(sound.at-loops[0].at-recallTime(track,i)))

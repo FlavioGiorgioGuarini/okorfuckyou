@@ -6,7 +6,7 @@ Un horror in prima persona, in italiano. Quattordici persone sotto un ospedale a
 
 ## Come giocare
 
-Puoi osservare il primo scatto restando nel menu per circa otto secondi. Attiva **Effetti ridotti** per evitare gli scatti e gli impatti delle catene.
+Nella 1.2.0 l’apertura parte prima della webcam. Nel menu il volto può avvicinarsi, ma i veri assalti dipendono dalle tue scelte. Attiva **Effetti ridotti** per attenuare il movimento e il suono dei contatti.
 
 Appoggia il telefono in orizzontale o usa una webcam frontale. Inquadra entrambe le mani e illuminale di fronte. Se vuoi, seleziona gli effetti ridotti o lo schermo intero prima di premere **ENTRA**. Consenti la sola videocamera, poi mostra i palmi aperti e separati. Il modello lavora sul dispositivo. Nessun microfono, registrazione o invio di video.
 
@@ -33,6 +33,9 @@ npm run preview
 
 La base di Vite è `/okorfuckyou/`. La consegna è statica. La cronologia della partita resta in RAM. Il browser ricorda solo dati narrativi per le corse successive. Il contatore avanza dopo l’ultima decisione. **Azzera memoria** prima di entrare cancella i ricordi locali dopo una seconda conferma. I controlli sintetici vivono negli strumenti di QA e sono esclusi da `dist`.
 
+- [Il terzo colpo · eventi e controlli della 1.2.0](docs/third-knock.md)
+- [I quattordici reparti e le guide](docs/places.md)
+- [Fonti e condizioni delle registrazioni](docs/audio-credits.md)
 - [Regia e memoria narrativa](docs/nightmare.md)
 - [Rig, sguardo e forme del volto](docs/face.md)
 - [Cronologia delle versioni](CHANGELOG.md)

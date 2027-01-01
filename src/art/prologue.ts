@@ -77,9 +77,9 @@ export class Prologue extends Ink{
     this.visible=false
     if(s.reduced)return
     this.clearInk()
-    if(s.phase==='entry'&&t<5.4){
+    if(s.phase==='entry'&&t<2.61){
       // A chain-link portcullis is hoisted. From the last upright hang the 14 hospital tags.
-      const k=smooth((t-.26)/5.14)
+      const k=smooth((t-1.24)/1.25)
       const y=-.52+1.23*k
       this.tube([-a,y,-.09],[a,y,-.09],.023,.136,.024,6)
       this.line([-a,y-.012,-.06],[a,y-.012,-.06],.002,1.87)

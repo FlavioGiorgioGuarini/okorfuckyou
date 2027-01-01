@@ -214,3 +214,13 @@ test('l’assenza prolungata della mano suggerisce luce frontale e non fa avanza
   assert.equal(gate.update([yes],2550,false).progress,0)
   assert.equal(gate.update([],2600,false).hint,'Mani fuori campo')
 })
+test('un altro palmo non sblocca la scelta interrotta da una pausa',()=>{
+  const gate=new Gate()
+  until(gate,[yes],0,400)
+  gate.reset(true)
+  gate.reset(true)
+  assert.notEqual(until(gate,[right],1200,150).hint,'Pronto')
+  assert.equal(until(gate,[yes],1400,450).choice,undefined)
+  until(gate,[left],1900,150)
+  assert.equal(until(gate,[yes],2100,450).choice,'yes')
+})

@@ -16,7 +16,7 @@ export function shot(s:Pick<WorldState,'phase'|'progress'|'deaths'|'hands'|'reca
     breath:live ? ramp(.1,5.6) : 0,
     gate:live ? ramp(4.5,6.6)*(1-ramp(11.5,13)) : 0,
     latch:live ? ramp(6.7,8.35) : 0,
-    hold:live ? ramp(7.7,9.5)*(1-ramp(11.2,12.9)) : 0,
+    hold:live ? ramp(8.35,9.5)*(1-ramp(11.2,12.9)) : 0,
     escape:live ? ramp(17.6,20.2) : 0,
     turn:mixed ? ramp(6,7.8) : 0,
     echo:mixed ? ramp(11.5,13.3)*(1-ramp(16.9,18.3)) : 0,
@@ -27,5 +27,9 @@ export function shot(s:Pick<WorldState,'phase'|'progress'|'deaths'|'hands'|'reca
     reverse:lost && t>=17.45,
     blink:lost ? ramp(7.25,7.84)*(1-ramp(7.9,8.48))+ramp(16.64,17.4)*(1-ramp(17.48,18.38)) : 0,
   }
+}
+/** Camera clearance is also part of the rig used by the collision sweep. */
+export function recession(cut:Shot) {
+  return (cut.live?.12+.25*cut.gate:cut.mixed?.15-.16*cut.narrow:.18)*cut.arrival
 }
 export type Shot = NonNullable<ReturnType<typeof shot>>

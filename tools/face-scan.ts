@@ -6,7 +6,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { facePose, facialActions } from '../src/art/faceMotion'
 import { FacialRig } from '../src/art/faceRig'
 import { ledger, people, resolve } from '../src/story'
-import { reactionFor, reactionPose } from '../src/reactions'
+import { reactionFor, reactionPose,reactionTiming } from '../src/reactions'
+import { plan,type Kind } from '../src/events'
 import type {WorldState} from '../src/world'
 
 export async function makeFace(level:number){
@@ -72,6 +73,22 @@ export function testSurface(rig:FacialRig){
   return metrics
 }
 
+export const actorViews:readonly [Kind,number,number][]=[
+  ['bite',2,7],['eye',5,63],['fall',8,511],['plate',11,4095],
+  ['palms',13,0],['double',13,8199],['reverse',13,16383],
+]
+export function actor(kind:Kind,index:number,mask:number,delta:number,reduced=false){
+  const base=frame('result',index,mask,3.5)
+  const history=people.slice(0,index+1).map((person,i)=>resolve(i,
+    person.yesSaves!==!!(mask&1<<i)?'yes':'no'))
+  const cue=plan(history,'volto',reduced).queue.find(c=>c.event?.kind===kind)?.event
+  if(!cue)throw Error('Manca il raccordo '+kind)
+  const age=Math.max(0,cue.impact+delta)
+  const s:WorldState={...base,phase:'scare',time:base.time+age,shotAge:age,reduced,progress:age/cue.duration,
+    reaction:undefined,event:{...cue,age}}
+  return s
+}
+
 export function poses(){
   const examples:WorldState[]=[]
   for(let i=0;i<14;i++){
@@ -82,6 +99,15 @@ export function poses(){
     for(const t of [1,7,10])examples.push(frame('intro',i,121,t))
     examples.push(frame('play',i,0,.2),frame('play',i,16383,3),
       frame('ending',i,i%2?16383:0,i))
+  }
+  for(const [kind,index,mask] of actorViews)for(const reduced of [false,true]){
+    for(const delta of [-.2,-.1,-.033,0,.033,.1,.25,.6])examples.push(actor(kind,index,mask,delta,reduced))
+  }
+  for(let i=0;i<14;i++){
+    for(const mask of [0,16383,5461,10922]){
+      const marker=reactionTiming(i,!!(mask&1<<i))
+      for(const dt of [-.109,0,.141,.49])examples.push(frame('result',i,mask,marker+dt))
+    }
   }
   return examples
 }

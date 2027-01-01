@@ -2,50 +2,25 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Group,InstancedMesh,Matrix4,Vector3} from 'three'
 import {animate,frame,makeFace,testSurface} from '../tools/face-scan.ts'
-import {attackAt,StrikeClock} from '../src/art/attack.ts'
+import {attackAt} from '../src/art/attack.ts'
 import {Chains,hang,travelLimit} from '../src/art/chains.ts'
 import type {P} from '../src/art/ink.ts'
 
 const menu=(t:number)=>frame('entry',0,0,t)
-test('rincorsa, urto e ritorno nel menu a 30 e 60 fps',()=>{
+test('menu, attesa e verdetti non generano mai un impatto a 30 o 60 fps',()=>{
   for(const fps of [30,60]){
-    const clock=new StrikeClock(),hits:number[]=[]
-    for(let i=0;i<30*fps;i++){
-      const s=menu(i/fps)
-      const {impact,pose}=clock.sample(s)
-      if(impact)hits.push(i/fps)
-      assert.equal(clock.sample(s).impact,0)
-      assert.ok(pose.taut>=0&&pose.taut<=1&&pose.drive<=1)
+    for(const phase of ['entry','play','result'] as const){
+      const s=frame(phase,3,16383,0)
+      for(let i=0;i<60*fps;i++){
+        const pose=attackAt({...s,shotAge:i/fps})
+        assert.equal(pose.strength,0)
+        assert.equal(pose.rattle,0)
+        assert.ok(pose.taut<.4&&pose.bite<.1&&Math.abs(pose.drive)<.12)
+      }
     }
-    assert.equal(hits.length,2)
-    for(const [i,t] of hits.entries())assert.ok(Math.abs(t-(8.22+16.73*i))<=1/fps)
   }
-  assert.ok(attackAt(menu(7.7)).drive<0)
-  assert.equal(attackAt(menu(8.22)).taut,1)
-  assert.equal(attackAt(menu(10.5)).drive,0)
-})
-test('un salto del clock, il cambio di scena e gli effetti ridotti non generano colpi tardivi',()=>{
-  const clock=new StrikeClock()
-  clock.sample(menu(7.89))
-  assert.equal(clock.sample(menu(8.25)).impact,0)
-  clock.sample(frame('play',0,0,9.49))
-  const verdict=clock.sample(frame('result',0,0,0))
-  assert.equal(verdict.impact,0)
-  assert.ok(verdict.pose.drive>.5)
-  assert.equal(clock.sample(frame('result',0,0,.49)).pose.drive,0)
-  for(const t of [8.2,8.22,8.25]){
-    const {pose,impact}=clock.sample({...menu(t),reduced:true})
-    assert.equal(impact,0)
-    assert.equal(pose.drive,0)
-    assert.equal(pose.bite,0)
-  }
-})
-test('la condanna a due mani è più violenta, il salvataggio non avvia un attacco',()=>{
-  const single=attackAt(frame('result',0,1,1.04))
-  const pair=attackAt(frame('result',3,16383,.69))
-  assert.ok(pair.taut>single.taut&&single.taut>0)
-  assert.equal(attackAt(frame('result',3,0,.69)).taut,0)
-  assert.equal(attackAt(frame('intro',0,0,8.22)).strength,0)
+  assert.ok(attackAt(menu(8.22)).drive<0)
+  assert.equal(attackAt(menu(11)).drive,0)
 })
 test('il peso abbassa la catena, i punti di fissaggio non slittano',()=>{
   const from=new Vector3(-2,1,-9),to=new Vector3(-5,3,-11)
@@ -67,7 +42,7 @@ test('la testa non supera il primo fine corsa, le maglie non si allungano',()=>{
     chains.update(head,pins,attackAt(menu(t)),t)
     const margin=pins.map((pin,i)=>{
       const p=new Vector3(...pin).applyMatrix4(head.matrixWorld)
-      return travelLimit(p,i)-p.z
+      return travelLimit(p,i,chains.stops[i])-p.z
     })
     assert.ok(Math.min(...margin)>=-1e-6)
     if(t)assert.ok(Math.min(...margin)<1e-6)
@@ -84,7 +59,7 @@ test('la testa non supera il primo fine corsa, le maglie non si allungano',()=>{
   assert.equal(chains.visible,false)
   chains.release()
 })
-test('occhi e denti rimangono dietro la pelle a ogni livello di dettaglio durante lo scatto',async()=>{
+test('occhi e denti rimangono dietro la pelle a ogni livello di dettaglio durante la minaccia incompiuta',async()=>{
   for(const level of [0,1,2]){
     const rig=await makeFace(level)
     for(const t of [7.89,8.15,8.22,8.35,8.7,9.4]){
@@ -92,4 +67,144 @@ test('occhi e denti rimangono dietro la pelle a ogni livello di dettaglio durant
       assert.deepEqual(testSurface(rig),{})
     }
   }
+})
+
+import {lanes,RailTravel} from '../src/art/placePlan.ts'
+import {trolley,latch,railEvents,offsets,radius,gauge,jointOrigin,jointSpacing} from '../src/art/rail.ts'
+import {actor,actorViews} from '../tools/face-scan.ts'
+import {inspectRods} from '../tools/rail-contact.ts'
+import {scanRig} from '../tools/rail-scan.ts'
+
+test('Ascensore, a modulo zero il vecchio cavo era dentro la piastra. Oggi è fuori',()=>{
+  const cable=new Vector3(-5.1,-2.52,-12)
+  const local=cable.clone().sub(new Vector3(-4.84,-2.52,-11.86)).applyAxisAngle(new Vector3(0,0,1),-.72)
+  assert.ok(Math.abs(local.x+.19547)<.0001&&Math.abs(local.y-.17144)<.0001)
+  assert.ok(Math.min(.64-Math.abs(local.x),.485-Math.abs(local.y),.28-Math.abs(local.z))>.1399)
+  const sim=new Chains(),plate=new Matrix4()
+  ;(sim.children[1] as InstancedMesh).getMatrixAt(2,plate)
+  assert.ok(Math.abs(cable.clone().applyMatrix4(plate.clone().invert()).y)>.5)
+  assert.ok(lanes[2].loY>cable.y)
+  sim.release()
+})
+
+test('16 ruote in presa, sosta, rotazione inversa e istanti di attraversamento anche a frame irregolari',()=>{
+  for(const period of [[1/60],[1/30],[.013,.028,.1,.2,.043]]){
+    const train=new Chains(),rail=new RailTravel(),head=new Group()
+    const wheels=train.children[4] as InstancedMesh
+    const pins:P[]=[[-2.8,1,1],[2.8,1,1],[-2.8,-1,1],[2.8,-1,1]]
+    const m=new Matrix4(),q=new Vector3()
+    let count=0,time=0
+    const spin0=lanes.map((_,k)=>trolley(k,0).spin)
+    const crossed=new Array(8).fill(0)
+    for(const direction of [1,-1]){
+      for(let i=0;i<14;i++){
+        const s=frame('play',i,i%2?7:0,time)
+        let remaining=8
+        while(remaining>1e-8){
+          const step=Math.min(remaining,period[count++%period.length]*8)
+          const dt=step/8
+          time+=dt
+          rail.speed=direction*8
+          rail.advance(dt,rail.speed,1,1)
+          remaining-=step
+          head.position.set(0,0,-13)
+          train.update(head,pins,attackAt(s),time,s,rail)
+          assert.equal(wheels.count,16)
+          for(let k=0;k<4;k++){
+            const a=trolley(k,rail.distance),last=trolley(k,rail.previous)
+            const ds=direction*step-(a.z-last.z)
+            assert.ok(Math.abs(radius*a.up*(a.spin-last.spin)-ds)<1e-10)
+            assert.equal(Math.sign(a.spin-last.spin),a.up*direction)
+            for(let j=0;j<4;j++){
+              wheels.getMatrixAt(k*4+j,m);q.setFromMatrixPosition(m)
+              assert.ok(Math.abs(Math.abs(q.x-a.x)-gauge/2)<1e-6)
+              assert.ok(Math.abs(q.z-a.z-offsets[j>>1])<1e-6)
+              assert.ok(Math.abs(a.rail-q.y-a.up*(radius+.044))<1e-6)
+              assert.ok(Math.abs(m.elements[6]-Math.sin(a.spin))<1e-6)
+            }
+          }
+          for(const h of train.motion.hits){
+            crossed[2*h.cart+h.axle]++
+            const d=rail.distance-h.ago*rail.speed
+            const f=(trolley(h.cart,d).z+offsets[h.axle]-jointOrigin-d)/jointSpacing
+            assert.ok(Math.abs(f-Math.round(f))<.00001)
+          }
+        }
+        rail.advance(0,15,.78,.85)
+        const rest=railEvents(rail)
+        assert.ok(!rest.speed&&!rest.hits.length)
+      }
+    }
+    assert.deepEqual(crossed,new Array(8).fill(28))
+    assert.ok(spin0.every((n,i)=>Math.abs(n-trolley(i,rail.distance).spin)<1e-8))
+    train.release()
+  }
+})
+
+test('la reazione alla dodicesima morte non sgancia la piastra, poi fermo unico persistente e ritorno',()=>{
+  const s=frame('result',11,4095,3.49)
+  assert.equal(latch(s).give,0)
+  assert.equal(latch(actor('plate',11,4095,-.001)).stop,false)
+  assert.equal(latch(actor('plate',11,4095,0)).give,1)
+  assert.equal(latch(frame('play',12,4095,1)).give,1)
+  assert.equal(latch(frame('ending',13,4095,23)).give,1)
+  assert.equal(latch(frame('replay',13,4095,4)).give,0)
+  const sim=new Chains(),head=new Group()
+  const pins:P[]=[[-2.8,1,1],[2.8,1,1],[-2.8,-1,1],[2.8,-1,1]]
+  const cues:string[]=[]
+  for(let i=-16;i<=15;i++){
+    const state=actor('plate',11,4095,i*.1)
+    head.position.set(0,0,-13)
+    sim.update(head,pins,attackAt(state),i*.1,state)
+    if(sim.motion.bolt)cues.push('bullone')
+    if(sim.motion.stop)cues.push('fermo')
+  }
+  assert.deepEqual(cues,['bullone','fermo'])
+  sim.release()
+})
+
+test('sette contatti, centro degli occhielli vincolato e sei passi costanti anche durante la corsa obliqua',async()=>{
+  const sim=await scanRig()
+  for(const [kind,id,mask]of actorViews)for(const reduced of [true,false]){
+    // Subdivision of the 200 ms interval at the steepest part of the attack.
+    for(let i=-48;i<=48;i++){
+      const s=actor(kind,id,mask,i/240,reduced)
+      s.dt=1/240
+      const points=sim.pose(s)
+      for(let k=0;k<4;k++){
+        assert.ok(points[k*7+6].distanceTo(sim.chains.stops[k])<.000005)
+        for(let j=0;j<6;j++){
+          const index=k*7+j
+          assert.ok(Math.abs(points[index].distanceTo(points[index+1])-.525)<.000003)
+        }
+      }
+    }
+  }
+  sim.release()
+})
+
+test('capsule del tondino, forcelle, perni e anelli adiacenti conservano un margine positivo',async()=>{
+  const {frames,rows}=await inspectRods(60)
+  assert.ok(frames>1400)
+  assert.ok(rows.every(v=>v.margin>.002),JSON.stringify(rows[0]))
+})
+
+test('bassi al limite, catena sinistra di Bruno e caduta alla scelta di Alma senza ripiegamenti',async()=>{
+  const rig=await scanRig()
+  try{
+    for(let i=0;i<120;i++){
+      const delta=i/120
+      for(const s of [frame('result',11,(29*2389)%16384,1+delta),actor('fall',13,511<<5,delta-.48)]){
+        s.bass=1
+        s.dt=[.1,.2,1/30,1/60][i%4]
+        if(s.event)s.event={...s.event,direction:i%2?1:-1}
+        const c=rig.pose(s)
+        for(let k=0;k<4;k++){
+          assert.ok(c[k*7].distanceTo(c[k*7+6])>.83)
+          for(const row of rig.samples.slice(7*k,7*k+7))for(const p of row)
+            assert.ok(Math.abs(p.x)<5.12&&p.z< -7.5&&p.y> -2.97&&p.y<3.85)
+        }
+      }
+    }
+  }finally{rig.release()}
 })

@@ -5,7 +5,7 @@ import {dirname} from 'node:path'
 import assert from 'node:assert/strict'
 const home='https://flaviogiorgioguarini.github.io/okorfuckyou/'
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
-const allowed=/^(?:index\.html|mark\.svg|(?:art|sound|vision|assets|licenses)\/(?:v[0-9]+\/)?(?:[\w.-]+\.(?:glb|js|css|flac|woff2?|task|wasm|txt)|LICENSE|NOTICE))$/
+const allowed=/^(?:index\.html|mark\.svg|(?:art|sound|vision|assets|licenses)\/(?:v[0-9]+\/)?(?:[\w.-]+\.(?:glb|png|js|css|flac|woff2?|task|wasm|txt)|LICENSE|NOTICE))$/
 const version=JSON.parse(await readFile('package.json')).version
 const current={}
 for(const path of (await readdir('dist',{recursive:true})).sort()){
@@ -14,10 +14,10 @@ for(const path of (await readdir('dist',{recursive:true})).sort()){
  assert(stat.isFile()&&allowed.test(path),'File inatteso '+path)
  current[path]=digest(await readFile('dist/'+path))
 }
-for(const [folder,n] of [['v1',19],['v2',28]]){
+for(const [folder,n] of [['v1',19],['v2',28],['v3',82]]){
   for(let i=0;i<n;++i)assert.ok(current['sound/'+folder+'/'+String(i).padStart(2,'0')+'.flac'])
 }
-assert.equal(Object.keys(current).filter(path=>path.endsWith('.flac')).length,47)
+assert.equal(Object.keys(current).filter(path=>path.endsWith('.flac')).length,129)
 assert.ok(current['vision/v1/hand_landmarker.task']&&current['art/maschera.glb'])
 for(const folder of ['v2','v3'])for(const level of [0,1,2])
   assert.ok(current['art/'+folder+'/volto-'+level+'.glb'])

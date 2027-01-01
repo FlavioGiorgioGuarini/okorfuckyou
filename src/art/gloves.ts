@@ -226,7 +226,7 @@ export class Gloves extends Ink {
       uv.setXY(i,vertices.getX(i)+.29*vertices.getZ(i),vertices.getY(i)+.63*vertices.getZ(i))
     this.geometry.setAttribute('restUV',uv)
   }
-  draw(s:Pick<WorldState,'deaths'|'phase'|'time'|'dt'|'reduced'|'hands'|'introId'>,aspect:number,cut?:Shot) {
+  draw(s:Pick<WorldState,'deaths'|'phase'|'time'|'dt'|'reduced'|'hands'|'introId'|'event'>,aspect:number,cut?:Shot) {
     this.visible=s.phase!=='entry' && (s.phase!=='intro' || s.introId===10)
     if(!this.visible) {
       // Re-enter without the previous run's pose.
@@ -249,7 +249,30 @@ export class Gloves extends Ink {
       if(first) this.left=points
       else this.right=points
       const displayed=hand||cut ? rigGlove(points,aspect) : points
-      const rendered=cut ? directedGlove(displayed,dir,cut) : displayed
+      let rendered=cut ? directedGlove(displayed,dir,cut) : displayed
+      const e=s.event
+      if(e&&e.kind!=='calm'){
+        const u=e.age-e.impact
+        const rise=smooth(1+u/(s.reduced?.73:e.rush))
+        const reach=e.kind==='double'?rise*(1-smooth((u-2.31)/1.69)):
+          e.kind==='palms'?rise*(1-smooth((u-.61)/1.75)):
+          e.kind==='reverse'?smooth(e.age/1.53)*(1-smooth((u-2.9)/2.59)):0
+        if(reach>0){
+          const goal:P=[dir*Math.min(aspect*.37,e.kind==='double'?.396:e.kind==='palms'?.498:.227),
+            e.kind==='double'?-.158:e.kind==='palms'?-.228:-.184-.41*smooth((u+.15)/.15)*(1-smooth((u-.39)/1.9)),.008]
+          const rest=glovePose(undefined,aspect,dir,0)
+          const grip=e.kind==='reverse'?smooth((e.age-.5)/1.2)*(1-smooth((u-1.42)/2.2)):0
+          rendered=rendered.map((joint,k)=>{
+            const q=sub(rest[k],rest[0])
+            if(k>=5){
+              const j=(k-1)%4
+              q[1]-=grip*.021*j*j
+              q[2]+=grip*.018*j
+            }
+            return lerp(joint,plus(goal,q),reach)
+          })
+        }
+      }
       const wrist=this.cuffs[i]
       wrist[0]=rendered[0][0];wrist[1]=rendered[0][1];wrist[2]=rendered[0][2]
       sketch(this,rendered,dir)

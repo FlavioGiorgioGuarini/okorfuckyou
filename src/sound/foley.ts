@@ -1,4 +1,4 @@
-export type Cue = 'stitch' | 'save' | 'death' | 'confirm' | 'echo' | 'breath' | 'whisper' | 'jaw' | 'thread'
+export type Cue = 'stitch' | 'save' | 'death' | 'confirm' | 'echo' | 'breath' | 'whisper' | 'jaw' | 'thread' | 'rescue'
 
 // Each lost person leaves a different pitch, timbre and call rhythm, in order of appearance.
 const voices = [185, 294, 123, 370, 220, 311, 139, 247, 415, 165, 330, 208, 277, 156]
@@ -10,7 +10,7 @@ const burst = (t: number, at: number, tight: number) => Math.exp(-Math.abs(t-at)
 
 export function foley(name: Cue, index: number, rate: number) {
   const f = voices[index % 14]
-  const duration = {stitch:.29, save:1.08, death:1.08, confirm:.19, echo:1.3, breath:1.8, whisper:1.24, jaw:.46, thread:.68}[name]
+  const duration = {stitch:.29, save:1.08, death:1.08, confirm:.19, echo:1.3, breath:1.8, whisper:1.24, jaw:.46, thread:.68,rescue:1.72}[name]
   const pcm = new Float32Array(Math.round(duration * rate))
   let seed = 1931 + index * 941, lp = 0, prev = 0, phase = 0
   for (let i=0; i<pcm.length; ++i) {
@@ -40,7 +40,70 @@ export function foley(name: Cue, index: number, rate: number) {
         // A low thud with an irregular string of wet transients and a snapping wire.
         const tear = .8 * Math.max(0, Math.sin(61*t + Math.sin(96*t)*2))**4
         const thud = Math.sin(tau*(46*t - .82*Math.exp(-t*46)))
-        x = Math.tanh(3*lp*(.46 + tear) + thud*1.5*Math.exp(-t*11) + scrape*Math.exp(-t*74)) * Math.exp(-3.9*t)
+        const resonance=.41*ring(t,f*.785)*Math.exp(-5*t)
+        const pull=ring(t,837+f*3.71-t*442)*Math.exp(-t*(23+index))
+        x = Math.tanh(3*lp*(.46 + tear) + thud*1.5*Math.exp(-t*11) + (scrape+.65*pull)*Math.exp(-t*43)+resonance) * Math.exp(-3.9*t)
+        break
+      }
+      case 'rescue': {
+        // The damaged prop answers a saved person in the same room, before
+        // the clean signature used in the epilogue. Never play their death echo.
+        switch(index){
+          case 0: // crank reverses, keys answer as the mouth closes
+            x=(lp+ring(t,160))*(strike(t,.046,29)+.75*strike(t,.16,39))+
+              (.7*ring(t,1893)+.48*ring(t,3661)+.14*scrape)*(strike(t,.55,13)+.51*strike(t,.628,12))
+            break
+          case 1: // water runs back down the pipe
+            x=(lp*2+ring(t,116-21*t)*.28)*burst(t,.36,3.8)+ring(t,503-285*t)*.26*burst(t,.87,9)
+            break
+          case 2: // brake, then squeaking wheel
+            x=(noise*.39+ring(t,173-58*t)*.59)*burst(t,.21,6)+
+              ring(t,601+78*t+3*ring(t,5))*(burst(t,.85,19)+.65*burst(t,1.14,16))
+            break
+          case 3: // intake in two lengths
+            x=(lp*1.7+.12*scrape+.16*ring(t,326))*(burst(t,.14,9)+burst(t,.77,4.7))
+            break
+          case 4: // steam escapes above a closing valve
+            x=(lp+.39*noise+.22*ring(t,1680+67*t))*Math.exp(-t*3)+
+              (lp+.55*ring(t,321))*strike(t,.71,21)
+            break
+          case 5: // folds of paper inside the ice
+            x=(scrape*.29+lp*1.45)*(burst(t,.31,12)+.6*burst(t,.48,18)+burst(t,.87,13))+
+              ring(t,2705)*.24*strike(t,.75,12)
+            break
+          case 6: // stamp misses the paper
+            x=(.54*ring(t,241-43*t)+lp)*burst(t,.26,11)+(.55*scrape+ring(t,577))*strike(t,.74,59)
+            break
+          case 7: // organ reeds shut successively
+            x=.29*ring(t,246)*burst(t,.75,2.4)+.27*ring(t,368)*burst(t,.48,3)+.24*ring(t,498)*burst(t,.16,6)
+            break
+          case 8: // needle resting on the tray
+            x=(.54*ring(t,3511)+.33*ring(t,988))*(strike(t,.12,18)+.6*strike(t,.156,9))+
+              (.46*noise+.37*ring(t,2158-850*t))*burst(t,.64,13)
+            break
+          case 9: // relay stays open, dry flare of a match
+            x=(ring(t,671)+scrape*.53)*strike(t,.13,57)+(lp*1.8+.28*noise)*burst(t,.79,7)+
+              .27*scrape*strike(t,.76,51)
+            break
+          case 10: // impeller winds down
+            phase+=tau*(196-78*t)/rate
+            x=(lp*1.67+.4*Math.sin(phase))*(.4+.6*Math.sin(phase/12)**2)*Math.exp(-1.65*t)+
+              .54*ring(t,343+343*t)*burst(t,.76,26)
+            break
+          case 11: // drawer rolls to its stop
+            x=(.29*ring(t,218+37*t)+lp*1.71)*burst(t,.42,3.8)*(.74+.26*ring(t,19))+
+              (ring(t,147)+.44*noise)*strike(t,.88,19)
+            break
+          case 12: // tension goes out of a bar
+            x=(.53*ring(t,798-144*t)+.21*ring(t,1963-113*t)+lp)*burst(t,.21,6.1)+
+              (.36*noise+.81*ring(t,151))*strike(t,.87,31)
+            break
+          case 13: // first human breath replaces the note
+            x=(.3*ring(t,193)+.17*ring(t,667))*burst(t,.4,7)+
+              (lp*1.74+.071*noise+.17*ring(t,203+22*t))*burst(t,.98,4)
+            break
+        }
+        x=Math.tanh(1.33*x)
         break
       }
       case 'breath': {

@@ -15,58 +15,7 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
  // gesture thresholds, audio clock and every scene intact.
  const page=await pageFor({hasTouch:true,viewport:landscape,deviceScaleFactor:software?.5:1})
  await page.addInitScript(probe)
- await page.addInitScript(realtime=>{
-   if(!realtime){
-     const real=window.requestAnimationFrame.bind(window)
-     let offset=0
-     window.requestAnimationFrame=cb=>real(time=>{
-       // Only speed up the result panels. Keep intro, ending and capture in real time.
-       if(document.body?.dataset.phase==='result')offset+=75
-       cb(time+offset)
-     })
-   }
-   const canvas=document.createElement('canvas')
-   canvas.width=640;canvas.height=480
-   const c=canvas.getContext('2d')
-   setInterval(()=>c.fillRect(0,0,1,1),35)
-   const delay=window.setTimeout.bind(window)
-   // Speed up only the explicit permission watchdog. Give its late result a real video track.
-   // Only the deliberately late first permission should time out quickly.
-   // The next two calls need the real deadline while the video starts.
-   window.setTimeout=(fn,n,...args)=>delay(fn,n===45000&&!window.tracks.length?700:n,...args)
-   window.tracks=[]
-   Object.defineProperty(MediaDevices.prototype,'getUserMedia',{value:async config=>{
-     if(config.audio!==false)throw Error('audio requested')
-     const source=canvas.captureStream(25)
-     window.tracks.push(source.getVideoTracks()[0])
-     if(window.tracks.length===1)await new Promise(r=>delay(r,1000))
-     return source
-   }})
-   window.mode=['open','open']
-   window.workers=0
-   function pose(gesture,side){
-     const x=side==='left'?.22:.78
-     const p=(dx,y)=>({x:x+dx*(side==='left'?1:-1),y,z:0})
-     const points=[p(0,.84),p(-.08,.77),p(-.12,.70),p(-.15,.62),p(-.18,.54)]
-     for(const [i,dx] of [-.09,-.03,.03,.09].entries()){
-       const y=.53+Math.abs(i-1)*.025
-       points.push(p(dx,y),p(dx,y-.12),p(dx,y-.21),p(dx,y-.28))
-       if(gesture==='no'&&i!==1)points.splice(points.length-2,2,p(dx,y),p(dx,y+.08))
-     }
-     if(gesture==='yes')points.splice(5,4,p(-.09,.55),p(-.11,.42),p(-.16,.45),p(-.18,.54))
-     if(gesture==='no')points[4]=p(-.04,.60)
-     return {gesture,side,points}
-   }
-   window.Worker=class {
-     constructor(){window.workers++}
-     postMessage({base,frame,time,epoch}) {
-       frame?.close()
-       const data=base?{ready:true}:{time,epoch,hands:window.mode.map((g,i)=>pose(g,i?'right':'left'))}
-       setTimeout(()=>this.onmessage?.({data}),2)
-     }
-     terminate(){window.workers--}
-   }
- },process.env.QA_REALTIME==='1')
+ await page.addInitScript(testHands,process.env.QA_REALTIME==='1')
  await load(page)
  if(cuts||software||process.env.QA_LIGHT==='1'){
    if(!software||cuts)await page.check('#calm')
@@ -291,4 +240,57 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    console.error(await page.evaluate(()=>[document.body.dataset.phase,...['hint','scene','error'].map(id=>document.getElementById(id).textContent)]))
    throw e
  }finally{await page.close()}
+}
+
+export function testHands(realtime){
+   if(!realtime){
+     const real=window.requestAnimationFrame.bind(window)
+     let offset=0
+     window.requestAnimationFrame=cb=>real(time=>{
+       // Only speed up the result panels. Keep intro, ending and capture in real time.
+       if(document.body?.dataset.phase==='result')offset+=75
+       cb(time+offset)
+     })
+   }
+   const canvas=document.createElement('canvas')
+   canvas.width=640;canvas.height=480
+   const c=canvas.getContext('2d')
+   setInterval(()=>c.fillRect(0,0,1,1),35)
+   const delay=window.setTimeout.bind(window)
+   // Speed up only the explicit permission watchdog. Give its late result a real video track.
+   // Only the deliberately late first permission should time out quickly.
+   // The next two calls need the real deadline while the video starts.
+   window.setTimeout=(fn,n,...args)=>delay(fn,n===45000&&!window.tracks.length?700:n,...args)
+   window.tracks=[]
+   Object.defineProperty(MediaDevices.prototype,'getUserMedia',{value:async config=>{
+     if(config.audio!==false)throw Error('audio requested')
+     const source=canvas.captureStream(25)
+     window.tracks.push(source.getVideoTracks()[0])
+     if(window.tracks.length===1)await new Promise(r=>delay(r,1000))
+     return source
+   }})
+   window.mode=['open','open']
+   window.workers=0
+   function pose(gesture,side){
+     const x=side==='left'?.22:.78
+     const p=(dx,y)=>({x:x+dx*(side==='left'?1:-1),y,z:0})
+     const points=[p(0,.84),p(-.08,.77),p(-.12,.70),p(-.15,.62),p(-.18,.54)]
+     for(const [i,dx] of [-.09,-.03,.03,.09].entries()){
+       const y=.53+Math.abs(i-1)*.025
+       points.push(p(dx,y),p(dx,y-.12),p(dx,y-.21),p(dx,y-.28))
+       if(gesture==='no'&&i!==1)points.splice(points.length-2,2,p(dx,y),p(dx,y+.08))
+     }
+     if(gesture==='yes')points.splice(5,4,p(-.09,.55),p(-.11,.42),p(-.16,.45),p(-.18,.54))
+     if(gesture==='no')points[4]=p(-.04,.60)
+     return {gesture,side,points}
+   }
+   window.Worker=class {
+     constructor(){window.workers++}
+     postMessage({base,frame,time,epoch}) {
+       frame?.close()
+       const data=base?{ready:true}:{time,epoch,hands:window.mode.map((g,i)=>pose(g,i?'right':'left'))}
+       setTimeout(()=>this.onmessage?.({data}),2)
+     }
+     terminate(){window.workers--}
+   }
 }

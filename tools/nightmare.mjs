@@ -8,7 +8,7 @@ import {once} from 'node:events'
 import assert from 'node:assert/strict'
 const label=process.argv[2]||'render'
 assert.match(label,/^[a-z0-9-]+$/i)
-const dir='test-results/110/'+label
+const dir='test-results/120/'+label
 const low=process.argv.includes('--low')
 const film=process.argv.includes('--film')
 const width=film?960:1280,height=film?540:720
@@ -28,6 +28,7 @@ try{
   await page.route('**/screen',r=>r.fulfill({contentType:'text/html',body:'<style>*{margin:0}canvas{width:100%;height:100%}</style><canvas></canvas>'}))
   await page.goto('http://127.0.0.1:4387/okorfuckyou/screen')
   await page.evaluate(async low=>{
+    const {plan}=await import('./src/events.ts')
     const {World}=await import('./src/world.ts')
     const {ledger,people,resolve}=await import('./src/story.ts')
     const {reactionFor,reactionPose}=await import('./src/reactions.ts')
@@ -53,7 +54,9 @@ try{
       const time=t+id*17+2.18
       const track=mask===0?16:mask===16383?18:17
       const recall=phase==='ending'?people.findLastIndex((_,i)=>t>=recallTime(track,i)):-1
-      const s={...data,phase,recall,stage,time,dt:delta,hands:[],progress:phase==='intro'?needleAt(t):phase==='ending'?t/24:phase==='result'?t/3.5:0,
+      const finale=phase==='ending'&&t<6?plan(history,'1',reduced).queue.find(c=>c.event?.final)?.event:null
+      const event=finale?{...finale,age:finale.impact+t}:undefined
+      const s={...data,phase,event,recall,stage,time,dt:delta,hands:[],progress:phase==='intro'?needleAt(t):phase==='ending'?t/24:phase==='result'?t/3.5:0,
         kick:.42+.32*Math.sin(t*14),bass:.31+.24*Math.cos(t*9),high:.48,beat:t*2.7,reduced,quality:low?.5:1,shotAge:t,
         introId:phase==='intro'?id:0,lastWin:mask===0?'Pacifist':mask===16383?'Genocide':'Neutral',previousMask:mask,
         variation,reaction:cue?reactionPose(cue,t,reduced):undefined}

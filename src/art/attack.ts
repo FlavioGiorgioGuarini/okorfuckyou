@@ -1,60 +1,46 @@
 import type {WorldState} from '../world'
+import type {EventFrame} from '../events'
 import {clamp,smooth} from './ink'
-
-type Clock=Pick<WorldState,'phase'|'stage'|'deaths'|'time'|'shotAge'|'reduced'|'reaction'>
+type Clock=Pick<WorldState,'phase'|'stage'|'deaths'|'time'|'shotAge'|'reduced'|'reaction'|'event'>
 export type Attack={drive:number,taut:number,rattle:number,bite:number,offset:number,strength:number}
 const resting:Attack={drive:0,taut:0,rattle:0,bite:0,offset:Infinity,strength:0}
-/** A negative offset is a wind-up. The stop at zero has a nonzero incoming
- * velocity, then the skull rebounds without penetrating the end of the tether. */
+
+export function approach(e:EventFrame){
+  const u=e.age-e.impact
+  const soft=e.reduced
+  const start=soft?Math.min(e.impact,.98):e.rush
+  const before=clamp(1+u/start)
+  const strike=soft?smooth(before):before**2.25
+  const recover=e.final?(e.kind==='reverse'?5.8:4.7):e.duration-e.impact
+  const ease=1-smooth((u-(soft?.02:.1))/(recover-(soft?.02:.1)))
+  const pull=smooth(e.age/Math.max(.15,e.impact-start))*(1-strike)
+  const shake=soft||u<0?0:Math.sin(u*39)*Math.exp(-u*6.8)*ease
+  return {u,reach:strike*ease,prep:pull,shake}
+}
+/** An unfinished motion has no contact marker. Only a queued shot can bite. */
 export function attackAt(s:Clock):Attack{
   const t=s.shotAge??s.time
-  if(s.reduced)return resting
-  let hit=0,strength=1
-  if(s.phase==='entry'||s.phase==='play'){
-    const poster=s.phase==='entry'
-    const first=poster?8.22:s.stage===0?9.5:5.11+(s.stage*3.71)%5.3-.13*s.deaths
-    const cycle=poster?16.73:14.19+(s.stage%4)*1.51
-    hit=first+cycle*Math.max(0,Math.floor((t-first+1.6)/cycle))
-    strength=poster?1:.8+.2*s.deaths/14
-  }else if(s.phase==='result'&&s.reaction?.dead){
-    hit=s.reaction.pair?.69:1.04
-    strength=s.reaction.pair?.96:.48+.024*s.deaths
-  }else return resting
-  const u=t-hit
-  if(u < -1.42||u>2.12)return resting
-  const suspense=smooth((u+1.42)/.92)
-  const surge=clamp(1+u/.33)
-  const rebound=Math.max(0,u)
-  const decay=1-smooth((rebound-.34)/1.78)
-  const spring=Math.exp(-rebound*4.9)
-  const recoil=1-.32*(1-spring)-.133*Math.sin(rebound*24)*spring
-  const drive=(u<0?-.112*suspense+1.112*surge**2.5:recoil*decay)*strength
-  const taut=clamp((u<0?surge**3:decay*(.75+.25*spring))*strength)
-  const rattle=Math.sin(49*rebound)*Math.exp(-5.4*rebound)*decay*strength
-  const bite=smooth((u+.34)/.29)*(1-smooth((u-.04)/.52))*strength
-  return {drive,taut,rattle,bite,offset:u,strength}
-}
-
-/** An impact can only be heard when the same shot crosses the physical stop.
- * A resumed clock, a seek or a paused stream cannot enqueue a missed strike. */
-export class StrikeClock{
-  private key=''
-  private last=resting
-  private tail=resting
-  sample(s:Clock){
-    let p=attackAt(s)
-    const key=s.phase+'/'+s.stage
-    // Let the ongoing movement die away through a verdict, even if a vote
-    // arrived at the apex. A pending sound never follows a cancelled lunge.
-    if(key!==this.key)this.tail=s.phase==='result'&&this.key==='play/'+s.stage?this.last:resting
-    const dt=s.shotAge??s.time
-    if(!s.reduced&&this.tail.strength&&dt<.46){
-      const k=1-smooth(dt/.46)
-      p={...p,drive:p.drive*(1-k)+this.tail.drive*k,taut:p.taut*(1-k)+this.tail.taut*k}
-    }
-    const hit=key===this.key&&this.last.offset<0&&p.offset>=0&&p.offset<.15&&p.offset-this.last.offset<=.16
-    this.key=key
-    this.last=p
-    return {pose:p,impact:hit?p.strength:0}
+  const e=s.event
+  if(!e||e.kind==='calm'){
+    if(s.phase!=='entry'&&s.phase!=='play')return resting
+    const poster=s.phase==='entry',period=poster?16.73:14.19
+    const first=poster?8.22:9.5
+    const u=t-first-period*Math.max(0,Math.floor((t-first+2)/period))
+    if(u< -1.32||u>2.42)return resting
+    const amount=s.reduced?.12:1
+    const swallow=smooth((u+1.32)/1.1)*(1-smooth((u-.12)/2.3))*amount
+    return {...resting,drive:-.096*swallow,taut:.29*swallow,bite:.062*swallow}
   }
+  const {u,reach,prep,shake}=approach(e)
+  const weight=s.reduced?.18:1
+  const recoil=1-.12*Math.max(0,shake)
+  const force=reach*recoil*weight
+  const intensity={bite:1,eye:.94,fall:.83,plate:1.04,palms:0,double:0,reverse:.67}[e.kind]
+  const before={bite:-.09,eye:-.04,fall:-.16,plate:-.46,palms:-.55,double:-.14,reverse:-.26}[e.kind]
+  const drive=before*(prep+(e.kind==='palms'||e.kind==='double'?reach:0))*weight+intensity*force
+  const taut=clamp(reach*(e.final?.55:1)+prep*(e.kind==='reverse'?.96:e.kind==='fall'?.75:.05))
+  const bite=e.kind==='bite'?reach*(.32+.68*(1-smooth((u+.063)/.076))+.18*smooth(u/.1))
+    :e.kind==='plate'?prep*.88+reach:e.kind==='eye'?.13*reach:e.kind==='fall'?.55*prep+.86*reach:
+      e.kind==='reverse'?smooth((u+.135)/.12)*(1-smooth((u-.1)/2.9)):0
+  return {drive,taut,rattle:shake*intensity,bite:bite*(s.reduced?.35:1),offset:u,strength:intensity*weight}
 }

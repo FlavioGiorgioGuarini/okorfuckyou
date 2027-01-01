@@ -1,15 +1,30 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh,
+  Color, BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh,
   Matrix4, MeshStandardMaterial, Vector3, type Object3D,
 } from 'three'
 import { plus, type P, type Ink } from './ink'
 import type { FacialRig } from './faceRig'
 import type { attackAt } from './attack'
+import type {WorldState} from '../world'
+import {smooth} from './ink'
+import {lanes,type RailTravel} from './placePlan'
+import {radius,trolley,offsets,gauge,jointZ,jointSpacing,latch,railEvents,type RailMotion} from './rail'
+const colour=new Color()
+export function bendAngle(span:number,n:number){
+  if(span>=pitch*n-1e-8)return 0
+  let lo=0,hi=2*PI/n
+  for(let i=0;i<24;i++){
+    const a=(lo+hi)*.5
+    if(pitch*sin(n*a*.5)>span*sin(a*.5))lo=a
+    else hi=a
+  }
+  return (lo+hi)*.5
+}
 
 const {cos,sin,PI}=Math
 const pitch=.525
-const capacity=[10,10,9,9]
-const sides=7,segments=16
+const capacity=[6,6,6,6]
+const sides=8,segments=20
 /** A folded length of round bar with two straight sides and two half bends.
  * Neighbouring links overlap along the long axis by two bar diameters. */
 function forgedLink(){
@@ -18,11 +33,11 @@ function forgedLink(){
   for(let i=0;i<segments;i++){
     const right=i<segments/2
     const a=PI*((right?i:i-segments/2)/(segments/2-1)+(right?-.5:.5))
-    const x=(right?.25:-.25)+.36*cos(a),y=.36*sin(a)
+    const x=(right?.322:-.322)+.41*cos(a),y=.41*sin(a)
     for(let j=0;j<sides;j++){
       const b=j*2*PI/sides
       const nx=cos(a)*cos(b),ny=sin(a)*cos(b),nz=sin(b)
-      v.push(x+.113*nx,y+.113*ny,.113*nz)
+      v.push(x+.093*nx,y+.093*ny,.093*nz)
       normals.push(nx,ny,nz)
       const value=.45+.21*cos(17*i+31*j)+.28*Math.max(0,nz)
       colors.push(value,value,value)
@@ -43,7 +58,7 @@ function forgedLink(){
 export function shackle(g:FacialRig,slot:number,brush:Ink):P{
   const side=slot%2?1:-1, high=slot<2,up=high?1:-1
   const p=g.onSkin('iron'+slot,(high?.69:.641)*side,high?.348:-.243,.077)
-  const attach=plus(p,[.149*side,.044*up,-.025])
+  const attach=plus(p,[.225*side,.044*up,-.025])
   brush.stain=1
   brush.tube(plus(p,[-side*.043,0,-.071]),attach,.082,.19,.042,8)
   brush.tube(plus(p,[0,0,-.11]),p,.086,.34,.079,8)
@@ -54,15 +69,11 @@ export function shackle(g:FacialRig,slot:number,brush:Ink):P{
   return attach
 }
 
-const mounts=[
-  new Vector3(-5.16,3.00,-11.41), new Vector3(4.95,3.45,-11.85),
-  new Vector3(-4.84,-2.52,-11.54), new Vector3(5.01,-2.22,-11.23),
-]
+export const mounts=lanes.map(p=>new Vector3(p.x,p.y,p.z))
+export {trolley} from './rail'
 
-/** The outer links feed through ratchet plates. Once a chain has paid out
- * in full, even a new camera cue cannot move the corresponding pin further. */
-export function travelLimit(start:Vector3,k:number){
-  const anchor=mounts[k],length=capacity[k]*pitch
+export function travelLimit(start:Vector3,k:number,anchor=mounts[k]){
+  const length=capacity[k]*pitch
   const reach=length*length-(start.x-anchor.x)**2-(start.y-anchor.y)**2
   return anchor.z+Math.sqrt(Math.max(0,reach))
 }
@@ -81,13 +92,12 @@ export function hang(points:Vector3[],start:Vector3,end:Vector3,drop:number,swin
 export class Chains extends Group{
   private readonly links=new InstancedMesh(forgedLink(),new MeshStandardMaterial({
     color:0x979797,vertexColors:true,metalness:.79,roughness:.265,envMapIntensity:1.21,
-  }),capacity.reduce((a,b)=>a+b))
+  }),capacity.reduce((a,b)=>a+b)+4)
   private readonly plates=new InstancedMesh(new BoxGeometry(1,1,1),new MeshStandardMaterial({
     color:0x494949,metalness:.64,roughness:.48,
   }),4)
   private readonly studs=new InstancedMesh(new CylinderGeometry(1,1.08,1,8).rotateX(PI/2),
     new MeshStandardMaterial({color:0xababab,metalness:.71,roughness:.36}),24)
-  private readonly points=Array.from({length:33},()=>new Vector3())
   private readonly ends=Array.from({length:Math.max(...capacity)+1},()=>new Vector3())
   private readonly m=new Matrix4()
   private readonly x=new Vector3()
@@ -95,84 +105,285 @@ export class Chains extends Group{
   private readonly z=new Vector3()
   private readonly centre=new Vector3()
   private readonly start=new Vector3()
+  private readonly anchors=mounts.map(m=>m.clone())
+  private readonly hinge=new Matrix4()
+  private readonly bolt=new Matrix4()
+  private distance=0
+  private readonly rails=new InstancedMesh(new BoxGeometry(),new MeshStandardMaterial({
+    color:0xaaaaaa,metalness:.71,roughness:.36,envMapIntensity:1.04,
+  }),340)
+  private readonly rollers=new InstancedMesh(new CylinderGeometry(radius,radius,.14,32).rotateZ(PI/2),
+    new MeshStandardMaterial({color:0xbcbcbc,metalness:.73,roughness:.235}),16)
+  private readonly hubs=new InstancedMesh(new CylinderGeometry(1,1,1,20).rotateZ(PI/2),
+    new MeshStandardMaterial({color:0x555555,metalness:.61,roughness:.23}),72)
+  private readonly rims=new InstancedMesh(new CylinderGeometry(1,1,1,20).rotateZ(PI/2),
+    new MeshStandardMaterial({color:0xbebebe,metalness:.72,roughness:.28}),208)
+  private readonly pivots=new InstancedMesh(new CylinderGeometry(1,1,1,10),
+    new MeshStandardMaterial({color:0xbdbdbd,metalness:.78,roughness:.245}),20)
+  private readonly levers=mounts.map(p=>p.clone())
+  private readonly shafts=mounts.map(p=>p.clone())
+  private lastLatch={bolt:false,stop:false}
+  motion:RailMotion={speed:0,hits:[],strain:0,rattle:0,pan:0,stop:false,bolt:false}
+  linkAt(index:number,out:Matrix4){this.links.getMatrixAt(index,out)}
+  get stops(){return this.anchors}
+  get travel(){return this.distance}
   constructor(){
     super()
-    this.links.instanceMatrix.setUsage(DynamicDrawUsage)
-    this.links.castShadow=true
-    this.links.receiveShadow=true
-    this.links.frustumCulled=false
-    for(const [i,p]of mounts.entries()){
-      const a=(i%2?1:-1)*(i<2?.76:-.72)
-      this.m.makeRotationZ(a)
-      this.m.scale(this.x.set(1.28,.97,.56))
-      this.m.setPosition(p.x,p.y,p.z-.32)
-      this.plates.setMatrixAt(i,this.m)
-      for(let j=0;j<6;j++){
-        const x=j<4?(j%2?1:-1)*.49:0, y=j<4?(j<2?1:-1)*.34:0
-        const radius=j===5?.119:j===4?.31:.081
-        this.m.makeScale(radius,radius,j===5?.26:.14)
-        this.m.setPosition(p.x+x*cos(a)-y*sin(a),p.y+x*sin(a)+y*cos(a),p.z+(j===5?.109:0))
-        this.studs.setMatrixAt(i*6+j,this.m)
-      }
+    this.add(this.links,this.plates,this.studs,this.rails,this.rollers,this.hubs,this.rims,this.pivots)
+    for(const obj of this.children as InstancedMesh[]){
+      obj.frustumCulled=false
+      obj.castShadow=true
+      obj.receiveShadow=true
+      obj.instanceMatrix.setUsage(DynamicDrawUsage)
     }
-    this.add(this.links,this.plates,this.studs)
+    this.bracket(0,0)
   }
-
-  update(head:Object3D,roots:P[],strike:ReturnType<typeof attackAt>,t:number){
-    const {x,y,z,m,centre,points,ends,start}=this
-    this.visible=head.visible&&roots.length===4
-    if(!this.visible)return
-    head.updateMatrixWorld(true)
-    let excess=0,count=0
-    for(let k=0;k<4;k++){
-      start.fromArray(roots[k]).applyMatrix4(head.matrixWorld)
-      excess=Math.max(excess,start.z-travelLimit(start,k))
+  private bracket(give:number,twist:number){
+    let n=0,h=0,r=0,jack=0
+    const box=(x:number,y:number,z:number,w:number,height:number,l:number,grey=.63,roll=0)=>{
+      this.hinge.makeRotationX(roll).scale(this.x.set(w,height,l)).setPosition(x,y,z)
+      this.rails.setColorAt(n,colour.setScalar(grey))
+      this.rails.setMatrixAt(n++,this.hinge)
     }
-    if(excess>0){
-      head.position.z-=excess
-      head.updateMatrixWorld(true)
+    const drum=(x:number,y:number,z:number,radius:number,width:number,bright=false,angle=0)=>{
+      this.hinge.makeRotationX(angle).scale(this.x.set(width,radius,radius)).setPosition(x,y,z)
+      if(bright)this.rims.setMatrixAt(r++,this.hinge)
+      else this.hubs.setMatrixAt(h++,this.hinge)
     }
-    for(let k=0;k<4;k++){
-      start.fromArray(roots[k]).applyMatrix4(head.matrixWorld)
-      const direction=k%2?1:-1
-      const slack=1-strike.taut
-      const drop=slack*([.87,.95,.94,1.04][k]+.053*sin(t*1.76+k))+.13*strike.rattle*direction
-      hang(points,start,mounts[k],drop,(.132*sin(t*1.72+k)*slack+.38*strike.rattle)*direction)
-      let total=0
-      for(let j=1;j<points.length;j++)total+=points[j].distanceTo(points[j-1])
-      // The final fraction of a link is hidden by the receiving hub. The
-      // individual forged links keep the same dimensions through the rush.
-      const pitchCount=Math.max(1,Math.min(capacity[k],Math.round(total/pitch)))
-      let j=1,used=0
-      ends[0].copy(start)
-      for(let i=1;i<=pitchCount;i++){
-        let gap=points[j].distanceTo(points[j-1])
-        while(used+gap<i*pitch&&j<points.length-1){
-          used+=gap
-          j++
-          gap=points[j].distanceTo(points[j-1])
+    const origin=jointZ(this.distance,-Math.floor(this.distance/jointSpacing))
+    for(const [i,p]of this.anchors.entries()){
+      const a=trolley(i,this.distance),{up,side}=a
+      const {x,y,z}=a
+      // An inverted I profile. Only the two polished running strips meet
+      // the wheels. Flanges project into the relief outside those strips.
+      box(x,y+up*.798,-12,.54,.066,36,.29)
+      box(x,y+up*.7225,-12,.078,.085,36,.45)
+      box(x,y+up*.6475,-12,.47,.065,36,.4)
+      for(const d of [-1,1]){
+        box(x+d*gauge/2,y+up*.61,-12,.126,.01,36,.96)
+        for(let seg=-2;seg<=2;seg++){
+          const joint=origin+jointSpacing*seg
+          // The dark line is the flush seam on the inside shoulder.
+          box(x+d*.076,y+up*.61,joint,.064,.01,.074,.04)
+          box(x+d*.288,y+up*.798,joint,.036,.066,.276,.145)
+          for(const j of [-1,1])drum(x+d*.319,y+up*.798,joint+j*.084,.024,.026,true)
+          box(x+d*.058,y+up*.7225,joint,.038,.085,.34,.23)
+          for(const j of [-1,1])drum(x+d*.093,y+up*.7225,joint+j*.111,.028,.032,true)
         }
-        ends[i].lerpVectors(points[j-1],points[j],(i*pitch-used)/gap)
       }
-      for(let i=0;i<pitchCount;i++){
-        const a=ends[i],b=ends[i+1]
-        centre.lerpVectors(a,b,.5)
-        x.subVectors(b,a).normalize()
-        y.set(-x.y,x.x,0).normalize()
-        // Alternate the plane of the link by a quarter turn.
-        y.applyAxisAngle(x,direction*(.43+.13*sin(i*.67+k+t*.52)+.23*strike.rattle)+i*PI*.5)
-        z.crossVectors(x,y)
-        m.makeBasis(x,y,z).setPosition(centre)
-        m.scale(x.set(pitch,pitch,pitch))
-        this.links.setMatrixAt(count++,m)
+      for(const [j,off]of offsets.entries()){
+        const az=z+off
+        drum(x,a.wheel,az,.061,.204,false,a.spin)
+        for(const d of [-1,1]){
+          const wx=x+d*gauge/2
+          this.m.makeRotationX(a.spin).setPosition(wx,a.wheel,az)
+          this.rollers.setMatrixAt(i*4+j*2+(d>0?1:0),this.m)
+          // Raised cheek outside the rail with .007 axial clearance.
+          drum(x+d*.26,a.wheel,az,.235,.036,false,a.spin)
+          drum(x+d*.292,a.wheel,az,.08,.028,true,a.spin)
+          drum(x+d*.335,a.wheel,az,.109,.058)
+          drum(x+d*.385,a.wheel,az,.061,.042,true,a.spin)
+          box(x+d*.335,y+up*.207,az,.058,.174,.098,.36)
+          const b=a.spin+j*1.17
+          box(x+d*.282,a.wheel+.157*cos(b),az+.157*sin(b),.008,.097,.03,1,b)
+        }
+      }
+      box(x,y+up*.06,z-.213,.744,.12,1.07,.26)
+      const move=i===1?give:0
+      const angle=.315*move
+      const pivot=this.centre.set(x+.41,y,z-.32)
+      this.hinge.makeRotationZ(angle).setPosition(pivot)
+      const local=(u:number,v:number,w:number)=>this.z.set(u-.41,up*v,w).applyMatrix4(this.hinge)
+      this.m.copy(this.hinge).scale(this.x.set(.82,.45,.32)).setPosition(local(0,-.225,.16))
+      this.plates.setMatrixAt(i,this.m)
+      for(let j=0;j<5;j++){
+        const loose=i===1&&j===0
+        const u=j===4?-side*.23:j%2?.315:-.315
+        const v=j===4?-.226:j<2?-.077:-.373
+        const radius=j===4?.082:loose?.061:.049
+        const len=j===4?.33:loose?.07+twist*.18:.07
+        this.m.copy(this.hinge).multiply(this.bolt.makeRotationZ(loose?twist*4.6:0))
+        this.m.scale(this.x.set(radius,radius,len))
+        this.m.setPosition(local(u,v,.32+len*.5))
+        this.studs.setMatrixAt(jack++,this.m)
+      }
+      // Captive washer, then the back of the secondary pivot. A welded lip
+      // limits rotation even after the primary stud has backed out.
+      const loose=i===1?twist:0
+      this.m.copy(this.hinge).multiply(this.bolt.makeRotationZ(loose*3.48))
+      this.m.scale(this.x.set(.058,.058,.022)).setPosition(local(-.315,-.077,.401+.18*loose))
+      this.studs.setMatrixAt(jack++,this.m)
+      // The yielding upper-right yoke uses a longer throw so that a full
+      // drop cannot swing a slack link beyond the edge of its lane.
+      // The drop-forged elbow seats behind the swivel. Resolve it while
+      // the hinge is still live (the following frame boxes reuse the matrix).
+      p.copy(local(-side*(i===1?.64:.50),-.226,1.08))
+      this.levers[i].copy(local(-side*.23,-.226,.65))
+      const neck=local(-side*.23,-.226,.74)
+      this.shafts[i].copy(neck)
+      if(i===1){
+        box(x+.33,y-.052,z-.37,.16,.344,.10,.41)
+        const gap=.45*Math.sin(.315)
+        box(x+.41+gap+.022,y-.45*Math.cos(.315)+.011,z-.16,.044,.022,.32,.62)
+        box(x+.41+gap+.022,y-.202,z-.37,.044,.452,.10,.34)
+        box(x+.478,y+.044,z-.37,.136,.075,.10,.48)
+      }
+
+    }
+    this.rails.count=n;this.hubs.count=h;this.rims.count=r
+    this.rails.instanceColor!.needsUpdate=true
+    for(const obj of [this.rails,this.rollers,this.hubs,this.rims,this.plates,this.studs])obj.instanceMatrix.needsUpdate=true
+  }
+  // Swivel pin carried in the open throat of the last link. The rear
+  // socket follows the plate, while the trunnion follows the ring normal.
+  private clevis(k:number,eye:Vector3,normal:Vector3){
+    const mount=this.levers[k]
+    const axis=normal.clone()
+    if(k===0||k===3)axis.negate()
+    const offset=axis.dot(this.shafts[k].subVectors(mount,eye))
+    const bearing=eye.clone().addScaledVector(axis,.167)
+    const inner=eye.clone().addScaledVector(axis,.068)
+    const outer=eye.clone().addScaledVector(axis,-.092)
+    const post=outer.clone().addScaledVector(axis,-.028)
+    const rod=(i:number,a:Vector3,b:Vector3,r:number)=>{
+      const d=new Vector3().subVectors(b,a),height=d.length()
+      d.normalize()
+      const v=new Vector3(0,0,1)
+      if(Math.abs(d.z)>.94)v.set(1,0,0)
+      const u=new Vector3().crossVectors(d,v).normalize()
+      v.crossVectors(u,d)
+      this.m.makeBasis(u,d,v).scale(u.set(r,height,r))
+      this.m.setPosition(v.lerpVectors(a,b,.5))
+      this.pivots.setMatrixAt(k*5+i,this.m)
+    }
+    const root=this.shafts[k].copy(mount).addScaledVector(axis,.134+Math.max(0,-offset))
+    rod(0,mount,root,.042)
+    rod(1,root,bearing,.039)
+    rod(2,bearing,inner,.075)
+    rod(3,inner,outer,.047)
+    rod(4,outer,post,.072)
+    this.pivots.instanceMatrix.needsUpdate=true
+  }
+  private readonly pins=mounts.map(()=>new Vector3())
+  private readonly bend=new Vector3()
+  private readonly axis=new Vector3()
+  private readonly prev=mounts.map(()=>new Vector3())
+  private fresh=true
+  update(head:Object3D,roots:P[],strike:ReturnType<typeof attackAt>,t:number,s?:WorldState,rail?:RailTravel){
+    const {x,y,z,m,start,bend,axis,ends}=this
+    this.visible=head.visible&&roots.length===4
+    if(rail)this.distance=rail.distance
+    const action=latch(s)
+    const motion=this.motion=railEvents(rail??{dt:0,previous:0,distance:0,speed:0})
+    motion.phase=s?.phase
+    motion.contactIn=s?.event?s.event.impact-s.event.age:Infinity
+    motion.seed=s?.variation
+    motion.stop=action.stop&&!this.lastLatch.stop
+    motion.bolt=action.bolt&&!this.lastLatch.bolt
+    this.lastLatch=action
+    this.bracket(action.give,action.twist)
+    if(!this.visible){this.fresh=true;return}
+    head.updateMatrixWorld(true)
+    const pins=this.pins
+    for(let i=0;i<4;i++)pins[i].fromArray(roots[i]).applyMatrix4(head.matrixWorld)
+    // Project the whole skull into the intersection of the four reach
+    // spheres. Clamp lateral motion before solving the common Z interval.
+    const offset=this.centre.set(0,0,0)
+    // Do not let the suspension fold back through its terminal link.
+    // Keep an open throat even at the crest of a bass pulse, before the
+    // vertical and longitudinal constraints. Leave the forged links rigid.
+    let left=-Infinity,right=Infinity
+    for(let i=0;i<4;i++){
+      const a=this.anchors[i],dy=a.y-pins[i].y
+      const bound=Math.min(3.38,Math.abs(a.x)-Math.sqrt(Math.max(0,.87**2-dy*dy)))
+      if(i%2)right=Math.min(right,bound-pins[i].x)
+      else left=Math.max(left,-bound-pins[i].x)
+    }
+    offset.x=left>right?(left+right)*.5:Math.max(left,Math.min(0,right))
+    let front=Infinity,back=-Infinity
+    for(let pass=0;pass<24;pass++){
+      front=Infinity;back=-Infinity
+      let deficit=0
+      for(let i=0;i<4;i++){
+        start.copy(pins[i]).add(offset)
+        const a=this.anchors[i],d=x.subVectors(start,a)
+        const length=capacity[i]*pitch
+        const reach=Math.hypot(d.x,d.y),max=length-.018
+        if(reach>max){
+          const c=max/reach-1
+          offset.x+=c*d.x;offset.y+=c*d.y
+          deficit=Math.max(deficit,reach-max)
+        }
+        const half=Math.sqrt(Math.max(0,length**2-reach**2))
+        front=Math.min(front,a.z+half-start.z)
+        back=Math.max(back,a.z-half-start.z)
+      }
+      if(deficit<1e-7&&back<=front)break
+      if(back>front){
+        for(let i=0;i<4;i++){
+          x.copy(pins[i]).add(offset).sub(this.anchors[i])
+          x.z+=(front+back)*.5
+          if(x.length()>capacity[i]*pitch)offset.addScaledVector(x,capacity[i]*pitch/x.length()-1)
+        }
       }
     }
+    // Reserve the near end of the lane for the leading arc of the ring.
+    if(s)for(const p of pins)front=Math.max(back,Math.min(front,-7.96-p.z-offset.z))
+    for(let i=2;i<4;i++){
+      const deltaX=Math.abs(this.anchors[i].x-pins[i].x-offset.x)
+      const minZ=this.anchors[i].z-deltaX*.68
+      back=Math.min(front,Math.max(back,minZ-pins[i].z-offset.z))
+    }
+    offset.z+=Math.max(back,Math.min(0,front))
+    head.position.add(offset)
+    head.updateMatrixWorld(true)
+    let count=0
+    for(let k=0;k<4;k++){
+      start.fromArray(roots[k]).applyMatrix4(head.matrixWorld)
+      const end=this.anchors[k],n=capacity[k],side=k%2?1:-1
+      axis.subVectors(end,start)
+      const length=axis.length()
+      axis.normalize()
+      const stress=smooth((length/(pitch*n)-.86)/.14)
+      if(stress>motion.strain){motion.strain=stress;motion.pan=side}
+      // A discrete suspension arc. Its N chords are exactly the pitch of
+      // the links, including the last one. No payout, clipping or re-scaling.
+      const sway=.087*sin(1.7*t+k)+strike.rattle*.18
+      bend.set(-side*.36,k<2?-1:.05,k<2?1.13+sway:1.63+sway)
+      bend.addScaledVector(axis,-bend.dot(axis)).normalize()
+      const turn=bendAngle(length,n)
+      ends[0].copy(start)
+      for(let j=0;j<n;j++){
+        const a=((n-1)*.5-j)*turn
+        ends[j+1].copy(ends[j]).addScaledVector(axis,cos(a)*pitch).addScaledVector(bend,sin(a)*pitch)
+      }
+      // Alternating clevises, parallel-transported in the plane of the
+      // suspended chain. The two terminal eyes pivot on the actual pins.
+      for(let j=0;j<=n;j++){
+        const a=(n*.5-j)*turn
+        x.copy(axis).multiplyScalar(cos(a)).addScaledVector(bend,sin(a))
+        if(j%2)y.crossVectors(axis,bend)
+        else y.copy(bend).multiplyScalar(cos(a)).addScaledVector(axis,-sin(a))
+        z.crossVectors(x,y)
+        m.makeBasis(x,y,z).setPosition(ends[j]).scale(x.setScalar(pitch))
+        this.links.setMatrixAt(count++,m)
+        if(j===n)this.clevis(k,end,z)
+      }
+      if(!this.fresh&&rail&&rail.dt>0){
+        const relative=this.prev[k].distanceTo(ends[1])/rail.dt
+        const amount=1-Math.exp(-relative*.17)
+        if(amount>motion.rattle){
+          motion.rattle=amount
+          if(!motion.strain)motion.pan=side
+        }
+      }
+      this.prev[k].copy(ends[1])
+    }
+    this.fresh=false
     this.links.count=count
     this.links.instanceMatrix.needsUpdate=true
   }
   release(){
-    this.links.dispose()
-    this.plates.dispose()
-    this.studs.dispose()
+    for(const obj of this.children as InstancedMesh[])obj.dispose()
   }
 }

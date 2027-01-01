@@ -21,7 +21,7 @@ export class CutClock {
   private lastAdvance = 0
   private mode: 'waiting'|'audio'|'graphics' = 'waiting'
 
-  update(age: number, running: boolean, audioSeconds?: number) {
+  update(age: number, running: boolean, audioSeconds?: number, booked=false) {
     const dt = Math.max(0,age-this.lastAge)
     this.lastAge += dt
     if (this.mode==='waiting') {
@@ -37,7 +37,7 @@ export class CutClock {
     } else if (this.mode==='audio') {
       const stalled = audioSeconds===this.seconds && age-this.lastAdvance>.2
       if (!running || audioSeconds===undefined || stalled ||
-          audioSeconds<this.seconds || audioSeconds>this.seconds+dt+.25) {
+          audioSeconds<this.seconds || (!booked && audioSeconds>this.seconds+dt+.25)) {
         this.mode = 'graphics'
         this.seconds += dt
       } else {

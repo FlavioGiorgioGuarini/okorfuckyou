@@ -1,7 +1,7 @@
 // Input is linear HDR, except on the unsigned byte compatibility path.
 uniform sampler2D tDepth;
 uniform vec2 center;
-uniform float glitch, focus, detailed, iris, faceWidth;
+uniform float focus, detailed, iris;
 // Camera-space z, with the same near and far as the tunnel camera.
 float metres(vec2 p){
   return 2.255/(41.-texture2D(tDepth,p).r*40.945);
@@ -15,12 +15,6 @@ vec3 glass(vec2 p){
   float aspect=resolution.x/resolution.y;
   vec2 d=(p-center)*vec2(aspect,1.);
   float z=metres(p);
-  // Only surface pixels within the skull projection can tear. Never shift the UI or hands.
-  if(glitch>0. && z>4. && z<15.9){
-    float band=fract(sin(floor(p.y*109.)+floor(time*28.)*13.3)*4523.7);
-    float gate=1.-smoothstep(.59,1.,length(d*vec2(1.,.75))/faceWidth);
-    p.x+=(band-.5)*.064*gate*step(.54,band)*glitch;
-  }
   vec4 surface=texture2D(tDiffuse,p);
   vec3 c=surface.rgb;
   float l=dot(c,vec3(.21,.72,.07));

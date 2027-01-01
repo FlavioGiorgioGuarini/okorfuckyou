@@ -172,8 +172,9 @@ export class Gate {
     if (!votes.length) return invalid('Scegli')
     const choice = votes[0].gesture as Choice
     const progress = this.hold(String(pair)+signature,time,pair ? 700 : 450)
+    // Even an interrupted hold must be released by the signing hand.
+    this.need = new Set(votes.map(h => h.side))
     if (progress === 1) {
-      this.need = new Set(votes.map(h => h.side))
       this.reset(true)
       return { progress, choice, hint: choice === 'yes' ? 'Sì' : 'No' }
     }

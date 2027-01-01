@@ -1,5 +1,7 @@
 # Il suono del tunnel
 
+Per la versione corrente leggi [registrazioni, carrelli e contatti della 1.2.0](#registrazioni-carrelli-e-contatti-della-120) e i [crediti delle 62 sorgenti](audio-credits.md). Le sezioni 1.1.0 e 1.1.1 documentano il comportamento delle versioni precedenti.
+
 La musica è costruita su 19 partiture originali di 16 battute in 4/4. Il menu apre con una pulsazione dimezzata, l'intro fa rispondere le punte metalliche dell'ago a un oscillatore disarmonico. La corsa accelera da 130 a 170 BPM. Nei finali, *Pietà inversa* lascia respirare gli accordi sospesi, *Debito residuo* alterna vuoti a sincopi e *Pelle nuova* arriva a 174 BPM con un ostinato abrasivo.
 
 [Partiture](../tools/sound/score.py) e [renderer](../tools/sound/render.py) definiscono per ogni brano discesa in frequenza e saturazione della cassa, riflessioni e accenti del sub, swing, percussioni, altezze, forme d'onda, accordi e successione delle sezioni. Le code di ambiente e delay rientrano all'inizio del loop. I FLAC mono a 32 kHz e 16 bit risiedono in `public/sound/v1/`. Il gioco li carica dallo stesso dominio. Le versioni future devono preservare i file dei percorsi ancora in uso.
@@ -129,3 +131,70 @@ Il convertitore scrive solo nella nuova cartella esterna al progetto. Il FLAC vi
 Il [sintetizzatore](../src/sound/restraint.ts) costruisce un colpo stereo di 1,14 secondi a 32 kHz. Combina la risonanza grave dell'ancoraggio, gli urti ravvicinati degli anelli e due riflessioni sfasate sulle pareti del tunnel. Il segnale viene generato in memoria una sola volta per contesto. Non richiede campioni o download aggiuntivi.
 
 Il [rilevatore di impatto](../src/art/attack.ts) usa il tempo della stessa inquadratura che muove il rig. La transizione attraverso il punto di arresto attiva il suono sul canale Effetti. Se il browser sospende l'audio, il colpo passato non viene rimesso in coda alla ripresa. Cambiando inquadratura o attivando gli effetti ridotti si annullano gli impatti ancora da eseguire. Nel menu valgono le normali limitazioni del browser sull'audio automatico.
+
+## Registrazioni, carrelli e contatti della 1.2.0
+
+Il menu offre due colpi sul vetro a 1,24 e 2,45 secondi. Il terzo arriva soltanto al termine della partita. Nel frattempo il fiuto, un arresto del fiato e le maglie sotto carico sostengono l'attesa. Il personaggio cerca la presenza di chi gioca anche se il browser richiede un gesto prima di consentire l'audio.
+
+### Sorgenti e montaggio
+
+I 19 brani in `v1` e la griglia musicale rimangono invariati. Le 28 recitazioni in `v2` restano a disposizione delle partite aperte con il codice precedente. Il motore attuale usa 82 missaggi finiti in `v3`. Tutti i nuovi FLAC sono stereo, a 44,1 kHz e 24 bit. Pesano insieme 24.961.072 byte. Il [registro delle sorgenti](audio-credits.md) riporta i titoli, la scheda di ciascuna registrazione, il formato nativo, l'autore, la licenza, la durata, il picco, l'attacco misurato e l'impronta SHA-256.
+
+Ho ascoltato estratti delle 28 recitazioni precedenti e delle nuove, le quattro proposte di Alesia-Davina e alternative per la gola, il fiato e la mandibola. Nella versione precedente la successione di vocali basse ricorreva in molte morti. La nuova partitura usa aria fra gli accenti, aspirazioni, colpi di tosse e registri diversi. Il fiuto della preda accompagna la ricerca nell'apertura. Dal respiro roco provengono quattro prese distinte. L'attacco breve è un elemento del raschio vicino all'occhio laterale. Nel finale Pacifist si sente il respiro umano sotto sforzo. La pressione segue le sillabe del volto. La voce di Alma era in anticipo di 40 ms nella prima prova, quindi ho spostato la presa prima di ripetere le misure.
+
+Il [montaggio](../tools/sound/render-third.py) legge soltanto file privati verificati. La conversione polifase dei frammenti, la spazializzazione, il controllo dinamico e le riflessioni avvengono in virgola mobile. Per il corpo degli impatti il modello di pressione gira a 44,1 kHz, sotto le prese reali. Le registrazioni non attraversano il sintetizzatore a 24 kHz. Il risultato è quantizzato una volta sola. Per rigenerarlo servono Python 3 con NumPy e SoundFile, FFmpeg e le dipendenze Node del progetto. Il pacchetto di lavorazione contiene `raw/<ID>.wav` e `verified.json` con i campi `sha256` e `page` per ogni ID. Il comando deposita anche un manifesto in quella cartella privata.
+
+```sh
+python3 -B tools/sound/render-third.py "$BUNDLE" "$BUNDLE/masters"
+```
+
+Per [Uppbeat](https://uppbeat.io/sfx/category/horror/horror-movie) manca una copia scaricabile con autorizzazione verificata per questo gioco. Nessuna anteprima è nella build. Le maglie, il trascinamento e il lamento prima del cedimento usano registrazioni CC0 di Stargate. Il rotolamento è un montaggio di frammenti di catena e metallo con una componente grave ricavata da tuoni registrati. Una presa diretta di ruote su rotaia rimane da confrontare. Nessuna libreria esterna riceve richieste durante la partita.
+
+### Movimento e contatti
+
+Nel [carrello](../src/sound/carriage.ts) il rotolamento e il cuscinetto hanno durate diverse e una sovrapposizione di 180 ms sui raccordi. L'intensità dipende dalla velocità, il filtro dal carico. Una breve presa apre il moto e la frenata trasferisce il suono sull'asse anteriore. Da fermo il guadagno decade con costante di 9 ms. Il rilevatore fisico fornisce i passaggi degli assi sui giunti. Il seed seleziona tre battute, tre urti delle maglie e due strappi, escludendo la ripetizione immediata all'interno di ciascun gruppo. Il contatto del perno innesca il lamento della piastra. La prima verifica in movimento ha mostrato una sovrapposizione fra lo strappo e il fermo già inciso. Ora negli ultimi 96 ms e per i primi 220 ms dal contatto si sente il solo fermo della partitura, mentre le ruote che attraversano i giunti restano udibili.
+
+| Evento | Prima | Al contatto |
+|---|---|---|
+| Morso | Deglutizione | Denti, maglie e un frammento di smalto |
+| Occhio | Raschio sul lato opposto | Fiato vicino e piega breve del ferro |
+| Caduta | Goccia dal traverso | Massa del traverso, polvere e frammenti in ritardo |
+| Piastra | Rondella, lamento del metallo | Perno secondario sotto carico |
+| Pacifist | Condensa | Due palmi e fiato di Alma |
+| Neutral | Pressione da sotto l'acqua | Superficie rotta e presa bagnata |
+| Genocide | Risucchio | Denti ai lati della testa e risonanza interna |
+
+La [partitura](../src/sound/impact.ts) prenota i transienti rispetto alla stessa origine di Web Audio usata per l'immagine. Negli ultimi tre eventi prenota anche il campione zero del brano 16, 17 o 18. Le due battute precedono il contatto di 1,72 e 0,98 secondi. La pausa esplicita sospende il contesto. Se il primo fotogramma parte senza audio e il contesto si attiva prima del contatto, si prenotano una volta sola gli eventi ancora futuri. Una ripresa successiva al contatto lascia avanzare l'immagine senza ripescare gli attacchi persi. Il mixer mantiene master, musica, effetti e muto. Gli effetti ridotti attenuano i transienti e allungano l'attacco.
+
+Le richieste di piccoli effetti entrano in una coda di tre decodifiche. Si prepara la coppia di recitazioni della domanda corrente e poi quella successiva, i materiali prossimi alle soglie e, all'ultima domanda, i tre ingressi finali. Le etichette `cue` e `asset` identificano la sorgente di ogni nodo. Il prefisso `model:` segnala la riserva in caso di rete o decodifica indisponibile. Il suono di conferma dell'interfaccia resta sintetico. Una presa assente sul carrello resta silenziosa fino al caricamento successivo.
+
+### Prove del 1º gennaio 2027
+
+```sh
+node --import tsx --test tests/sound*.test.ts
+node tests/sound-mix.mjs
+node tools/sound/check-reactions.mjs
+node tests/sound-browser.mjs chrome webkit
+node tests/sound-browser.mjs chrome --stress
+```
+
+* I 30 test audio coprono lo stallo grafico prima del doppio e verificano i 48 passaggi fisici su 48 metri con quattro carrelli, due assi e giunti distanti otto metri. Lo stesso seed produce le medesime varianti e lo stesso ordine a 30 e 60 fps e con intervalli fino a 200 ms. Sul fermo il passaggio dell'asse resta udibile, lo strappo già inciso non si ripete.
+* Chrome 158.0.8127.38 e WebKit 27.2 sul Mac hanno decodificato entrambi tutti gli 82 FLAC. La discontinuità massima al raccordo tra ultimo e primo campione dei due rotolamenti vale 0,00160 e 0,00467, contro salti interni massimi di 0,124 e 0,381. Due eseguibili di test Firefox non hanno potuto aprire il profilo temporaneo. WebKit sul Mac non verifica un iPhone fisico.
+* In Chrome, 75 prove di missaggio con `OfflineAudioContext` a 48 kHz hanno prodotto un picco reale massimo di −2,7 dBTP secondo EBU R128. Sono inclusi i 28 verdetti, i sette contatti, musica isolata, effetti isolati, muto, effetti ridotti, ritardi di caricamento e interruzioni simulate. Nei profili con segnale il rapporto minimo fra ampiezza efficace mono e stereo è 0,797. Con un filtro mono che attenua bassi e acuti scende a 0,459. È un'approssimazione software del piccolo altoparlante. I primi campioni del lato sinistro dei sette impatti sopra 0,017 in valore assoluto arrivano entro 0,146 ms dal contatto programmato.
+* Le 52 prove separate sulle recitazioni, incluse quattro perdite del master vocale indotte per verificare la riserva, danno uno scarto massimo di 15,88 ms fra inviluppo vocale e pressione del volto. Picco reale massimo −2,9 dBTP.
+* Due prove con un vero `AudioContext` di Chrome, uscita silenziosa e progressione accelerata, hanno misurato i buffer PCM referenziati in 17 momenti per percorso. Il massimo osservato è 49.235.020 byte a 48 kHz nella Pacifist e 103.111.480 byte a 96 kHz nella Genocide. Sono esclusi memoria grafica, cache HTTP e memoria interna del decodificatore. Durante 350 ms di pausa il contesto è avanzato di 0 ms e non è partita alcuna sorgente. Al risveglio a 850 ms dall'inizio di un evento rimasto muto, sono stati programmati soltanto il secondo colpo e il terzo al contatto. Nel test offline, un risveglio dopo il contatto lascia trascorrere tutti e tre i colpi in silenzio.
+
+### Riprese in presa diretta
+
+Le quattro registrazioni locali derivano da due build private Vite di World e Sound. Un percorso di prova riproducibile, con seed 1 e master 0,88, mette in sequenza apertura, salvezza di Lea, morte di Dario, i quattro attacchi di soglia e i tre ingressi negli epiloghi. Le scelte sono simulate e i materiali necessari alle scene saltate sono precaricati. La versione di confronto conserva i suoni immediatamente precedenti all'integrazione delle registrazioni, con la stessa regia. I due flussi WebGL e Web Audio sono entrati simultaneamente in MediaRecorder. L'audio di ciascun video è quello emesso dal gioco. Ogni video dura circa 47 secondi, a 768 × 432 in VP8 con audio stereo Opus a 48 kHz.
+
+| Confronto | Volume integrato | Picco reale | Rendering medio |
+|---|---:|---:|---:|
+| Prima, soli effetti | −19,5 LUFS | −4,4 dBTP | 29,89 fps |
+| Nuova versione, soli effetti | −20,5 LUFS | −4,3 dBTP | 29,93 fps |
+| Prima, mix completo | −16,1 LUFS | −4,0 dBTP | 29,88 fps |
+| Nuova versione, mix completo | −16,1 LUFS | −3,6 dBTP | 29,91 fps |
+
+Ognuna delle due riprese V3 usa mix che comprendono 23 registrazioni di Alesia-Davina e 15 di Stargate. Incrociando i nodi avviati nelle prove browser e nelle riprese compaiono tutte le 46 prese di Alesia-Davina e tutte le 16 di Stargate. In ciascun video V3 sono state prenotate 353 sorgenti, senza ricorrere alla riserva di sintesi. Il motore ha prodotto 200 battute sui 200 attraversamenti degli assi. I due montaggi mostrano rispettivamente sei e sette strappi. Il numero dipende dalla variazione istantanea di tensione misurata durante il rendering. Nei sette attacchi il tempo software fra contatto audio e primo invio della posa è al massimo 18,67 ms con gli effetti e 34,31 ms con il mix. Il secondo valore cade nel singolo intervallo effettivo di 34,67 ms del fotogramma. L'intervallo peggiore nelle finestre di ±250 ms intorno ai contatti è 42,67 ms. Nei tre finali il marcatore dell'impatto e l'avvio del brano condividono esattamente il tempo di Web Audio. La latenza fisica di cuffie, schermo e altoparlanti resta da misurare.
+
+Gli estratti delle registrazioni e i confronti sono stati ascoltati internamente, senza attivare microfono, webcam o altoparlanti del Mac. Le prove con hardware audio esterno e dispositivi mobili restano separate. I rapporti di test, le quattro riprese e i riferimenti dei master originali sono conservati localmente e restano fuori dal sito.

@@ -1,5 +1,13 @@
 # OK OR FUCK YOU
 
+## 1.2.0 · Il terzo colpo
+
+- Due colpi sul vetro all’apertura. La provenienza del terzo dipende dalle quattordici scelte. Il giocatore può fermarsi sui comandi e leggere quanto vuole.
+- Sette assalti legati ai verdetti, con contatti distinti e reazioni delle stanze. L’ultimo assalto sfocia direttamente nell’epilogo.
+- Quattro carrelli su binari continui, sedici ruote, snodi e maglie rigide. La piastra in alto a destra resta sul fermo dopo il cedimento.
+- Ottantadue nuovi effetti composti con registrazioni, fra cui il suono degli assi sui giunti e quello dello strappo. Fonti e diritti in [Crediti audio](docs/audio-credits.md).
+- Il gioco attende il primo disegno del contesto grafico ripristinato prima di riprendere il suono. La riapertura delle mani separa i comandi successivi.
+
 ## 1.1.1 · Catene
 
 - Rifatti i tre modelli del volto con orbite profonde, pelle segnata, mascella scavata e denti spezzati. Il sorriso si apre con le scelte.
