@@ -7,7 +7,11 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
  const people=JSON.parse(await readFile('src/people.json','utf8'))
  const cuts=process.env.QA_CUTS==='1'
  if(cuts)assert.equal(process.env.QA_REALTIME,'1','Pause checks require the regular clock')
- const page=await pageFor({hasTouch:true,viewport:{width:1100,height:620}})
+ // Hosted runners rasterize WebGL in software. Use the actual lightweight
+ // preset for gameplay there. The UI test still covers all 12 viewport sizes.
+ const software=process.env.QA_SOFTWARE==='1'
+ const landscape=software?{width:667,height:375}:{width:1100,height:620}
+ const page=await pageFor({hasTouch:true,viewport:landscape})
  await page.addInitScript(probe)
  await page.addInitScript(realtime=>{
    if(!realtime){
@@ -25,7 +29,9 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    setInterval(()=>c.fillRect(0,0,1,1),35)
    const delay=window.setTimeout.bind(window)
    // Speed up only the explicit permission watchdog. Give its late result a real video track.
-   window.setTimeout=(fn,n,...args)=>delay(fn,n===45000?700:n,...args)
+   // Only the deliberately late first permission should time out quickly.
+   // The next two calls need the real deadline while the video starts.
+   window.setTimeout=(fn,n,...args)=>delay(fn,n===45000&&!window.tracks.length?700:n,...args)
    window.tracks=[]
    Object.defineProperty(MediaDevices.prototype,'getUserMedia',{value:async config=>{
      if(config.audio!==false)throw Error('audio requested')
@@ -60,8 +66,8 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    }
  },process.env.QA_REALTIME==='1')
  await load(page)
- if(cuts||process.env.QA_LIGHT==='1'){
-   await page.check('#calm')
+ if(cuts||software||process.env.QA_LIGHT==='1'){
+   if(!software||cuts)await page.check('#calm')
    await page.locator('#mixer summary').click()
    await page.selectOption('#preset','0.5')
    await page.locator('#mixer summary').click()
@@ -96,7 +102,18 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
  await page.waitForFunction(()=>window.tracks[0]?.readyState==='ended')
  assert.deepEqual(await captureState(),[0,'ended'])
  await page.click('#enter')
- await phase(page,'menu')
+ try{
+   await phase(page,'menu')
+ }catch(error){
+   console.error('Avvio menu',await page.evaluate(()=>({
+     phase:document.body.dataset.phase,
+     notice:document.querySelector('#error').textContent,
+     hint:document.querySelector('#hint').textContent,
+     workers:window.workers,tracks:window.tracks.map(t=>[t.readyState,t.muted]),
+     width:document.querySelector('#world').width
+   })))
+   throw error
+ }
  assert.deepEqual(await captureState(),[1,'ended','live'])
  const show=gestures=>page.evaluate(list=>window.mode=list,gestures)
  const release=async()=>{
@@ -183,12 +200,18 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
            await page.evaluate(()=>window.loss.restoreContext())
            await page.locator('#graphics').waitFor({state:'hidden'})
            await page.waitForTimeout(540)
-           await page.setViewportSize({width:1100,height:620})
+           await page.setViewportSize(landscape)
            await page.locator('#rotate').waitFor({state:'hidden'})
+           // On a software renderer, the first WebGL frame can delay the
+           // video callback. Check the release guard *with the hand back*.
+           const held=()=>document.querySelector('#handL').textContent==='OK' &&
+             document.querySelector('#handR').textContent==='APERTO' &&
+             document.querySelector('#hint').textContent.includes('Riapri')
+           await page.waitForFunction(held)
            await page.waitForTimeout(730)
+           await page.waitForFunction(held)
            await phase(page,'play')
            assert.equal(await page.textContent('#counter'),tally)
-           assert.match(await page.textContent('#hint'),/Riapri/)
            assert.deepEqual(await captureState(),[1,'ended','ended','live'])
            await shot(page,'restored')
            console.log('WebGL ripristinato in verticale. Conferma interrotta, richiesta riapertura, stessa webcam e stesso conteggio.')
@@ -247,7 +270,7 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
      await phase(page,'replay')
      await check('replay')
      console.log(win,dead,'morti, confermato il blocco prima del rilascio')
-     await page.setViewportSize({width:1100,height:620})
+     await page.setViewportSize(landscape)
    }
    await release()
    await show(['no','open'])

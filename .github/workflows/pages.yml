@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  QA_SOFTWARE: "1"
 concurrency:
   group: pages
   cancel-in-progress: false

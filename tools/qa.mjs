@@ -12,7 +12,8 @@ await mkdir(output,{recursive:true})
 const online=process.env.QA_BASE
 const server=online?null:await preview({preview:{port:4488,host:'127.0.0.1',strictPort:true}})
 const url=online||'http://127.0.0.1:4488/okorfuckyou/'
-const browser=await browserType.launch({headless:true,...(engine==='chrome'?{channel:'chrome'}:{executablePath:process.env.QA_ENGINE})})
+const args=process.env.QA_SOFTWARE==='1'&&engine==='chrome'?['--use-angle=swiftshader']:[]
+const browser=await browserType.launch({headless:true,args,...(engine==='chrome'?{channel:'chrome'}:{executablePath:process.env.QA_ENGINE})})
 const errors=[]
 async function pageFor(opts={}){
  const page=await browser.newPage({viewport:{width:1280,height:720},...opts})
