@@ -1,5 +1,12 @@
 # OK OR FUCK YOU
 
+## 1.6.3 · Dopo il verdetto
+
+- Dopo il punto di sutura, la camera si gira verso la persona che hai appena salvato o condannato. Ogni esito ha una recitazione propria. Con Effetti ridotti la camera resta in asse.
+- Nuovo modello dei testimoni e dei superstiti. Palpebre e bocca reagiscono al respiro, le mani si chiudono con tempi diversi e i polsi conservano volume in torsione.
+- Dario lascia la leva evitando il ripiano. Nora resta appesa finché il montacarichi la sostiene. Il circuito di Ivo segue il volto sulla barella, con tubo corrugato, valvole e raccordi mobili.
+- Modelli e suoni delle versioni precedenti restano disponibili per le partite già avviate.
+
 ## 1.4.0 · Ospedale
 
 - Quattordici reparti con soglie condivise, passaggi di quota, volumi di servizio e reazioni diverse alle scelte.

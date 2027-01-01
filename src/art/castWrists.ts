@@ -1,0 +1,148 @@
+import type {BufferGeometry,SkinnedMesh} from 'three'
+
+const {PI,sin,cos}=Math
+const done=new WeakSet<BufferGeometry>()
+// Separate the wrist from the twist of the sleeve. The palm is carried by
+// the hand, the turned-in hem by the forearm. Both enclose the same pivot.
+const wrist=[
+  [-.046,.023,.043,-.004],[-.024,.024,.036,-.001],[-.004,.025,.032,0],
+  [.012,.024,.029,0],[.025,.014,.018,0]
+]
+const hem=[
+  [.878,0,0,13],[.869,.038,.036,45],[.856,.040,.038,89],
+  [.851,.035,.034,93],[.854,.028,.028,48],[.864,.017,.018,21],[.87,0,0,12]
+]
+const lengths=[.064,.079,.086,.079]
+const radii=[.0087,.0098,.0103,.01,.013]
+const span=[0,.114,.23,.342,.478,.596,.711,.825,.936,1]
+const profile=[.78,.923,1,.964,.913,.887,.922,.841,.724,.314]
+const loose=.51
+
+// The open and clenched cross-sections differ by almost half a turn.
+// Interpolate the arc of the centreline and parallel-transport the section
+// rather than shrinking the pad by blending opposite sides of its ellipse.
+// Fade to the exact authored shape before the fingers seat on the rod.
+export const fingerVolume=`
+      if(finger.x<4.5){
+        float handed=sign(position.x);
+        float arc=mix(${loose},3.1,advance);
+        float len=mix(vec4(${lengths.join(',')})[int(finger.x)-1],.0775,advance);
+        float phase=arc*uv.y;
+        vec2 basis=vec2(cos(phase),-handed*sin(phase));
+        vec2 origin=vec2(handed*(.225-.002*advance),.766);
+        vec2 center=origin+vec2(handed*(cos(phase)-1.),-sin(phase))*(len/arc);
+        center.y+=.009*(1.-smoothstep(.0,.143,uv.y));
+        float oldPhase=${loose}*uv.y;
+        float oldLength=vec4(${lengths.join(',')})[int(finger.x)-1];
+        float baseline=handed*(.225+oldLength*(cos(oldPhase)-1.)/${loose});
+        float radiusOffset=(position.x-baseline)/cos(oldPhase);
+        transformed.xy=mix(center+basis*radiusOffset,transformed.xy,smoothstep(.71,1.,advance));
+        vec2 bend=vec2(cos(phase-oldPhase),-handed*sin(phase-oldPhase));
+        vec3 revised=normal;
+        revised.xy=mat2(bend.x,bend.y,-bend.y,bend.x)*normal.xy;
+        transformedNormal=normalMatrix*mat3(boneMatX)*revised;
+      }
+`
+
+/** Call after knuckles(), once for the common body. Keep every authored
+ * vertex, UV seam, grip endpoint and index prefix, independent of head LOD. */
+export function fitWrists(mesh:SkinnedMesh){
+  const g=mesh.geometry
+  if(mesh.name!=='Ward'||done.has(g))return
+  const {position:p,skinIndex,skinWeight,normal,uv,finger,_cloth}=g.attributes
+  const faces=Array.from(g.index!.array)
+  const cap=(ring:number[])=>{
+    // First and last columns are the two coincident UV seam vertices.
+    for(let i=1;i<ring.length-2;i++)faces.push(ring[0],ring[i],ring[i+1])
+  }
+  for(const d of [-1,1]){
+    const suffix=d<0?'R':'L'
+    const hand=mesh.skeleton.bones.findIndex(b=>b.name==='wrist'+suffix)
+    const elbow=mesh.skeleton.bones.findIndex(b=>b.name==='elbow'+suffix)
+    const palm:number[]=[],cuff:number[]=[],digits:number[]=[]
+    for(let k=0;k<p.count;k++){
+      const bone=skinIndex.getX(k)
+      if(bone===hand)(finger.getX(k)>.5?digits:palm).push(k)
+      if(bone===elbow&&_cloth.getX(k)===8)cuff.push(k)
+    }
+    if(palm.length!==9*15||digits.length!==500||cuff.length!==3*24+7*17)
+      throw Error('Sezioni del polso incompatibili con il costume')
+    const morph=g.morphAttributes.position![d<0?0:1]
+    // Sink each root below the web. Keep a little more flesh under the
+    // index and the thenar pad. The metacarpals taper towards the little
+    // finger, avoiding a straight wall across all four proximal joints.
+    for(let j=0;j<4;j++)for(let i=0;i<15;i++){
+      const k=palm[j*15+i],a=(i%14)*PI/7
+      const h=cos(a),u=sin(a)
+      const y=[-.101,-.096,-.087,-.07][j]+(.004*h*h-.002*h)*(1-j/3)
+      const x=[.006,.013,.018,.02][j]*u-d*(.004+.002*Math.abs(h))
+      const z=[.026,.038,.043,.045][j]*h
+      const px=d*.232+x,py=.848+y,pz=.015+z
+      morph.setXYZ(k,morph.getX(k)+p.getX(k)-px,morph.getY(k)+p.getY(k)-py,morph.getZ(k)+p.getZ(k)-pz)
+      p.setXYZ(k,px,py,pz)
+      const slope=[-1.6,-.65,-.27,-.071][j],nz=[.52,.46,.39,.45][j]*h
+      const mag=Math.hypot(u,slope,nz)
+      normal.setXYZ(k,u/mag,slope/mag,nz/mag)
+      _cloth.setY(k,Math.round(123-(3-j)*(5+6*Math.cos(8*a))))
+    }
+    for(let j=0;j<wrist.length;j++){
+      const [y,rx,rz,dx]=wrist[j]
+      for(let i=0;i<15;i++){
+        const k=palm[(j+4)*15+i],a=(i%14)*PI/7
+        p.setXYZ(k,d*(.232+dx)+rx*sin(a),.848+y,.015+rz*cos(a))
+        skinWeight.setXYZW(k,1,0,0,0)
+        const slope=j===4?.94:j===3?.34:j===2?.1:-.13
+        const norm=Math.hypot(sin(a),slope,.81*cos(a))
+        normal.setXYZ(k,sin(a)/norm,slope/norm,.81*cos(a)/norm)
+      }
+    }
+    cap(palm.slice(-15))
+    cap(palm.slice(0,15).reverse())
+    // Reuse the cuff backing as a deep roll. The centre is recessed behind
+    // the carpus even when the sleeve faces the camera head on.
+    for(let j=0;j<hem.length;j++){
+      const [y,rx,rz,tone]=hem[j]
+      const prev=hem[Math.max(0,j-1)],next=hem[Math.min(j+1,hem.length-1)]
+      const radial=prev[0]-next[0],slope=next[1]-prev[1]
+      const mag=Math.hypot(radial,slope)
+      for(let i=0;i<17;i++){
+        const k=cuff[72+j*17+i],a=(i%16)*PI/8
+        const roll=j>0&&j<6?.0014*sin(a*3+d):0
+        p.setXYZ(k,d*.232-rx*cos(a),y+roll,.014+rz*sin(a))
+        normal.setXYZ(k,-radial*cos(a)/mag,slope/mag,radial*sin(a)/mag)
+        _cloth.setY(k,tone)
+      }
+    }
+    for(const [index,k] of digits.entries()){
+      const f=Math.floor(index/100),j=Math.floor(index%100/10)
+      const t=span[j],a=(index%10%9)*2*PI/9,r=radii[f]*profile[j]
+      const thumb=f===4
+      const proximal=Math.max(0,1-t/.143)
+      const web=proximal*proximal*(3-2*proximal)
+      const phase=thumb?.78:loose*t
+      const x=thumb?-.007-.044*t:-.007+.004*web+lengths[f]*(cos(phase)-1)/loose
+      const y=thumb?-.036-.044*t:-.082+.009*web-lengths[f]*sin(phase)/loose
+      const z=thumb?.033+.021*sin(t*2.35)-.010*(1-t)**4:.0206*(f-1.5)*(1+.11*t-.14*web)
+      const px=d*(.232+x)+r*sin(a)*cos(phase)
+      const py=.848+y-d*r*sin(a)*sin(phase)
+      const pz=.015+z+r*cos(a)
+      // Preserve the five calibrated contacts on each full-strength morph.
+      morph.setXYZ(k,morph.getX(k)+p.getX(k)-px,morph.getY(k)+p.getY(k)-py,morph.getZ(k)+p.getZ(k)-pz)
+      p.setXYZ(k,px,py,pz)
+      uv.setXY(k,d>0?uv.getX(k):1-uv.getX(k),t)
+      _cloth.setY(k,Math.round([91,107,125,116,122,127,116,123,128,121][j]-8*Math.abs(cos(a))))
+      const pad=j===9?1.88:j===8?.54:j===7?.13:0
+      const m=Math.hypot(1,pad)
+      normal.setXYZ(k,(sin(a)*cos(phase)-d*pad*sin(phase))/m,
+        (-d*sin(a)*sin(phase)-pad*cos(phase))/m,cos(a)/m)
+    }
+    for(let f=0;f<5;f++){
+      cap(digits.slice(f*100+90,f*100+100))
+      cap(digits.slice(f*100,f*100+10).reverse())
+    }
+    morph.needsUpdate=true
+  }
+  g.setIndex(faces)
+  for(const attr of [p,skinWeight,normal,uv,_cloth])attr.needsUpdate=true
+  done.add(g)
+}

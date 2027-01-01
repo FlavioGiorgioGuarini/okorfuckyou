@@ -4,7 +4,7 @@
  * hand poses. No browser, textures from third parties or external converters.
  * node tools/cast-build.mjs
  */
-import {writeFileSync} from 'node:fs'
+import {mkdirSync,writeFileSync} from 'node:fs'
 import {
   Bone, BufferGeometry, DoubleSide, Float32BufferAttribute, Group,
   MeshStandardMaterial, Skeleton, SkinnedMesh, Uint16BufferAttribute,
@@ -60,9 +60,14 @@ const reset=()=>{
   shapes=Array.from({length:5},()=>[])
 }
 reset()
+// COLOR_0 also travels to non-game glTF viewers. No shader fallback
+// can repair a non-finite value in an accessor on import.
+const reflectance=[0,.63,.54,.24,.13,.043,.41,.83,.4,.77,.3,
+  .42,.17,.035,.37,.76,.088,.47,.47,.081,.29,.12,.037]
 function put(p,u,v,id,ao,w,delta){
   xyz.push(...p)
-  const albedo=[0,.63,.54,.24,.13,.043,.41,.83,.4,.77,.3][id]*ao
+  const albedo=lim(reflectance[id]*ao)
+  if(!Number.isFinite(albedo))throw Error('Colore non valido '+id)
   col.push(albedo,albedo,albedo)
   tone.push(id,Math.round(lim(ao*.5)*255))
   uv.push(u,v)
@@ -101,6 +106,15 @@ function finish(name){
   for(const [a,b] of seams){
     const n=vec().fromBufferAttribute(normal,a).add(vec().fromBufferAttribute(normal,b)).normalize()
     normal.setXYZ(a,...n.toArray());normal.setXYZ(b,...n.toArray())
+  }
+  // At a pole the last UV duplicate may not belong to a non-zero face.
+  // Borrow the normal at the nearest vertex of the same patch.
+  for(let i=0;i<normal.count;i++){
+    if(vec().fromBufferAttribute(normal,i).lengthSq()>.5)continue
+    for(const k of [i-1,i+1,i-2,i+2])if(k>=0&&k<normal.count&&vec().fromBufferAttribute(normal,k).lengthSq()>.5){
+      normal.setXYZ(i,normal.getX(k),normal.getY(k),normal.getZ(k))
+      break
+    }
   }
   if(name==='Ward'){
     geo.morphTargetsRelative=true
@@ -158,34 +172,112 @@ const skull=[
   [1.748,.073,.095,.006],[1.763,.067,.086,.005],[1.778,.053,.07,.004],
   [1.79,.035,.047,.004],[1.795,.001,.005,.004]
 ]
-loft(skull.map(([y,rx,rz,z])=>[y,rx,rz,0,z]),60,skin,'head',(p,a,j,oc)=>{
-  const [x,y]=p, f=max(0,cos(a)),ax=abs(x)
+// Double the number of vertical sections along the continuous mandible,
+// nasal bridge and orbital shelves. Concentrate meridians towards the face.
+const sections=skull.flatMap((p,j)=>{
+  const q=skull[j+1]
+  if(!q)return [p]
+  const u=skull[max(0,j-1)],w=skull[min(j+2,skull.length-1)]
+  return [p,p.map((x,k)=>.5625*(x+q[k])-.0625*(u[k]+w[k]))]
+})
+grid(sections.length,60,(j,angle)=>{
+  const a=angle===2*PI?0:angle-.34*sin(angle)
+  const [y,rx,rz,z]=sections[j]
+  const p=[1.023*rx*sin(a),y,z+rz*cos(a)]
+  const f=max(0,cos(a)),ax=abs(p[0])
   const g=(xx,yy,sx,sy)=>fall(ax-xx,sx)*fall(y-yy,sy)*f
   const orbit=g(.031,1.672,.022,.017),ridge=g(.033,1.697,.036,.012)
   const nose=g(0,1.639,.011,.014),wing=g(.013,1.634,.007,.008)
   const crease=g(.018+.38*(1.63-y),1.615,.006,.026)
-  p[0]*=1.023
-  p[1]-=.004*fall(y-1.566,.03)
-  p[2]+=ridge*.007-orbit*.011+.008*g(.042,1.651,.019,.016)
+  p[0]*=1-.044*fall(y-1.583,.023)+.027*fall(y-1.642,.017)
+  p[1]-=.0021*fall(y-1.566,.03)
+  p[1]+=.0048*fall(y-1.579,.022)*sin(a)**2
+  p[2]+=ridge*.007-orbit*.011+.009*g(.042,1.651,.019,.016)
     +.02*g(0,1.657,.011,.034)+.015*nose+.013*wing-.003*crease+.006*g(.015,1.604,.026,.015)
     +.006*g(.009,1.569,.019,.012)-.004*g(0,1.586,.016,.005)
-  return [p,skin,oc*(.87+.081*f-.57*orbit-.18*crease+.22*ridge-.21*g(0,1.624,.018,.006)),'head']
+    -.004*g(.046,1.61,.017,.024)+.003*g(.003,1.627,.004,.007)
+    +.002*g(.0045,1.615,.003,.009)-.0018*g(.018,1.631,.003,.008)
+    -.0015*g(.001,1.568,.005,.006)
+  return [p,skin,(.955+.045*cos(a))*(.87+.081*f-.47*orbit-.18*crease+.22*ridge-.21*g(0,1.624,.018,.006)),'head']
 })
+// Cast each small surface onto the *actual* front triangles, not a second
+// ellipsoid. All relief and tissue depths below are in millimetres.
+const shell=ix.length
+function surface(x,y){
+  let depth=-Infinity
+  for(let k=0;k<shell;k+=3){
+    const i=3*ix[k],j=3*ix[k+1],h=3*ix[k+2]
+    if(y<min(xyz[i+1],xyz[j+1],xyz[h+1])||y>max(xyz[i+1],xyz[j+1],xyz[h+1]))continue
+    const a=xyz[j]-xyz[i],b=xyz[j+1]-xyz[i+1],c=xyz[h]-xyz[i],d=xyz[h+1]-xyz[i+1]
+    const det=a*d-b*c
+    if(abs(det)<1e-12)continue
+    const u=((x-xyz[i])*d-(y-xyz[i+1])*c)/det,v=(a*(y-xyz[i+1])-b*(x-xyz[i]))/det
+    if(min(u,v,1-u-v)>=-1e-6)depth=max(depth,xyz[i+2]*(1-u-v)+xyz[j+2]*u+xyz[h+2]*v)
+  }
+  if(!Number.isFinite(depth))throw Error('Profilo fuori dal viso '+[x,y])
+  return depth
+}
+function tissue(x,y,mm,id,ao){
+  x*=.001;y*=.001
+  return [[x,y,surface(x,y)+.001*mm],id,ao,'head']
+}
+const upperLid=17,lowerLid=18,eyebrow=19,vermilion=20,nostril=21,oral=22
 for(const d of [-1,1]){
-  bead([d*.077,1.649,.002],[.011,.033,.019],skin,.7,'head')
-  bead([d*.085,1.652,.008],[.005,.018,.008],lips,.67,'head')
-  bead([d*.01,1.63,.118],[.004,.002,.003],skin,.13,'head')
-  bead([d*.03,1.673,.089],[.015,.009,.008],eye,.43,'head',14)
-  bead([d*.028,1.673,.097],[.006,.006,.0016],eye,.042,'head',12)
-  bead([d*.026,1.675,.0987],[.0014,.0014,.0005],eye,1.65,'head',6,4)
-  stitch([[d*.013,1.673,.096,.001],[d*.023,1.678,.099,.003],[d*.036,1.678,.096,.004],[d*.051,1.673,.085,.001]],skin,.57,'head')
-  stitch([[d*.012,1.672,.096,.001],[d*.028,1.667,.097,.002],[d*.04,1.669,.093,.003],[d*.052,1.673,.085,.0004]],skin,.7,'head')
-  stitch([[d*.013,1.689,.106,.002],[d*.026,1.693,.103,.004],[d*.041,1.694,.096,.0035],[d*.059,1.686,.078,.0005]],hair,.84,'head')
+  // An auricle with a curled helix, concha and lobe.
+  grid(10,18,(j,a,u,t)=>{
+    const y=1648-31*cos(a)*t,z=4+sin(a)*t*16-7*t*cos(a)
+    const rim=fall(t-.83,.115),fold=fall(t-.48-.11*sin(a),.106)
+    const x=75+5*rim+3*fold+4*t+2*sin(a)
+    return [[d*x*.001,y*.001,z*.001],skin,.48+.4*rim+.2*fold,'head']
+  })
+  // Upper and lower rims share their opening with the corneal surface.
+  // The margin tightens first at both canthi, then across the pupil.
+  const orbit=(u,v)=>{
+    const s=sin(PI*u)**.76,x=14+33*u
+    const slant=1671.6+1.6*u+.43*sin(2*PI*u)
+    const y=slant+s*(v>0?5.5*v:3.98*v)
+    return [x,y,s]
+  }
+  const arch=(u,v)=>sin(PI*u)**.8*(3.52-1.67*v*v)
+  grid(9,22,(j,a,u,t)=>{
+    const v=t*2-1,[x,y]=orbit(u,v)
+    return tissue(d*x,y,arch(u,v),eye,.88)
+  },false)
+  for(const sign of [-1,1]){
+    grid(7,22,(j,a,u,t)=>{
+      const [x,y,s]=orbit(u,sign),width=sign===1?9.8:8
+      const depth=[1.85,2.38,2.15,1.09,.46,.94,-.12][j]
+      return tissue(d*x,y+sign*t*s*width,depth*s,sign>0?upperLid:lowerLid,
+        [ .47,.91,1.04,.91,.72,.92,.97 ][j])
+    },false)
+  }
+  grid(6,23,(j,a,u,t)=>{
+    const x=12+48*u,k=.25+.75*sin(PI*u)**.45
+    const y=1688+6*sin(PI*(u-.071))-1.85*u+(.5-t)*k*(8.1-4*u)
+    return tissue(d*x,y,.043+1.32*sin(PI*t)*k,eyebrow,.98-.16*t)
+  },false)
+  grid(5,12,(j,a,u,t)=>{
+    const s=sin(PI*u),x=5+11*u
+    return tissue(d*x,1629-.61*u+s*(1.16+4*(t-.5)),.13+.47*sin(PI*t)*s,nostril,.35+.51*t**3)
+  },false)
 }
-for(const i of [-1,0,1]){
-  const y=1.6+i*.003
-  stitch([[-.026,1.598,.101,.001],[-.012,y,.108,.003],[0,y+.001,.11,.004],[.012,y,.108,.003],[.026,1.597,.101,.001]],lips,i===0?.12:i===1?.71:1.27,'head',9)
+// Paired peaks of the upper lip and a lower central tubercle. The oral
+// slit and both margins follow the same asymmetric course at the corners.
+function lipsAt(u,t){
+  const x=2*u-1,w=sin(PI*u)**.78
+  const edge=1598+1.25*w+.69*fall(abs(x)-.27,.22)-.42*x
+  return [x*25,edge+w*t,w]
 }
+grid(4,26,(j,a,u,t)=>{
+  const [x,y,w]=lipsAt(u,2.2*t-1.1)
+  return tissue(x,y,1.05*w,oral,.37)
+},false)
+for(const sign of [-1,1])grid(7,26,(j,a,u,t)=>{
+  const height=sign===1?4.25+1.52*fall(abs(u-.5)-.14,.073):5.7
+  const [x,y,w]=lipsAt(u,sign*(1.1+height*t))
+  return tissue(x,y,w*(1.05*(1-t)+(sign===1?2.45:3.37)*sin(PI*t)**.86),vermilion,
+    (sign===1?.79:1.04)*(.79+.23*sin(PI*t)))
+},false)
 loft([[1.386,.085,.064],[1.466,.065,.057,0,-.004],[1.51,.054,.058,0,-.008],[1.56,.052,.059,0,-.008],[1.607,.058,.068,0,-.005]],17,skin,'cervical',(p,a,j)=>[p,skin,.6-.14*cos(3*a),bind('cervical','head',(j-2)/2)])
 // Gown, padded yoke, split collar and seams. Cloth folds follow the ribcage.
 const torso=[
@@ -197,6 +289,17 @@ const torso=[
   [1.439,.177,.099],[1.459,.137,.089],[1.472,.105,.078],[1.479,.064,.067]
 ]
 const trunk=y=>bind('pelvis','ribcage',(y-1.009)/.226)
+// Raised knit neckline with rolled edges, following the lower cervical
+// vertebra. The facing turns inwards and hides the top of the tunic.
+loft([[1.457,.093,.083,0,-.001,.64],[1.471,.086,.084,0,-.004,.69],
+  [1.476,.081,.078,0,-.005,.94],[1.485,.073,.072,0,-.006,.9],
+  [1.491,.072,.071,0,-.006,1.08],[1.494,.069,.069,0,-.006,.92],
+  [1.491,.061,.061,0,-.006,.57],[1.478,.052,.054,0,-.006,.4]],
+  34,trim,'ribcage',(p,a,j,oc)=>{
+    const edge=sin(a*4+.17)+.36*cos(a*7)
+    p[1]+=.0027*edge-.005*max(0,cos(a))
+    return [p,trim,oc,bind('ribcage','cervical',lim(j/7)*.7)]
+  })
 loft(torso,36,shirt,'ribcage',(p,a,j,oc)=>{
   const [x,y,z]=p
   const side=sin(a), front=cos(a)
@@ -221,7 +324,6 @@ for(const j of [3,6,9,12,15,17,19]){
 for(const d of [-1,1]){
   const n=d<0?'R':'L', upper='upper'+n,elbow='elbow'+n,wrist='wrist'+n
   const thigh='thigh'+n,knee='knee'+n,ankle='ankle'+n
-  stitch([[d*.013,1.369,.127,.005],[d*.039,1.42,.107,.013],[d*.071,1.457,.085,.014],[d*.071,1.49,.045,.009],[d*.065,1.499,0,.006],[d*.042,1.494,-.056,.008],[0,1.491,-.06,.006]],trim,1.17,'ribcage',9)
   // Sleeve, continuous through the elbow with tension at the cuff.
   const arm=[
     [.873,.041,.039,.247,.014,.3],[.877,.05,.043,.247,.014],[.905,.05,.044,.247,.011],
@@ -365,7 +467,16 @@ for(const k of [1,3]){
     const y=.596+v*.767
     return [[(.204-.018*v)*sin(b),y+.008*sin(12*b)*fall(v,.34),(.15+.014*cos(8*v))*cos(b)+.011+.006*cos(7*b)],k===1?leather:linen,1+.12*cos(9*b),trunk(y)]
   },false)
-  for(const d of [-1,1])stitch([[d*.082,1.481,-.064,.014],[d*.088,1.48,.06,.014],[d*.083,1.412,.124,.015],[d*.088,1.31,.154,.014]],k===1?leather:linen,1,'ribcage')
+  // A folded strap with two stitched selvages, curved over the clavicle.
+  const path=[[1.457,-.093],[1.477,-.068],[1.487,-.028],[1.491,.022],
+    [1.476,.081],[1.445,.114],[1.419,.128],[1.393,.136],[1.354,.144],[1.331,.14]]
+  for(const d of [-1,1])grid(path.length,12,(j,a,u,v)=>{
+    const [y,z]=path[j],w=sin(a)
+    const [y0,z0]=path[max(0,j-1)],[y1,z1]=path[min(j+1,path.length-1)]
+    const edge=cos(a)*(.0034+.0013*cos(6*w))/Math.hypot(y1-y0,z1-z0)
+    return [[d*(.089+w*.019+.004*sin(v*5)),y+edge*(z1-z0),z-edge*(y1-y0)],
+      k===1?leather:linen,.87+.27*abs(w)**5,'ribcage']
+  })
   finish('Token'+k)
 }
 loft([[1.191,.062,.075,-.217,-.014],[1.20,.062,.074,-.217,-.014],[1.27,.064,.079,-.204,-.012]],15,linen,'upperR')
@@ -381,7 +492,17 @@ for(const d of [-1,1]){
 }
 stitch([[-.012,1.679,.109,.002],[0,1.683,.116,.003],[.012,1.679,.109,.002]],metal,1.33,'head')
 finish('Token5')
-loft([[1.549,.031,.042,0,.03],[1.565,.057,.076,0,.03],[1.598,.072,.087,0,.031],[1.637,.072,.101,0,.026],[1.643,.069,.102,0,.026]],16,linen,'head')
+// Pressed folds and a malleable bridge keep the nurse's mask clear of
+// the moving mouth and the tip of the nose in three-quarter views.
+grid(17,30,(j,a,u,t)=>{
+  const theta=(u-.5)*3.58
+  const rim=cos(theta),gather=fall(abs(theta)-1.44,.27)
+  const fold=sin(t*6*PI+.17*sin(theta*4))
+  const y=1.542+.109*t+.012*(1-t)*gather-.019*t*(1-rim)
+  const z=.026+(.114+.013*t-.042*(1-t)**4+.0038*fold)*rim
+  const width=.057+.018*t-.022*(1-t)**3+.004*fold
+  return [[width*sin(theta),y,z],linen,.83+.14*fold+.12*(j===0||j===16),'head']
+},false)
 finish('Token6')
 for(const d of [-1,1]){
   stitch([[d*.141,.954,.06,.026],[d*.104,1.243,.115,.035],[d*.101,1.411,.093,.028],[d*.113,1.48,.01,.031],[d*.124,1.411,-.107,.023],[d*.112,.976,-.101,.022]],leather,1.3,j=>trunk(j===0||j===5?.96:1.393))
@@ -400,6 +521,7 @@ grid(7,25,(j,a,u,t)=>{
 },false)
 finish('Token8')
 const buf=await new GLTFExporter().parseAsync(root,{binary:true,trs:true,onlyVisible:false})
-const uri=new URL('../public/art/cast.glb',import.meta.url)
+mkdirSync(new URL('../public/art/v8/',import.meta.url),{recursive:true})
+const uri=new URL('../public/art/v8/cast.glb',import.meta.url)
 writeFileSync(uri,new Uint8Array(buf))
 console.log(uri.pathname,buf.byteLength)

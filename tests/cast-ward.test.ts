@@ -12,7 +12,7 @@ import {RailTravel} from '../src/art/placePlan'
 import {frame} from '../tools/face-scan'
 
 async function fromDisk(){
-  const raw=await readFile(new URL('../public/art/cast.glb',import.meta.url))
+  const raw=await readFile(new URL('../public/art/v8/cast.glb',import.meta.url))
   const {scene}=await new GLTFLoader().parseAsync(Uint8Array.from(raw).buffer,'')
   const cast=new Cast(scene)
   await cast.ready
@@ -117,6 +117,13 @@ test('Nora · la fune termina nella presa e si separa alla recisione',async()=>{
         nearest[d]=Math.min(nearest[d],Math.hypot(tip.x,tip.y))
       }
       assert.ok(nearest.every(r=>r>=.02548&&r<.0277))
+    }
+    for(let i=0;i<136;i++){
+      const s=frame('result',2,0,.52+i/120)
+      const p=wardPose(s,-3.584*(.974+.026*Math.cos(i*.51)))
+      actor.pose(p)
+      assert.equal(p.hold,1)
+      assert.ok(actor.handle.distanceTo(p.target!)<1e-5)
     }
     const fall=wardPose(frame('result',2,5,1.52),-3.584)
     assert.equal(fall.hold,0)

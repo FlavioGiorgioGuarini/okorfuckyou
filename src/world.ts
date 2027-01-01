@@ -20,6 +20,7 @@ import {closureAt,recession,shot,type Closure} from './art/cinema'
 import {Bead} from './art/bead'
 import {Contacts} from './art/contacts'
 import {Assemblies} from './art/assemblies'
+import {witnessLens} from './art/witnessLens'
 import {Cast} from './art/cast'
 import {Alma} from './art/alma'
 import { Aftermath } from './art/aftermath'
@@ -223,6 +224,10 @@ export class World {
     if(cut?.reverse)this.mask.visible=false
     s.eye=cam.position.toArray()
     this.cast.draw(s,cut,cam,this.tunnel.rail)
+    if(witnessLens(s,cam,this.cast.people[s.stage])){
+      s.eye=cam.position.toArray()
+      lens.focus=0
+    }
     if(this.mask.visible)this.mask.look(cam.position)
     this.double.visible=s.event?.kind==='double'||!!cut?.echo
     if(this.double.visible){

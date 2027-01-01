@@ -10,12 +10,28 @@ import {people} from '../src/story'
 import {frame} from '../tools/face-scan'
 
 async function fromDisk(){
-  const raw=await readFile(new URL('../public/art/cast.glb',import.meta.url))
+  const raw=await readFile(new URL('../public/art/v8/cast.glb',import.meta.url))
   const {scene}=await new GLTFLoader().parseAsync(Uint8Array.from(raw).buffer,'')
   const cast=new Cast(scene)
   await cast.ready
   return cast
 }
+
+test('Cast v8 · canali finiti anche senza il materiale del gioco',async()=>{
+  const raw=await readFile(new URL('../public/art/v8/cast.glb',import.meta.url))
+  const {scene,parser}=await new GLTFLoader().parseAsync(Uint8Array.from(raw).buffer,'')
+  const readers=await parser.getDependencies('accessor')
+  for(const [index,accessor] of readers.entries()){
+    if(!accessor.array.every(Number.isFinite))assert.fail('Accessore '+index)
+    const {min,max}=parser.json.accessors[index]
+    for(const bounds of [min,max])if(bounds)assert.ok(bounds.every(Number.isFinite))
+  }
+  const main=scene.getObjectByName('Ward')
+  assert.ok(main&&'geometry' in main)
+  const attrs=(main.geometry as BufferGeometry).attributes
+  assert.ok(attrs._cloth&&attrs.color&&attrs._cloth.count===attrs.color.count)
+  assert.ok(attrs.color.array.every(c=>c>=0&&c<=1))
+})
 
 // Compare the actual silhouette of the clothes in bind space. Exclude
 // body scale, identity, texture, colour, lighting, name and gait.

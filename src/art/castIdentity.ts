@@ -145,69 +145,267 @@ function skullAt(y:number){
   const a=skull[n-1],b=skull[n]
   return a.map((v,k)=>lerp(v,b[k],(y-a[0])/(b[0]-a[0])))
 }
-function coiffure(g:Pattern,id:number){
-  const sleeping=id===3||id===11
-  const capped=id===4||id===5||id===8||id===10
+// A lock has a convex wet side and a narrower return beneath it. Transport
+// its section around the bend, rather than turning a flat card to the eye.
+// v follows the fibres from root to tip. The head bone, draw and material
+// are shared with the actor's existing clothing.
+function lock(g:Pattern,path:R[],tone:number,steps=6,fullness=.37,mat=hair,n=4){
+  const sections=Array.from({length:steps+1},(_,j)=>{
+    const t=j/steps*(path.length-1)
+    const i=min(path.length-2,Math.floor(t)),p=t-i
+    const a=path[max(i-1,0)],b=path[i],c=path[i+1],d=path[min(path.length-1,i+2)]
+    const at=(k:number)=>b[k]+.5*p*(c[k]-a[k]+p*(2*a[k]-5*b[k]+4*c[k]-d[k]+p*(3*(b[k]-c[k])+d[k]-a[k])))
+    return {p:new Vector3(at(0),at(1),at(2)),r:lerp(b[3],c[3],p)}
+  })
+  const seed=sections[1].p
+  let last=new Vector3(seed.x,max(0,seed.y-1.719)*1.17,seed.z-.008).normalize()
+  const profile=sections.map(({p,r},i)=>{
+    const t=sections[min(i+1,steps)].p.clone().sub(sections[max(i-1,0)].p).normalize()
+    const axis=t.clone().cross(last)
+    if(axis.lengthSq()<.0001)axis.crossVectors(t,abs(t.x)<.8?new Vector3(1,0,0):new Vector3(0,0,1))
+    axis.normalize()
+    last=axis.clone().cross(t)
+    return {p,r,axis,norm:last}
+  })
+  g.grid(n,steps,mat,head,(u,v)=>{
+    const {p,r,axis,norm}=profile[Math.round(steps*v)]
+    const a=TAU*(u-.5),f=cos(a)
+    const spread=r*sin(a),rise=r*fullness*f
+    const x=p.x+axis.x*spread+norm.x*rise
+    const y=p.y+axis.y*spread+norm.y*rise
+    const z=p.z+axis.z*spread+norm.z*rise
+    // At the crown a transported section may turn edge-on as the
+    // centreline bends towards the nape. Comb the whole arc around a
+    // convex outer envelope, leaving the tips free below the temple.
+    const d=Math.hypot(x/.085,(y-1.687)/.117,(z-.009)/.106)
+    const blend=clip((y-1.683)/.062)
+    const w=d>1?lerp(1,(1+.067*Math.tanh((d-1)/.067))/d,blend*blend*(3-2*blend)):1
+    return [[x*w,1.687+(y-1.687)*w,.009+(z-.009)*w],
+      tone*(.8+.41*f+.19*sin(4.6*v+tone*8)+.145*v)]
+  })
+}
+
+// The fringe is cut away over the temples. Offset the part, then direct
+// the volume towards the knot, plait or occiput. A separate thinning
+// profile exposes the scalp of the older survivors.
+function hairline(g:Pattern,id:number){
+  const grey=id===3||id===6||id===11
   const long=id===0||id===2||id===7||id===13
-  const depth=long?.017:id===1?.005:id===6?.006:.012
-  if(!capped){
-    g.grid(42,12,id===6||sleeping?silver:hair,head,(u,v)=>{
+  const sweep=id===0?.37:id===2?-.24:id===13?.082:.25*sin(id*2.9)
+  const volume=grey?.006:id===7?.019:long?.011:.008
+  g.grid(long?32:29,9,grey?silver:hair,head,(u,v)=>{
+    const a=TAU*u+sweep*(.49-v)
+    const x=sin(a),z=cos(a),rear=clip(-z*1.25)
+    const edge=sin(a*7+id)+.48*cos(12*a-id)
+    const ear=bell((z-.031)/.319)
+    const thin=grey?1:.27
+    const recess=.029*thin*bell((abs(x)-.615)/.276)*max(0,z)
+    const nape=id===7?.075:id===13?.097:long?.052:.041
+    const low=1.665+.063*max(z,0)+.022*ear-nape*rear+recess+.004*edge+sweep*x*.032
+    const h=lerp(low,1.795,sin(v*PI*.5))
+    const [,rx,rz,cz]=skullAt(h)
+    const ridge=sin(9*a+3.1*v+id)+.65*cos(14*a-4.1*v)
+    const worn=id===3||id===11?clip((.28-z)*4)*(1-clip((h-1.715)*21)):1
+    const width=(volume+.0027*ridge)*(1+.17*x)*clip(v*9)*clip((1-v)*5)
+    const extra=worn*(width+.0045)-.0039
+    const hPart=bell((rx*x-sweep*.071)/.011)*clip((h-1.712)/.045)
+    const side=sin(PI*v)*sweep*.012
+    const crown=1-.977*clip((v-.93)/.07)
+    return [[x*(rx+extra)*crown+side,h+v*(.004+volume)*worn-.004*hPart-.006*(1-worn),
+      cz+z*(rz+extra)*crown-.009*rear*(1-v)],.864+.146*ridge+.09*x-.201*hPart]
+  })
+}
+
+// Short cuts still have a direction at the part, a thin irregular nape
+// and separate blades of hair in front of the ear.
+function crop(g:Pattern,id:number){
+  const silvering=id===6||id===3||id===11,mat=silvering?silver:hair
+  const d=id===12||id===3?-1:1
+  if(id!==3&&id!==11)for(let i=0;i<6;i++){
+    const u=i/5,peak=id===12?.014:id===9?.009:.004
+    const drift=.016*sin(i*3.23+id)
+    const x=d*(.048-.067*u)
+    lock(g,[[d*.022,1.784,.017+.024*u,.005],[x+.013*d,1.77+.009*u+peak,.036+.024*u,.016],
+      [x-.024*d,1.767-.031*u,.071+.024*u,.014],
+      [x-.039*d,1.74-.024*u+drift,.091-.018*u,.00058]],.82+.126*(i%3),5,.44,mat)
+  }
+  for(const sign of D)for(let j=0;j<3;j++){
+    const w=j/2
+    const z=.036-.089*w
+    if(id===3&&j===0)continue
+    lock(g,[[sign*.054,1.735,z,.004],[sign*(.071-.004*w),1.704,z+.006,.0065],
+      [sign*(.075-.008*w),1.676-.021*w,z,.0054],
+      [sign*(.078-.011*w),1.655-.029*w+.009*sin(j+id),z-.007,.00027]],.837+.181*w,4,.288,mat)
+  }
+  for(let i=0;i<5;i++){
+    const x=.023*(i-2)
+    lock(g,[[x,1.708,-.061,.012],[x*.98,1.667,-.078+.011*abs(i-2),.014],
+      [x*.95+d*.007,1.622+.012*sin(17*i+id),-.058+.01*abs(i-2),.0008]],.865+.073*i,3,.38,mat)
+  }
+}
+
+// Front-facing wisps stay to either side of the eye apertures. One loose
+// lock falls in front of the ear, the other is pinned back behind it.
+function temples(g:Pattern,id:number){
+  const sign=id===0||id===7?-1:1
+  for(const d of D){
+    for(let i=0;i<3;i++){
+      const side=d===sign
+      const end=(side?1.586:1.623)+(side?.022:.014)*i+.007*sin(id+d*i)
+      const z=side?.066:.044
+      const x=d*(.072+.0083*i)
+      lock(g,[[d*.053,1.744,.044,.007],[d*(.074+.003*i),1.717,.057-.008*i,.0063-.001*i],
+        [d*(.076+.004*i),1.672,z-.01*i,.0041],
+        [x,lerp(1.671,end,.6),z+.005-.01*i,.0026],
+        [x-d*.008,end,z-.008*i,.00024]],i===0?1.38:.79+.129*i,6,.45)
+    }
+  }
+}
+
+function swept(g:Pattern,id:number){
+  const d=id===0?-1:1,part=id===0?.026:id===2?-.018:.008
+  for(const sign of D)for(let i=0;i<4;i++){
+    const u=i/3
+    const front=sign===d
+    const fall=front?.022:.004
+    const z=.059+.018*u
+    const y=1.766-.024*u
+    const drift=.006*sin(7*i+id)
+    const w=front?.013:.009
+    lock(g,[[part,1.779-.018*u,z-.012,.006],
+      [part+sign*.022,1.778-.024*u+drift,z+.009,w],
+      [sign*(.051-.018*u),y-fall*.47,.081+.022*u,w*.79],
+      [sign*(.079-.024*u),y-.038-fall,.055+.033*u,w*.43],
+      [sign*(.085-.024*u),y-.071-fall+drift,.014+.059*u,.00026]],
+      .94+.17*cos(3.2*i+sign),6,.426)
+  }
+  // Alternate broad masses and narrower flyaways as they turn over the
+  // occiput. A swept style gathers towards the same anchor behind the ear.
+  for(const sign of D)for(let j=0;j<4;j++){
+    const q=j/3
+    const x=sign
+    const end=id===0?1.673:id===2?1.62:1.558
+    lock(g,[[part*.5,1.785,.032-.051*q,.008],
+      [x*(.038-.022*q),1.793+.002*q,.033-.062*q,.014],
+      [x*(.08-.037*q),1.747+.022*q,.014-.088*q,.017],
+      [x*(.082-.033*q),1.698+.028*q,-.035-.054*q,.013],
+      [x*(.019+.019*q),end+.021*q,-.096,.0014]],.966+.229*sin(j*4.3+id+sign),7,.36)
+  }
+  for(const side of D)lock(g,[[side*.049,1.679,-.049,.011],[side*.071,1.65,-.058,.01],
+    [side*.055,1.602,-.065,.007],[side*.027,1.584+.01*side,-.052,.0004]],.963,4,.36)
+}
+
+// Lea coils the collected lengths into a low wet knot, with the pin
+// entering and leaving the volume instead of lying over an oval.
+function chignon(g:Pattern){
+  for(let turn=0;turn<3;turn++){
+    const path:R[]=[]
+    for(let j=0;j<=11;j++){
+      const t=j/11,a=t*TAU*1.14+turn*TAU/3
+      const r=.021+.023*sin(PI*t)
+      const y=1.686+.003*turn+r*sin(a)
+      const z=-.094-.037*sin(PI*t)-.009*cos(3*a)
+      path.push([.008+r*cos(a),y,z,.008+.012*sin(PI*t)])
+    }
+    lock(g,path,.879+turn*.18,13,.881)
+  }
+  for(const sign of D){
+    lock(g,[[.012,1.662,-.1,.005],[sign*.034,1.641,-.106,.004],
+      [sign*.047,1.612,-.082,.0026],[sign*.039,1.58+.017*sign,-.063,.0003]],1.186,5,.46)
+  }
+  g.path([[-.055,1.717,-.128,.002],[.018,1.682,-.127,.0031],[.069,1.659,-.124,.0016]],metal,head,1.57,5)
+  g.ring([-.047,1.714,-.127],.012,.006,.0017,metal,head,1.46,8)
+}
+
+function plait(g:Pattern){
+  // Three alternating passes. Double frequency in depth brings the
+  // outgoing strip over the crossing while the other passes beneath it.
+  for(let j=0;j<3;j++){
+    const path:R[]=[]
+    for(let k=0;k<=24;k++){
+      const t=k/24,a=TAU*(j/3+1.79*t)
+      const w=1-.5*t
+      path.push([.014*t+.0185*w*sin(a),1.682-.153*t,
+        -.082-.048*t-.0124*w*sin(2*a),.0154*w])
+    }
+    lock(g,path,.83+.17*j,24,.785)
+    lock(g,[[.012,1.546,-.124,.006],[.019,1.523,-.131,.007],
+      [.012+(j-1)*.012,1.494+.006*j,-.14,.0003]],.846+.169*j,4,.493)
+  }
+  g.path([[.011,1.548,-.127,.018],[.012,1.537,-.128,.019]],cotton,head,1.34,9)
+}
+
+function waves(g:Pattern){
+  for(let j=-5;j<=5;j++){
+    const x=.017*j,f=abs(j)/5
+    const end=1.535+.024*sin(j*3.59)+.033*f
+    lock(g,[[x*.52,1.758,-.061,.014],[x*.86,1.714,-.101+.034*f,.019],
+      [x+.005*sin(j),1.637,-.102+.032*f,.015],[x+.009*sin(j*1.91),end+.037,-.085+.023*f,.008],
+      [x+.013*cos(j*2.1),end,-.101+.029*f,.00037]],.932+.192*sin(8*j),6,.518)
+  }
+  g.path([[-.092,1.705,.028,.002],[-.086,1.715,-.034,.004]],metal,head,1.5)
+}
+
+function ringlets(g:Pattern){
+  for(let j=0;j<22;j++){
+    const a=TAU*j/22+.12,forward=cos(a)
+    const front=clip((forward-.38)/.61)
+    const y=1.588+.139*front+.029*abs(sin(a))+.017*cos(3.73*j)
+    const path:R[]=[]
+    for(let k=0;k<=9;k++){
+      const t=k/9
+      const curl=TAU*(.972+.263*sin(j*5.2))*t+j*.47
+      const theta=a+(.109+.055*sin(j*4.117))*sin(curl)
+      const arch=sin(PI*t)
+      const r=.056+.043*clip(t*2.91)+.009*cos(curl)
+      const z=(r+.016)*cos(theta)+.008
+      path.push([r*sin(theta),lerp(1.76,y,t)+.008*arch*cos(curl),z,.0005+.01*(1-t)+.011*arch])
+    }
+    lock(g,path,.867+.314*sin(a*12),9,.642)
+  }
+}
+
+function coiffure(g:Pattern,id:number){
+  // The cropped hair under the welder's goggles is calibrated to their
+  // gasket. Keep its silhouette unchanged.
+  if(id===1){
+    const depth=.005
+    g.grid(42,12,hair,head,(u,v)=>{
       const a=u*TAU,x=sin(a),z=cos(a),back=clip(.68-z)
-      // Hair thins above Dario's and Elia's temples. The hairline
-      // starts under the skin, peels off above the lobes and curls back.
-      const recess=(id===1||id===6||sleeping?1:.27)*bell((abs(x)-.635)/.244)*max(0,z)
+      const recess=bell((abs(x)-.635)/.244)*max(0,z)
       const low=1.683+.047*max(0,z)-.06*back+.026*recess+.008*sin(3*a+id)+.004*cos(13*a)
       const h=lerp(low,1.795,v)
       const [,rx,rz,cz]=skullAt(h)
       const roll=sin(21*a+v*1.76)+.54*cos(15*a-v*4.83)
       const mass=(depth+.0022*roll)*(1+.18*x)*clip(v*14)*clip((1-v)*9)
-      const worn=sleeping?clip((.28-z)*4)*(1-clip((h-1.715)*21)):1
-      const drape=.021*longWeight(id)*back*(1-v)
       const top=.29*x*mass
-      const extra=worn*(mass+.005)-.004
-      return [[x*(1.027*rx+extra)+top,h+v*(.005+depth)*worn-drape-.006*(1-worn),
-        cz+z*(rz+extra)-.011*back*longWeight(id)],.96+.157*roll+.13*x]
+      const extra=(mass+.005)-.004
+      return [[x*(1.027*rx+extra)+top,h+v*(.005+depth),cz+z*(rz+extra)],.96+.157*roll+.13*x]
     })
+    return
   }
+  if(id===4||id===5||id===8||id===10){
+    // Wards with covered hair. Keep Vera's surgical cap tucked in.
+    if(id!==8&&id!==10)for(const d of D){
+      const x=d*.081
+      const end=id===5?1.647:id===4?1.584:1.602
+      lock(g,[[d*.053,1.735,.044,.008],[x,1.693,.053,.009],
+        [x,1.661,.046,.006],[x-.009,end+.01*d,.062,.00041]],1.139,5,.36)
+    }
+    return
+  }
+  hairline(g,id)
   if(id===0||id===2||id===13){
-    const d=id===0?-1:1
-    // Loose damp tendrils, tucked on one side only.
-    for(let j=0;j<5;j++){
-      const y=1.593+.015*j
-      g.path([[d*.048,1.757,.063,.008],[d*.072,1.703,.059-.006*j,.012],
-        [d*.084,1.655,.054-.007*j,.007],[d*(.072+.004*j),y,.065-.003*j,.001]],hair,head,.74+j*.091)
-    }
-    if(id===0){
-      g.oval([.016,1.693,-.112],[.063,.055,.057],hair,head,.84,14,9)
-      for(let j=0;j<6;j++){
-        const w=.041-.011*j
-        g.path([[-.024,1.631,-.09,.008],[w-.01,1.665,-.153,.014],[w,1.708,-.164,.012],[.056,1.747,-.109,.005]],hair,head,.71+j*.094)
-      }
-      g.path([[-.05,1.726,-.155,.004],[.065,1.681,-.158,.006],[.081,1.675,-.132,.003]],metal,head,1.48)
-    }else if(id===2){
-      for(let j=0;j<7;j++){
-        const x=.014*sin(j*2.7),y=1.668-.023*j
-        g.oval([x,y,-.101-.005*j],[.028-j*.0018,.032,.026-j*.0017],hair,head,.76+.24*(j%2),8,5)
-      }
-      g.oval([-.008,1.544,-.125],[.022,.012,.02],cotton,head,1.3)
-    }else{
-      for(let j=-5;j<=5;j++){
-        const x=.016*j
-        g.path([[x*.71,1.759,-.067,.012],[x,1.701,-.093,.017],
-          [x,1.606,-.088,.016],[x+.009,1.547+.023*sin(j),-.097,.003]],hair,head,.85+.25*sin(j*5))
-      }
-      g.path([[-.09,1.705,.028,.004],[-.086,1.715,-.034,.005]],metal,head,1.5)
-    }
-  }
-  if(id===7){
-    for(let j=0;j<18;j++){
-      const q=1.09+4.1*j/17
-      g.oval([.077*sin(q),1.661+.021*sin(3*q),.102*cos(q)],
-        [.033,.044+.014*sin(j),.031],hair,head,.73+.079*(j%4),8,5)
-    }
-  }
+    swept(g,id)
+    temples(g,id)
+    if(id===0)chignon(g)
+    if(id===2)plait(g)
+    if(id===13)waves(g)
+  }else if(id===7){
+    ringlets(g)
+    temples(g,id)
+  }else crop(g,id)
 }
-function longWeight(id:number){return id===7||id===2||id===0||id===13?1:0}
 // Safety goggles sit above the eyebrows. Curved gasket, brow strap and
 // two sleeved hinges keep them readable against a wet temple in profile.
 function goggles(g:Pattern){
@@ -223,13 +421,6 @@ function goggles(g:Pattern){
     g.ring([x,1.725,.109],.038,.028,.005,rubber,head)
     g.path([[d*.071,1.724,.103,.006],[d*.081,1.717,.078,.01],[d*.083,1.704,.032,.009]],hide,head)
     g.oval([d*.086,1.716,.072],[.005,.009,.009],metal,head,1.52,7,5)
-    // Moustache and coarse tufts break the lower jaw's smooth silhouette.
-    g.path([[d*.001,1.616,.111,.004],[d*.017,1.614,.109,.007],[d*.032,1.602,.098,.002]],hair,head,.86)
-    for(let i=0;i<6;i++){
-      const u=i*.008
-      g.path([[d*(u+.004),1.583,.106-8*u*u,.006],[d*(u+.005),1.56+.51*u,.096-6*u*u,.008],
-        [d*(u+.002),1.542+.49*u,.086-8*u*u,.001]],i===2?silver:hair,head,.64+.066*i,5)
-    }
   }
   g.path([[-.013,1.726,.116,.005],[0,1.729,.121,.005],[.013,1.726,.116,.005]],metal,head,1.31)
 }
@@ -237,14 +428,34 @@ function goggles(g:Pattern){
 function hat(g:Pattern,id:number){
   const hood=id===10,peak=id===5,chief=id===4
   const cloth=hood?rubber:chief?wool:peak?hide:cotton
+  if(hood){
+    // Lia's hood is cut high over the eyes and hangs past the nape.
+    // The radius depends on physical height, never on distance from
+    // the hem. A low hem must still clear both ears and the parietal.
+    const shell=(u:number,v:number,tuck=0):V=>{
+      const a=TAU*u,x=sin(a),z=cos(a)
+      const cut=clip((z-.24)/.438)
+      const lip=1.526+.188*cut*cut*(3-2*cut)+.0041*sin(6*a)
+      const h=lerp(lip,1.819,1-(1-v)**1.43)
+      const top=max(0,(h-1.7)/.119)
+      const k=Math.sqrt(max(.000017,1-top*top))
+      const neck=clip((1.65-h)/.124)
+      const ripple=neck*(.005*cos(11*a+neck)+.0023*sin(7*a-4*neck))
+      return [x*k*(.097+ripple+.006*neck+tuck),h,
+        .006+z*k*(.114+.01*neck+ripple+tuck)-.01*neck]
+    }
+    g.grid(36,14,cloth,head,(u,v)=>[shell(u,v),.809+.15*v+.094*cos(18*PI*u+3*v)])
+    g.grid(36,3,cloth,head,(u,v)=>[shell(u,.045*v,.0007+.0031*sin(v*PI)),.756+.248*sin(v*PI)])
+    return
+  }
   g.grid(36,12,cloth,head,(u,v)=>{
     const a=u*TAU,x=sin(a),z=cos(a)
     const cap=(chief?.022:peak?.012:.004)*sin(20*a+.52*v)*sin(PI*v)
-    const low=hood?1.531+.178*clip(z*1.72):1.666+.068*max(z,0)-.038*max(-z,0)+.017*x
+    const low=1.666+.068*max(z,0)-.038*max(-z,0)+.017*x
     const radius=sin(PI*.5*(1-v**1.95))
-    const y=lerp(low,hood?1.805:chief?1.843:1.824,v)
-    const width=hood?.088:chief?.119:.102
-    const brim=hood?0:.007*bell((v-.12)/.12)
+    const y=lerp(low,chief?1.843:1.824,v)
+    const width=chief?.119:.102
+    const brim=.007*bell((v-.12)/.12)
     return [[x*(width+cap+brim)*radius,y,.008+z*(.121+brim+cap)*radius],.83+.18*v+.141*cos(16*a)]
   })
   if(peak){
@@ -253,7 +464,7 @@ function hat(g:Pattern,id:number){
       return [[x*.103,1.724-.027*x*x+.016*v,.026+(.079+.079*v)*Math.sqrt(1-x*x)],.73+.33*v]
     })
     g.oval([0,1.821,.008],[.013,.008,.013],metal,head,1.06,9,5)
-  }else if(!hood){
+  }else{
     g.oval([.009,1.636,-.111],[.039,.025,.023],cloth,head)
     for(const d of D){
       g.path([[.009,1.638,-.111,.014],[.031*d,1.561,-.11,.013],[.048*d,1.516+d*.016,-.11,.004]],cloth,head)
@@ -262,20 +473,66 @@ function hat(g:Pattern,id:number){
   }
 }
 
+// Cross-sections of the shoulder seam and its folded facing. Measurements
+// follow the shirt under the coat, before the shoulder slope and skinning.
+// The outer edge (u = 0 or 1) is rolled over, then turns back towards the
+// nape. The lapels share their vertices with the coat all the way up.
+const yoke=[
+  // height, half-width, depth, opening, cuff shade
+  [1.341,.211,.152,.073,.96],
+  [1.379,.218,.143,.081,.97],
+  [1.411,.222,.132,.088,1],
+  [1.435,.204,.123,.087,1.04],
+  [1.455,.171,.112,.081,1.07],
+  [1.472,.132,.102,.069,.94],
+  [1.482,.107,.096,.061,.86],
+  [1.490,.097,.093,.058,.97],
+  [1.493,.091,.087,.057,1.13],
+  [1.488,.087,.082,.057,.69],
+] as const
+function facing(id:number,u:number,row:number,n:number):[V,number]{
+  const [height,span,depth,opening,shade]=yoke[row]
+  const apron=id===3||id===13
+  const raised=id===0||id===1||id===4||id===5||id===7||id===10||id===11||id===14
+  const pitch=clip((row-4)/4)
+  const half=opening+(apron?[.068,.056,.032,.025,.02,.014,.008,.004,.002,.002][row]:
+    id===0?.025*(1-pitch):0)
+  const a=panelArc(u,half/span)
+  const edge=n*min(u,1-u),z=cos(a),x=sin(a)
+  const facing=bell((edge-1)/.84),inside=bell(edge/.62)
+  const ridge=.0035*sin(a*12+height*4)+.0023*sin(a*7-height*7)
+  const fold=(.007*facing-.005*inside+ridge)*(1-.81*pitch)
+  const rx=span+fold
+  const slope=.032*bell((height-1.45)/.079)*bell((abs(rx*x)-.204)/.064)
+  const turn=(raised?.008:-.006)*pitch*(1-.45*max(0,z))
+  const y=height-slope+turn+.0024*sin(a*5)*pitch
+  return [[rx*x,y,(depth+fold)*z],shade+18*ridge+.17*facing-.23*inside]
+}
+// More samples near the opening for the rolled edge. Using the same
+// spacing from hem to neck keeps its highlight continuous in motion.
+function panelArc(u:number,x:number){
+  const t=min(u,1-u)*2
+  const start=Math.asin(x)
+  const a=start+(PI-start)*(.32*t+.68*t**1.46)
+  return u<.5?a:TAU-a
+}
 function collar(g:Pattern,id:number){
-  const rolled=id===0||id===1||id===4||id===5||id===7||id===10||id===11||id===14
-  const textile=id===1||id===4?hide:id===10?rubber:id===8||id===11?cotton:wool
-  const height=rolled?.072:.031
-  // Convex rolled collar with a narrow turned hem, open towards the sternum.
-  g.grid(31,6,textile,rib,(u,v)=>{
-    const a=.27+u*(TAU-.54),z=cos(a)
-    const shoulder=.057*(1-v)+.014*sin(v*PI)
-    const fall=clampFront(z)**4*.089
-    const lobe=bell((abs(sin(a))-.55)/.27)*clampFront(z)
-    const r=.084+shoulder+.016*lobe
-    return [[sin(a)*r,1.43+height*v-fall+.006*sin(6*a)-.011*lobe,
-      z*(.077+.039*(1-v)+.015*sin(v*PI))+.033*clampFront(z)],.68+.46*v-.14*cos(7*a)]
-  })
+  if(!longCoat(id)&&id!==4){
+    const textile=id===1?hide:id===10?rubber:id===11?cotton:wool
+    // On the shorter jackets the facing seats into the shirt at the
+    // clavicles instead of hovering over the chest.
+    g.grid(30,6,textile,torso,(u,v)=>{
+      const row=Math.round(v*6)
+      // Bias-cut neckband tucked into the tunic. End the short facing at
+      // the neckline, leaving the full curve of the deltoid in one cloth.
+      const [p,shade]=facing(id,u,[5,5,6,7,8,9,9][row],30)
+      const curve=.006*Math.cos(u*TAU)-.0025*Math.sin(3*u*TAU)
+      const roll=[.78,.965,1,1.015,1,.963,.852][row]
+      p[0]*=roll;p[2]*=roll
+      p[1]+=curve+[.002,-.006,-.003,.002,.006,.007,-.004][row]
+      return [p,row===0||row===6?.54:shade]
+    })
+  }
   if(id===1||id===4||id===11){
     for(const d of D){
       // The crossed straps close the apron above the lumbar buckle.
@@ -295,7 +552,6 @@ function collar(g:Pattern,id:number){
     g.path([[-.009,1.29,-.163,.003],[.009,1.296,-.163,.003]],rubber,rib)
   }
 }
-function clampFront(z:number){return max(0,z)}
 export function longCoat(id:number){return [0,3,5,6,7,8,9,13,14].includes(id)}
 function outer(g:Pattern,id:number){
   const length=[.237,.035,.118,.292,.081,.104,.083,.301,.265,.103,.023,.099,.063,.17,.025][id]
@@ -305,24 +561,30 @@ function outer(g:Pattern,id:number){
     id===1||id===9?hide:wool
   if(longCoat(id)){
     const cone=.192+role[id][2]*.008
-    const open=(id===3||id===8)?.058:cut?.32:.216
-    // A flared, split outer layer, with fabric bunching over the sacrum.
-    g.grid(32,16,mat,draped?'skirt':torso,(u,v)=>{
-      const a=open+(TAU-2*open)*u,x=sin(a),z=cos(a)
-      const y=lerp(.944-length,1.454,v)
-      const belt=bell((y-1.071)/.124),hem=1-clip((y-.91)/.18),high=clip((y-1.329)/.135)
+    const apron=id===3||id===13
+    const open=apron?.121:id===8?.012:cut?.064:.043
+    g.grid(32,22,mat,draped?'skirt':torso,(u,v)=>{
+      const row=Math.round(v*22)
+      if(row>=13)return facing(id,u,row-13,32)
+      const y=lerp(.944-length,yoke[0][0],row/13)
+      const belt=bell((y-1.071)/.124),hem=1-clip((y-.91)/.18)
+      const chest=clip((y-1.14)/.201)
+      const front=apron?.141:id===0?.098:.073
+      const gap=lerp(open,front,chest**1.4)
+      const a=panelArc(u,gap/(cone+.014-.026*belt)),x=sin(a),z=cos(a)
+      const edge=32*min(u,1-u),lip=bell((edge-1)/.84),binding=bell(edge/.62)
       const pleat=.005*sin(a*16+3*y)+.005*sin(a*8+y*5)+.004*bell((y-1.054)/.11)*sin(75*y+3*x)
       const ease=(draped?.045:.021)*hem+.013+.008*cos(4*a)
-      const rx=cone+ease-.026*belt-.051*high**2+pleat
-      const rz=.142+ease-.026*belt-.042*high**3+pleat
+      const rx=cone+ease-.026*belt+pleat
+      const rz=.142+ease-.026*belt+pleat+.007*lip-.005*binding
       const gather=draped?.031*hem*max(0,z):0
-      return [[rx*x,y+.009*sin(7*a)*hem-.016*high*x*x,rz*z+gather],.93+19*pleat-.183*high-.09*z]
+      return [[rx*x,y+.009*sin(7*a)*hem,rz*z+gather],.93+19*pleat-.09*z+.17*lip-.23*binding]
     })
   }
   if([0,1,2,4,5,6,9,10,11,14].includes(id)){
     const belt=id===11?cotton:id===10?rubber:hide
     const sx=longCoat(id)?.196:id===1||id===4||id===11?.187:.175
-    const sz=longCoat(id)?.149:id===1||id===4||id===11?.14:.127
+    const sz=longCoat(id)?.149:id===2?.145:id===1||id===4||id===11?.14:.127
     g.grid(25,6,belt,torso,(u,v)=>{
       const a=TAU*u,t=sin(a),y=1.022+.044*v+.009*t
       const roll=.012*(1-sin(PI*v)**.47)
@@ -357,18 +619,36 @@ function trade(g:Pattern,id:number){
       }
       break
     case 3:
-      for(let j=0;j<2;j++)g.grid(22,2,cotton,head,(u,v)=>{
-        const a=u*TAU
-        return [[.084*sin(a),1.695+.037*v+.023*sin(a)*(j?1:-1),.01+.104*cos(a)],.72+.29*j]
+      // Separate depths follow the order of the two wraps. Crossing
+      // heights no longer place two layers in the very same plane.
+      for(let j=0;j<2;j++)g.grid(32,4,cotton,head,(u,v)=>{
+        const a=u*TAU,x=sin(a),z=cos(a)
+        const roll=j*.0043+.0011*sin(v*PI)
+        const lift=.022*x*(j?1:-1)+.0018*sin(6*a+v*1.41)
+        return [[(.084+roll)*x,1.696+.037*v+lift,.009+(.106+roll)*z],
+          .68+.193*j+.095*sin(v*PI)+.061*cos(9*a)]
       })
       for(const d of D)g.path([[0,1.335,-.148,.008],[d*.039,1.324,-.166,.01],[d*.056,1.268,-.164,.007]],cotton,rib)
       break
-    case 4:
+    case 4:{
+      // Ada's cape has its own neckline. It stops just outside the
+      // crossed apron straps, with the longer part over her back.
+      const cape=[
+        [1.315,.286,.179,.172],[1.319,.293,.183,.172],
+        [1.364,.294,.176,.162],[1.411,.257,.16,.149],
+        [1.443,.217,.138,.134],[1.463,.175,.119,.121],
+        [1.481,.128,.107,.099],[1.492,.098,.094,.069],
+        [1.486,.088,.085,.064],
+      ]
       g.grid(30,8,hide,torso,(u,v)=>{
-        const a=TAU*u,t=sin(a)
-        return [[(.112+.145*v)*t,1.469-.204*v+.015*cos(a),(.094+.077*v)*cos(a)],.68+.21*cos(10*a)]
+        const [h,r,depth,gap]=cape[Math.round(v*8)]
+        const a=panelArc(u,gap/r),t=sin(a),z=cos(a)
+        const cast=.004*sin(12*a+2*v)+.002*sin(4*a-6*v)
+        const fall=.064*max(0,z)**2*(1-v)+.006*cos(6*a)*(1-v)
+        return [[(r+cast)*t,h+fall,(depth+cast)*z],.76+.15*v+.1*cos(10*a)+8*cast]
       })
       break
+    }
     case 6:
       for(const d of D)for(const y of [.91,.968])
         g.grid(16,3,hide,sleeve(d),(u,v)=>[[d*.233+.056*sin(TAU*u),y+.041*v,.008+.058*cos(TAU*u)],1.12])
@@ -390,9 +670,10 @@ function trade(g:Pattern,id:number){
       }
       break
     case 9:
-      g.path([[.156,1.071,.076,.013],[.111,1.184,.147,.016],[-.058,1.355,.143,.016],
-        [-.103,1.42,.107,.015],[-.128,1.452,.02,.018],[-.114,1.421,-.106,.013],[-.073,1.263,-.149,.014]],rubber,torso)
-      for(let j=0;j<3;j++)g.oval([.072+.019*j,1.235-.021*j,.152],[.021,.013,.012],
+      g.path([[.156,1.061,.102,.013],[.111,1.184,.159,.016],[.045,1.265,.181,.015],
+        [-.058,1.355,.177,.016],[-.103,1.42,.147,.015],[-.128,1.46,.096,.015],
+        [-.128,1.481,.02,.018],[-.114,1.445,-.113,.013],[-.073,1.263,-.169,.014]],rubber,torso)
+      for(let j=0;j<3;j++)g.oval([.072+.019*j,1.235-.021*j,.189-.008*j],[.021,.013,.012],
         j===1?rubber:metal,torso,1.32,7,4)
       for(const d of D){
         g.oval([d*.092,1.654,.003],[.027,.047,.039],rubber,head)
@@ -408,9 +689,6 @@ function trade(g:Pattern,id:number){
         g.path([[d*.094,1.395,-.161,.013],[d*.162,1.404,-.116,.016],[d*.144,1.445,-.022,.013],[d*.091,1.391,.124,.012]],rubber,rib)
         for(const y of [1.184,1.318])g.grid(12,2,rubber,rib,(u,v)=>[[d*.096+.091*sin(TAU*u),y+.026*v,-.15+.096*cos(TAU*u)],1.1])
       }
-      break
-    case 11:
-      for(const d of D)g.path([[d*.051,1.656,.076,.008],[d*.069,1.623,.044,.009],[d*.057,1.591,.063,.01],[d*.039,1.574,.086,.005]],silver,head,.681)
       break
     case 12:
       for(let j=0;j<3;j++)g.grid(17,2,cotton,'upperL',(u,v)=>[[.21+.068*sin(TAU*u),1.174+.03*j+.035*v+.012*sin(TAU*u+j),-.017+.08*cos(TAU*u)],.74+.11*j])

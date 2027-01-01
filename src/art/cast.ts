@@ -2,14 +2,16 @@ import {
   Bone,Group,ShaderMaterial,Skeleton,SkinnedMesh,Vector3,type PerspectiveCamera,type Texture
 } from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {reactionTiming} from '../reactions'
 import type {WorldState} from '../world'
 import type {Shot} from './cinema'
-import {places,type RailTravel} from './placePlan'
+import {gallery,places,type RailTravel} from './placePlan'
 import {Player,ramp,span,wardrobe,type Pose} from './castMotion'
 import {Threshold,fenceX,spindle} from './castSet'
-import {robe,Footfalls,knuckles,fitBeard,tailorWard} from './castLight'
+import {robe,Footfalls,knuckles,tailorWard} from './castLight'
 import {SumpLever,wardPose,filterGrip} from './castBay'
 import {WardSupports} from './castSupport'
+import {fitBeard,trimMoustache} from './castBeard'
 import {tailored} from './castIdentity'
 
 const {PI,sin,min,max,cos}=Math
@@ -133,7 +135,7 @@ export class Cast extends Group{
     this.name='Oltre_la_soglia'
     this.visible=false
     this.add(this.set,this.steps,this.lever,this.supports)
-    const asset=sourceScene?Promise.resolve({scene:sourceScene}):new GLTFLoader().loadAsync(import.meta.env.BASE_URL+'art/cast.glb')
+    const asset=sourceScene?Promise.resolve({scene:sourceScene}):new GLTFLoader().loadAsync(import.meta.env.BASE_URL+'art/v8/cast.glb')
     this.ready=asset.then(({scene})=>{
       const source=scene.getObjectByName('Ward') as SkinnedMesh
       if(!source?.skeleton||source.morphTargetInfluences?.length!==5)throw new Error('Armatura dei superstiti incompleta')
@@ -157,7 +159,11 @@ export class Cast extends Group{
         const outfit:SkinnedMesh[]=[]
         outfit.push(tailored(id,rig,material,source.bindMatrix))
         if(part[6]>=0&&id!==7&&id!==9)outfit.push(attach(mesh('Token'+part[6])))
-        if(id===1||id===11)outfit.push(attach(mesh('Token8')))
+        if(id===1||id===11){
+          const beard=attach(mesh('Token8'))
+          if(id===11)trimMoustache(beard)
+          outfit.push(beard)
+        }
         const actor=new Player(id,attach(source),outfit,tree)
         this.people.push(actor)
         this.add(actor.frame)
@@ -192,7 +198,10 @@ export class Cast extends Group{
     u.flip.value=reverse?-1:1
     u.deck.value=p.floor
     u.grille.value=Number(this.fence)
-    if(this.ward)u.lamp.value.fromArray(places[id].lamp)
+    if(this.ward){
+      const [x,y,z]=places[id].lamp
+      u.lamp.value.set(x+Math.sign(x)*gallery,y,z)
+    }
     else u.lamp.value.set(-5.4,.56,-7.41)
     const seed=wardrobe[id][9]
     const lag=2*PI*(p.travel/wardrobe[id][7]+seed)-.58
@@ -200,7 +209,12 @@ export class Cast extends Group{
     u.silhouette.value.w=p.pace*cos(lag)+.44*(p.flinch??0)
     const blink=(p.t+seed*3.192)%(3.34+seed*.91)
     const close=span(blink,.073,.136,.171,.296)
-    u.expression.value.set(close,p.look+.129*sin(4*p.t+seed),p.dip,p.flinch??.11)
+    const intake=actor.body.morphTargetInfluences![4]
+    const drift=span((p.t+seed*3.71)%5.89,1.31,1.43,1.71,2.13)
+    const listen=span((p.t+seed*3.71)%5.89,3.55,3.64,4.2,4.29)
+    const dart=(drift-.72*listen)*(id%2?1:-1)
+    u.expression.value.set(close,p.look+.37*dart+.042*sin(4*p.t+seed),p.dip,p.flinch??.11)
+    u.effort.value.set(id===3?0:.14*intake,.12+.17*seed,.16*dart,0)
     if(!p.recline&&!p.aerial)this.steps.addSteps(actor,p.opacity,reverse,u.lamp.value)
   }
   draw(s:WorldState,c:Shot|undefined,camera:PerspectiveCamera,rail:RailTravel){
@@ -219,6 +233,26 @@ export class Cast extends Group{
       if(this.lever.visible)this.lever.position.copy(filterGrip(s))
       const pose=wardPose(s,deck)
       this.play(s.stage,pose)
+      const r=s.reaction
+      if(s.phase==='result'&&r&&this.people[s.stage].frame.visible){
+        const {uniforms:u}=this.people[s.stage].body.material as ShaderMaterial
+        const age=r.seconds,rate=wardrobe[s.stage][9]
+        const local=age-reactionTiming(s.stage,r.dead)
+        const still=span(local,.21,.49,.79,1.21)
+        const recoil=span(local,-.012,.11,.29,.74)
+        const eased=s.reduced?.29:1
+        const gasp=(.42+.45*rate)*recoil+(.12+.37*rate)*still
+        const drop=r.dead?span(local,.19,.56,1.8,2.6):0
+        const exhale=r.dead?0:span(local,.33,.62,.81,1.16)
+        u.effort.value.set(s.stage===3?0:
+          eased*(r.dead?gasp+.24*r.breath:.42*gasp+.23*exhale)+.067*r.breath,
+          (.27*recoil+(.42+.68*rate)*exhale+.76*drop)*eased,
+          (.78*recoil+.68*still-.57*drop-.48*exhale)*eased,
+          r.dead?-.26*drop:.39*exhale)
+        const eye=u.expression.value
+        eye.y+=(s.stage%2?-1:1)*(.51*recoil-.41*still)*eased
+        eye.z+=eased*(r.dead?.86*drop:-.33*still)
+      }
       this.supports.draw(s,pose,this.people[s.stage],deck)
       return
     }

@@ -56,6 +56,9 @@ export type Pose={
   opacity:number
   focus?:number
   gesture?:number
+  spare?:number
+  extend?:number
+  tilt?:number
   lateral?:number
   collapse?:number
   flinch?:number
@@ -157,7 +160,7 @@ export class Player {
       -.082*shift+.046*pace*sin(phase+.62)+.016*crossed))
     this.set('cervical',rot(dip*.46+.042+.024*breath,look*.53+.033*crossed,-.043*shift))
     this.set('head',rot(.043+.012*vel(phase)*pace+dip+.017*breath-.032*check*quiet,
-      look+.081*leading*check*quiet,-.064*shift-.028*wave*pace+.027*leading*breath*quiet))
+      look+.081*leading*check*quiet,(p.tilt??0)-.064*shift-.028*wave*pace+.027*leading*breath*quiet))
     this.morph[4]=breath
     for(const d of [-1,1]){
       const n=side(d),i=d<0?0:1,hip='thigh'+n,knee='knee'+n,ankle='ankle'+n
@@ -186,14 +189,16 @@ export class Player {
         -.525+.052*arm*arm+.177*run+.226*forward*run,.018+.208*arm+.157*run))
       let hand=rot(-.079+arm*.26-.63*run,.084*d,-d*.058)
       const ward=p.gesture!==undefined
-      const rise=ward?clamp(p.gesture!*(d===p.lateral?1:.64)+.22*(p.flinch??0)):0
+      const rise=ward?clamp((d===p.lateral?p.gesture!:(p.spare??.64*p.gesture!))+.22*(p.flinch??0)):0
       if(ward){
         // The free hand gathers the collar. Different shoulder and elbow
         // heights keep the negative space and silhouette of each actor.
         const recoil=seed>.5?1:-1
         goal.add(v(-d*rise*(.154+.099*seed),rise*(.524+.075*seed),
           .028+rise*(.19+.037*recoil)+.009*breath))
-        hand=rot(-.25-rise*1.35,d*(.15+.61*rise),-d*(.08+.39*rise))
+        const reach=d===p.lateral?(p.extend??0):0
+        goal.add(v(d*.108*reach,.037*reach,.207*reach))
+        hand=rot(-.25-rise*1.35-.26*reach,d*(.15+.61*rise-.37*reach),-d*(.08+.39*rise))
       }
       if(!p.recline&&!p.aerial){
         // The custodian protects the keys, the welder checks the open
@@ -218,7 +223,7 @@ export class Player {
       }
       // Route the welding sleeve under the tray. A rearward elbow pole
       // would fold the arm across Dario's chin at full grip.
-      const pole:P=ward&&d===1&&this.id===1?[.055,-.661,.42]:
+      const pole:P=ward&&d===1&&this.id===1?[.21,-.89,.02]:
         ward&&d===1&&this.id===2?[.23,-.56,.31]:[d*(.092+.101*grab),-.593,-1]
       const flex=this.hinge('upper'+n,'elbow'+n,'wrist'+n,goal,pole)
       if(grab<1)hand.slerp(new Quaternion().setFromUnitVectors(down,goal.sub(this.joints['elbow'+n].p).normalize()),.51*(1-grab))

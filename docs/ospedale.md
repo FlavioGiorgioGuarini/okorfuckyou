@@ -24,6 +24,14 @@ Le nocche curvano la superficie del guanto lungo archi tangenti alle falangi. Il
 
 Il test in `tests/gloveSkin.test.ts` ordina le facce per altezza, confronta i volumi e cerca attraversamenti tra triangoli che non condividono vertici, incluse le facce complanari. Copre le due mani nelle pose di riposo, palmo, OK e medio, il cambio di segno e la perdita e riacquisizione delle mani. La verifica usa punti di prova e tempi definiti. Una posa arbitraria rilevata con la webcam rimane un caso distinto.
 
+## 1.6.3 · Sguardi e prese
+
+Il GLB in `art/v8/cast.glb` conserva la gerarchia di ossa e le cinque deformazioni del guardaroba. `tools/cast-build.mjs` costruisce superfici distinte per gli archi delle palpebre, il bordo delle labbra, il solco centrale e il padiglione dell’orecchio. Il motore aggiunge barba, abiti, ciocche e accessori e regola l’espressione con il tempo di gioco. Le due estremità della cucitura UV sul naso ricevono lo stesso spostamento. Il modello storico resta in `art/cast.glb`.
+
+Le prese di Dario e Nora usano bersagli del mondo. La rotazione del polso conserva il volume dell’avambraccio. La mano di Nora resta chiusa durante la discesa in sicurezza. Il ramo opposto separa il richiamo del cavo dalla caduta. Il respiratore sulla barella di Ivo segue il cranio a un’estremità e la macchina all’altra.
+
+`witnessLens.ts` sceglie la visuale nel breve intervallo successivo all’accento della reazione. Il cambio resta escluso durante la scelta, la frattura visiva e gli assalti. Con Effetti ridotti le persone si animano nella visuale del corridoio. La camera dei guanti rimane indipendente.
+
 ## Ispezione locale
 
 Con Node 24, dopo l’installazione delle dipendenze, avvia `npm run dev` e apri il percorso `/okorfuckyou/tools/ward-inspect.html`. Questa pagina separata usa il medesimo World e gli stessi shader. Non apre la webcam e resta fuori da dist.

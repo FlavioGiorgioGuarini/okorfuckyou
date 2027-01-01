@@ -4,6 +4,7 @@ import {
 } from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {wardrobe,type Player} from './castMotion'
+import {fitWrists,fingerVolume} from './castWrists'
 import {role,longCoat} from './castIdentity'
 
 const grain=`
@@ -48,7 +49,7 @@ export function tailorWard(ward:SkinnedMesh){
       const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
       const fold=Math.sin(4*y+9*x)*Math.cos(6*z+3*d)
       if(cuff)position.setXYZ(i,d*.232+x*.036,.857+y*.006,.014+z*.035)
-      else position.setXYZ(i,d*.167+x*(.063+.0033*fold),1.378+y*.053+fold*.002,z*(.071+.0041*fold))
+      else position.setXYZ(i,d*(.171-.013*y)+x*(.065+.0023*fold),1.358+y*.058+fold*.002,z*(.056+.0031*fold))
       layer.setXY(i,cuff?8:2,cuff?28:99+17*fold+14*y)
       indices.setX(i,joint)
       weights.setX(i,1)
@@ -65,33 +66,6 @@ export function tailorWard(ward:SkinnedMesh){
   const fitted=mergeGeometries(cloth)
   for(const g of cloth)g.dispose()
   ward.geometry=fitted
-}
-
-/** Remap the seven rows of the short beard to the skull's actual 60-strip
- * loft. The old token cut through the chin in profile. Shared by Dario and
- * Bruno, before either portrait changes the resting jaw in the vertex stage. */
-export function fitBeard(face:SkinnedMesh,token:SkinnedMesh){
-  const src=face.geometry.getAttribute('position'),g=token.geometry
-  const dst=g.getAttribute('position'),uv=g.getAttribute('uv')
-  if(dst.count!==7*26||src.count<23*61)return
-  const ring=(j:number,i:number)=>j*61+(i+60)%60
-  const section=(i:number,y:number)=>{
-    const j=Math.floor(y)
-    return new Vector3().fromBufferAttribute(src,ring(j,i))
-      .lerp(new Vector3().fromBufferAttribute(src,ring(j+1,i)),y-j)
-  }
-  for(let k=0;k<dst.count;k++){
-    const f=uv.getX(k)*2-1,t=uv.getY(k),d=Math.abs(f)
-    const col=f*15.3,i=Math.floor(col)
-    const bottom=.36+6*d**3.8,top=3.444+.71*Math.cos(8*f)**2+7.61*d**2.5
-    const y=bottom+(top-bottom)*t
-    const p=section(i,y).lerp(section(i+1,y),col-i)
-    const a=col*Math.PI/30,r=.0044+.0025*Math.sin(t*Math.PI)+.00085*Math.cos(23*f)
-    dst.setXYZ(k,p.x+Math.sin(a)*r,p.y-.0028*(1-t),p.z+Math.cos(a)*r)
-  }
-  dst.needsUpdate=true
-  g.computeVertexNormals()
-  g.computeBoundingSphere()
 }
 
 /** Additional per-digit coordinates recovered from the original separate
@@ -118,10 +92,11 @@ export function knuckles(mesh:SkinnedMesh){
     }
   }
   g.setAttribute('finger',fingers)
+  if(mesh.name==='Ward')fitWrists(mesh)
 }
 
 const shared=`
-  uniform vec4 form,expression;
+  uniform vec4 form,expression,effort;
   uniform vec3 lamp;
   uniform vec4 silhouette;
   uniform float focus,reveal,flip,identity,deck,grille;
@@ -155,6 +130,7 @@ const vertex=`
         float offset=finger.x>4.5?-.14:.09-.027*finger.x;
         float advance=clamp(f+4.*f*(1.-f)*(-offset+.023-.056*finger.y),0.,1.);
         transformed+=getMorph(gl_VertexID,grip,0).xyz*(advance-f);
+        ${fingerVolume}
       }
     #endif
     if(finger.x< -2.5){
@@ -163,7 +139,9 @@ const vertex=`
     }else if(position.y>1.536){
       float a=abs(rest.x),y=rest.y,z=rest.z;
       float face=smoothstep(.02,.083,z);
-      float side=sign(rest.x);
+      // Vertices on opposite sides of the UV cut can differ by less
+      // than a nanometre. A sign jump would tear the bridge of the nose.
+      float side=smoothstep(-.009,.009,rest.x)*2.-1.;
       float jaw=falloff((y-1.583)/.042);
       float cheek=falloff((y-1.632)/.019)*falloff((a-.049)/.022);
       float bridge=falloff(a/.02)*falloff((y-1.644)/.024);
@@ -175,17 +153,42 @@ const vertex=`
       transformed.x-=side*.0041*cheek*form.y;
       transformed.z+=face*(.008*bridge*form.z-.0049*cheek*form.y+.0031*jaw*form.x);
       transformed.y+=face*(.0017*side*sin(identity+1.)*orbit-.0024*mouth*form.y);
-      transformed.y-=mouth*smoothstep(-.003,.009,1.601-y)*expression.w*.0078;
-      if(abs(_cloth.x-7.)<.1){
-        float pupil=float(_cloth.y<21.||_cloth.y>150.);
-        transformed.x+=pupil*.0028*expression.y;
-        transformed.y-=pupil*.0011*expression.z;
-        transformed.y=mix(transformed.y,1.67,expression.x*.935);
-        transformed.z-=.0061*expression.x;
-      }else{
-        float lid=smoothstep(.08,.095,z)*orbit;
-        transformed.y+=lid*expression.x*(y>1.673?-.0088:.0031);
-        transformed.z+=.0017*lid*expression.x;
+      // Rotate the underside of the jaw during a gasp. Ease the movement
+      // towards the temporal joint. The oral slit and lower lip descend
+      // together, leaving the upper lip anchored to the philtrum.
+      float lower=smoothstep(-.0014,.0014,1.5995-y)*smoothstep(1.54,1.572,y)*face;
+      float open=.0127*effort.x;
+      transformed.y-=open*lower*(.36+.64*falloff(a/.027));
+      transformed.z-=.23*open*lower;
+      transformed.x*=1.+mouth*(.132*form.x+.095*effort.w-.108*effort.x);
+      transformed.z+=face*(.003*mouth*form.z+.0026*bridge*sin(identity));
+      float nasal=falloff((a-.011)/.007)*falloff((y-1.635)/.015);
+      transformed.x+=side*nasal*face*(.0017*effort.x+.0029*form.z);
+      transformed.y+=.0031*form.z*nasal*face;
+      float sideAge=sin(identity*1.715+side*.77);
+      float sideShape=sin(identity*2.383-.38);
+      // A shared displacement field keeps brow, dome and margins in
+      // register. The visible opening is covered from above first.
+      float frown=falloff((a-.025)/.023)*falloff((y-1.691)/.01)*face;
+      float squint=clamp(expression.w,0.,1.);
+      float orb=falloff((a-.032)/.029)*falloff((y-1.673)/.021)*face;
+      float lip=falloff((a-.021)/.011)*falloff((y-1.6)/.008)*face;
+      float chin=falloff((y-1.569)/.024)*face;
+      transformed.x+=side*(orb*(.0028*sideShape-.0012*form.y)+.0023*lip*form.x);
+      transformed.y+=orb*(.0011*sideAge+.0018*sideShape)
+        +(.0042*sideAge-.0021*form.y+.0031*squint+.0052*effort.z)*frown
+        -(.0015+.002*sideShape+.0048*squint)*lip+.0031*chin*sideShape;
+      transformed.z+=face*(.0045*cheek*sideShape+.004*chin*form.z);
+      float seamU=clamp((a-.014)/.033,0.,1.);
+      float delta=y-(1.6716+.0016*seamU+.00043*sin(6.283185*seamU));
+      float closed=clamp(expression.x+.16*squint+.059+.34*effort.y+.044*sideAge,0.,1.);
+      float height=pow(max(0.,sin(3.14159265*seamU)),.76);
+      if(abs(_cloth.x-7.)<.1||abs(_cloth.x-17.5)<.51){
+        float globe=float(_cloth.x<10.);
+        float lid=mix(1.-uv.y,1.,globe);
+        float edge=mix(_cloth.x<17.5?.0055:-.00398,delta/max(height,.00001),globe);
+        transformed.y-=closed*height*lid*(edge+.0011);
+        transformed.z+=height*closed*lid*mix(.00163,-.0023,globe);
       }
     }
     // Upper-back curvature, a fuller thorax or a narrow waist change
@@ -210,7 +213,7 @@ const vertex=`
     }
     if(abs(_cloth.x-11.)<.1||abs(_cloth.x-15.)<.1||abs(_cloth.x-4.)<.1){
       float tail=(1.-smoothstep(.59,.955,rest.y))*smoothstep(.27,.58,rest.y);
-      transformed.z+=tail*(.022*silhouette.w+.017*silhouette.z*sign(rest.x));
+      transformed.z+=tail*(.022*silhouette.w+.017*silhouette.z*(2.*smoothstep(-.016,.016,rest.x)-1.));
       transformed.x+=.011*tail*silhouette.z;
     }
     #include <skinning_vertex>
@@ -247,13 +250,15 @@ const fragment=`
     vec3 L=normalize(lamp-world);
     vec3 back=normalize(vec3(-.6-world.x,2.2-world.y,-flip*18.-world.z));
     float face=material(1.),leather=material(4.),steel=material(6.),hair=material(5.);
-    float eye=material(7.),skin=face+material(10.);
+    float eye=material(7.),lid=material(17.)+material(18.),brows=material(19.);
+    float labial=material(20.),skin=face+material(10.)+lid+brows+labial+material(21.)+material(22.);
     float wool=material(11.),harness=material(12.),lens=material(13.),grey=material(14.);
     float canvas=material(15.),gum=material(16.);
     float textile=material(2.)+material(3.)+material(8.)+material(9.);
     float diffuse=face*.487+material(2.)*albedo.x+material(3.)*albedo.y+leather*.166+
       hair*albedo.z+steel*.365+eye*.7+material(8.)*(1.-albedo.x*.83)+material(9.)*.8+material(10.)*.24;
     diffuse+=wool*(.165+.392*albedo.x)+harness*.213+lens*.034+grey*.37+canvas*.766+gum*.088;
+    diffuse+=.473*lid+.302*labial+.124*material(21.)+.037*material(22.);
     float occlusion=layer.y/127.;
     vec2 local=vec2(tex.x,rest.y);
     float wet=1.-smoothstep(.05,.35,rest.y-.08*noise(local*vec2(7.,18.)));
@@ -290,7 +295,7 @@ const fragment=`
       // Millimetres in the neutral head keep lid folds and pores anchored
       // to the face through eyelid closure, yaw and grimace.
       vec2 p=vec2(abs(rest.x),rest.y-1.673)*1000.;
-      float x=p.x,y=p.y,side=sign(rest.x),age=form.y;
+      float x=p.x,y=p.y,side=smoothstep(-.006,.006,rest.x)*2.-1.,age=form.y;
       float front=smoothstep(.019,.084,rest.z);
       float left=side*sin(identity+.9);
       float stepMM=max(length(fwidth(rest))*1000.,.24);
@@ -298,10 +303,13 @@ const fragment=`
       vec2 skull=vec2(atan(rest.x,rest.z-.012)*.146+.5,(rest.y-1.545)*3.58+.03);
       vec3 pores=texture2D(derma,clamp(skull,.01,.99)).rgb;
       float balance=mix(0.,pores.b-.5,mapped);
-      float ageSpot=noise(rest.xy*132.+rest.z*39.+identity)-.5;
-      float mottled=noise(43.*rest.zy+rest.x*62.+identity)-.5;
-      float mid=noise(391.*rest.xy+rest.z*144.+identity)-.5;
-      float grain=noise(1451.*rest.xy+rest.z*371.+identity)-.5;
+      // Measure surface distance around the cheeks. Projecting z onto both
+      // planar axes stretches the high frequencies at three-quarter views.
+      vec2 poreUV=vec2(atan(rest.x,rest.z-.012)*.084,rest.y);
+      float ageSpot=noise(poreUV*vec2(138.,128.)+identity)-.5;
+      float mottled=noise(poreUV*vec2(59.,47.)+identity)-.5;
+      float mid=(noise(391.*poreUV+identity)-.5)*(1.-smoothstep(.85,3.8,stepMM));
+      float grain=(noise(1451.*poreUV+identity)-.5)*(1.-smoothstep(.32,1.43,stepMM));
       float socket=oval(p-vec2(31.,-1.),vec2(25.,17.));
       float brow=oval(p-vec2(33.+left,15.),vec2(28.,6.));
       float fold=falloff((x-17.+.46*(y+42.)+mottled)/(.97*soft+age))*falloff((y+54.)/16.);
@@ -323,30 +331,57 @@ const fragment=`
         (1.-smoothstep(1.75,1.788,rest.y-.021*(1.-front)));
       float vein=falloff((x-55.+5.2*sin(y*.116+identity)+ageSpot*2.)/1.04)*falloff((y-32.)/24.);
       float spots=max(0.,ageSpot-.134)*age;
-      float shade=.61*socket+.34*bag+.47*socketLip+.48*crease+.57*nose+.29*smudge+.35*trace
+      float shade=.67*socket+.28*bag+.29*socketLip+.24*crease+.38*nose+.22*smudge+.28*trace
         +age*(.49*fold+.36*cleft+.39*hollow+.32*forehead+.27*temples+.28*vein)+.22*moustache;
       float abrasion=age*form.w*dent*max(0.,side);
-      float reflectance=.96+.38*balance+.32*ageSpot+.31*mottled+.39*mid+.32*grain-.84*spots-.19*stubble*form.w;
+      float reflectance=1.+.27*balance+.18*ageSpot+.16*mottled+.22*mid+.26*grain-.68*spots-.19*stubble*form.w;
       reflectance*=1.-scalpAge*(.18+.47*grain+.28*mid);
       reflectance*=1.-min(.79,front*(shade+.41*abrasion));
       float glisten=front*(.38*nose+.66*crease+.16*brow+.46*abrasion+.91*trace);
       if(eye>.5){
-        float iris=smoothstep(.12,.22,occlusion);
-        float highlight=step(1.18,occlusion);
-        float spokes=.5+.5*cos(31.*atan(y,x-28.)+7.*mid);
-        float ring=falloff((length(p-vec2(28.,0.))-4.)/1.39);
-        diffuse=mix(.015+ring*(.123+.14*spokes),.44,iris);
-        occlusion=mix(.25,.68,iris)*(1.-.78*expression.x);
-        reflected=highlight*(1.-expression.x)*(.13+.34*max(0.,dot(N,L)));
-        polish=.093;
+        // The glint belongs to the wet dome. The pupil follows the
+        // direction of attention, independently of the lid opening.
+        vec2 look=vec2(29.8+side*(2.45*clamp(expression.y,-1.,1.)+.48*left),-.56-1.9*expression.z);
+        vec2 pupil=p-look;
+        float r=length(pupil);
+        float iris=1.-smoothstep(5.72-.57*soft,6.17+.57*soft,r);
+        float fibre=.5+.5*cos(31.*atan(pupil.y,pupil.x)+7.*mid);
+        float ring=falloff((r-3.85)/1.32);
+        float coat=.247+.065*mottled-.09*abs(tex.x-.47);
+        diffuse=mix(coat,.045+ring*(.094+.062*fibre+.04*left),iris);
+        diffuse*=mix(.12,1.,smoothstep(1.78,2.77,r));
+        occlusion=(.6+.16*(1.-tex.y))*(1.-.94*expression.x);
+        float spark=oval(pupil-vec2(side*1.5,1.76),vec2(.68,.56)*soft);
+        reflected=spark*(1.-expression.x)*(.42+.21*max(0.,dot(N,L)));
+        polish=.036;
+      }else if(brows>.5){
+        float along=tex.x,across=tex.y;
+        float hairline=noise(vec2(96.*along-7.*across,across*4.2)+identity);
+        float taper=smoothstep(.03,.21,along)*(1.-smoothstep(.72,.99,along));
+        float tuft=smoothstep(.085,.29,min(across,1.-across)+.25*(hairline-.44))*taper;
+        diffuse=.36*(1.-(.56+.36*hairline)*tuft-.29*taper);
+        diffuse=max(diffuse,.043+.063*hairline);
+        polish=.007;
       }else{
         diffuse*=max(.15,reflectance);
         vec3 dx=dFdx(world),dy=dFdy(world);
         vec2 tx=dFdx(skull),ty=dFdy(skull);
         vec3 U=normalize(dx*ty.y-dy*tx.y+vec3(.000000001,0.,0.));
         vec3 W=normalize(dy*tx.x-dx*ty.x+vec3(0.,.000000001,0.));
-        N=normalize(N+mapped*.57*((pores.r-.5)*U-(pores.g-.5)*W)+.098*(grain*U-mid*W));
+        N=normalize(N+mapped*.39*((pores.r-.5)*U-(pores.g-.5)*W)+.051*(grain*U-mid*W));
         polish=mix(.012,.19,glisten)+.055*material(10.);
+        if(lid>.5){
+          float rim=falloff(tex.y/.092);
+          diffuse=mix(diffuse,.086,rim*material(17.));
+          diffuse*=1.-.29*falloff((tex.y-.62)/.12);
+          polish+=.067*rim;
+        }
+        if(labial>.5){
+          float furrow=noise(vec2(94.*tex.x,6.*tex.y)+identity);
+          diffuse*=.77+.39*furrow;
+          polish+=.062*falloff((tex.y-.36)/.27);
+        }
+        if(material(22.)>.5)polish=0.;
       }
     }else if(digit.x>.1||skin>.5){
       float fold=falloff((digit.y-.33)/.038)+falloff((digit.y-.68)/.036);
@@ -391,6 +426,18 @@ const fragment=`
         if(beard>.5&&tex.y>.816+strand*.21)discard;
       }
     }
+    // Cloth absorbs water unevenly. Vertical runs and contact shadows
+    // under the throat and the inside sleeves stay in bind space.
+    float fibres=clamp(textile+wool+harness+canvas+leather,0.,1.);
+    if(fibres>.5){
+      vec2 fibreUV=vec2(tex.x*1.14,rest.y);
+      float streak=noise(fibreUV*vec2(80.,7.)+identity);
+      float tide=1.-smoothstep(.97,1.39,rest.y-.16*streak);
+      float pit=falloff((abs(rest.x)-.173)/.046)*falloff((rest.y-1.31)/.089);
+      float under=falloff(rest.x/.11)*falloff((rest.y-1.463)/.067);
+      diffuse*=.77-.17*tide-.17*pit-.32*under+.22*(streak-.5)+.086*fleck;
+      polish*=.37+.79*tide;
+    }
     diffuse*=1.-.31*wet;
     float enamel=1.+steel*2.+eye+lens*2.;
     float broad=clamp(.17+.86*dot(N,L),0.,1.);
@@ -405,10 +452,26 @@ const fragment=`
     float exitLight=max(0.,dot(N,back));
     float edgeLight=exitLight*(.119+.36*rim)+.026*headlight;
     float floorShade=.52+.48*smoothstep(.012,.277,world.y-deck);
-    float lit=occlusion*diffuse*(bounce+key+edgeLight+.12+.069*headlight);
+    float spill=.055*max(0.,dot(N,normalize(vec3(-.25,-.11,flip))))*skin;
+    float lit=occlusion*diffuse*(bounce+key+edgeLight+.12+.069*headlight+spill);
     lit+=polish*(lampGlow+nape*.71)+reflected;
     lit+=lens*(.018+.52*pow(1.-clamp(dot(N,V),0.,1.),3.)+.31*falloff((N.y-.36)/.172));
     lit+=.07*grey*rear;
+    float tissue=clamp(skin+eye+brows,0.,1.);
+    float temple=falloff((rest.y-1.715)/.049)*smoothstep(.032,.09,abs(rest.x));
+    float cheek=falloff((rest.y-1.625)/.026)*smoothstep(.033,.07,abs(rest.x));
+    float pool=.5+.5*dot(N,normalize(vec3(.82,.05,.14)));
+    float fill=clamp(dot(N,normalize(lamp-world)),0.,1.);
+    // The occluded side of the face is lit mostly by the low water.
+    // Preserve the key across the bridge, with a much darker falloff
+    // under the cheekbones, the hairline and the collar.
+    lit*=1.-tissue*(.5-.24*fill+.17*temple+.12*cheek);
+    lit+=.017*pow(1.-clamp(dot(N,V),0.,1.),2.)*skin;
+    lit*=1.-.19*fibres-.074*(1.-pool)*fibres;
+    float shadeNeck=falloff((rest.y-1.476)/.045)*falloff(rest.x/.099);
+    lit*=1.-.33*shadeNeck;
+    lit*=1.-.21*falloff((rest.y-1.542)/.046)*skin;
+    if(eye>.5)lit*=.91;
     lit+=rim*(.014+.29*exitLight)*(.25+.75*occlusion);
     float fog=smoothstep(8.,23.,distance(cameraPosition,world));
     lit=mix(floorShade*lit,.278,fog*.58);
@@ -420,7 +483,7 @@ export function robe(id:number){
   return new ShaderMaterial({
     vertexShader:vertex,fragmentShader:fragment,side:DoubleSide,transparent:true,forceSinglePass:true,
     uniforms:{albedo:{value:new Vector3(shirt,trousers,hair)},focus:{value:0},flip:{value:1},reveal:{value:1},identity:{value:id*.773},
-      form:{value:new Vector4(...portraits[id])},expression:{value:new Vector4()},
+      form:{value:new Vector4(...portraits[id])},expression:{value:new Vector4()},effort:{value:new Vector4()},
       silhouette:{value:new Vector4(role[id][2],Number(longCoat(id)),0,0)},
       derma:{value:null},mapped:{value:0},lamp:{value:new Vector3(-5.4,.56,-7.41)},deck:{value:-3.584},grille:{value:0}}
   })

@@ -57,6 +57,27 @@ const blocking=[
  [ .47,.129,.85,.23,.23,.41]
 ] as const
 
+// Countermovements through the shoulder and the neck after contact.
+// Each pair is authored for release and loss, respectively. Timing of
+// the peak, head turn, nod, tilt, leading arm, spare arm and extension.
+// A zero on the brace arm leaves the physical constraints in charge.
+const responses=[
+  [[.68,-.46,.24,-.11,.63,.03,.1],[.48,.61,-.49,.18,.58,.09,.63]], // key
+  [[.98,.49,.25,.13,.19,.56,0],[.44,0,0,0,0,0,0]], // valve
+  [[.73,-.51,-.24,.19,0,.29,0],[.62,-.52,.25,-.2,0,.33,0]], // cable
+  [[.8,.26,.06,.12,.02,.22,.21],[.41,-.37,-.074,.12,.324,-.08,.67]], // bellows
+  [[.76,.49,.32,.17,-.22,.08,.56],[.62,-.92,-.55,-.16,.47,.23,.09]],
+  [[.87,-.47,.12,-.2,.43,-.11,.23],[.56,.54,-.22,.28,.13,.58,.42]],
+  [[.67,-.17,-.29,-.13,.14,.32,.81],[.4,.74,-.64,.13,.12,.38,.76]],
+  [[.89,.59,.19,.09,-.22,.31,.05],[.45,-.66,-.2,.33,.49,0,.21]],
+  [[.63,-.52,.35,.15,-.31,.15,.36],[.69,.67,-.66,-.22,.47,.26,.74]],
+  [[.93,-.33,.02,.16,.25,-.13,.3],[.37,.64,-.52,-.14,.28,.27,.12]],
+  [[.82,.33,-.36,-.09,.41,.26,.47],[.59,-.76,-.77,.12,.59,.18,.62]],
+  [[.8,-.4,.11,-.13,-.31,.04,.05],[.42,.51,-.28,.19,.16,-.32,.08]],
+  [[.91,.37,.22,.22,-.48,.27,.56],[.54,-.57,-.3,-.25,.54,-.19,.47]],
+  [[.74,-.14,-.17,-.18,.08,-.32,.63],[.34,.4,-.54,-.02,.57,.18,.86]]
+] as const
+
 /** The witness on the outboard side of the footway remains bound to the
  * deck. The appliance slides into place before the hand closes on it. */
 export function wardPose(s:WorldState,deck:number):Pose{
@@ -83,7 +104,7 @@ export function wardPose(s:WorldState,deck:number):Pose{
   const hold=id===1?(result?1-ramp(u,dead?-.08:.19,dead?.21:.73):ramp(age,.78,1.34)):0
   const action=mix(hand,.19,fall)+.17*alert-.094*relief
   const pose:Pose={
-    t,x:side*(id===1?2.384:id===2?2.534:2.869+.088*seed),floor:deck,z:id===1?-5.43:-5.68-.24*seed,
+    t,x:side*(id===1?2.17:id===2?2.534:2.869+.088*seed),floor:deck,z:id===1?-5.29:-5.68-.24*seed,
     yaw:id===1?.06:-side*(.097+.14*seed),travel:0,pace:0,brace,shift,
     dip:bow-.14*listen-.24*relief+.62*fall-.16*alert*calm+.09*tremor,
     lean:.042+.034*seed+.41*fall+.054*relief-.23*force*alert*calm,
@@ -93,10 +114,10 @@ export function wardPose(s:WorldState,deck:number):Pose{
     gesture:action,lateral:side,collapse:drop*fall,flinch:alert*calm,breath:1+.16*cos(t+seed),quiet:calm
   }
   if(id===1&&dead){
-    // The current flattens his shoulder under the flange before the knees
-    // give out. No second approach, no residual pull on the freed grip.
+    // The wash throws his upper body inboard as the last finger
+    // releases. His goggles must clear both the lip and the bracket.
     const hit=span(u,-.047,.212,.34,1.169)
-    pose.x+=.26*hit
+    pose.x-=.244*span(u,.025,.259,.63,1.16)
     pose.z+=.128*hit
     pose.lean!-=.134*hit
     pose.dip+=.215*hit
@@ -107,7 +128,9 @@ export function wardPose(s:WorldState,deck:number):Pose{
     const lift=1-ramp(u,dead?.027:.31,dead?.56:1.26)
     pose.floor=deck+lift*(.438+.032*sin(t*1.72))
     pose.aerial=lift
-    pose.hold=lift
+    // On rescue the winch still carries her weight until her heels meet
+    // the sill. On the other branch she lets go as the handle kicks up.
+    pose.hold=1-ramp(u,dead?-.088:1.156,dead?.056:1.477)
     pose.target=new Vector3(2.779,pose.floor+3.214,-5.534)
     pose.look=.239-.62*relief
     pose.dip=.109+.32*fall
@@ -123,9 +146,21 @@ export function wardPose(s:WorldState,deck:number):Pose{
     pose.dip=(drawer?.76:.476)+.083*sin(3*t)-.43*fall+.061*alert
     pose.lean=drawer?.095:.117
     pose.look=-.192+.34*relief+.21*listen
-    pose.gesture=drawer?.83-.38*fall:.38+.24*alert
+    pose.gesture=drawer?.83-.38*fall:.38+.107*alert
     pose.collapse=.017*fall
     pose.shift=.098*shift
+  }
+  if(result){
+    const [peak,turn,nod,tilt,lead,spare,extend]=responses[id][dead?1:0]
+    const start=id===1&&!dead?.73:.051
+    const attack=span(u,start,peak,peak+.093,peak+(dead?.66:.87))*calm
+    const follow=span(u,start+.061,peak+.156,peak+.26,peak+.92)*calm
+    pose.look+=turn*attack*side
+    pose.dip+=nod*follow
+    pose.tilt=side*tilt*follow
+    pose.spare=pose.gesture!*.64+spare*follow
+    pose.gesture!+=lead*attack
+    pose.extend=extend*attack
   }
   return pose
 }

@@ -7,6 +7,7 @@ import type {WorldState} from '../world'
 import type {Player,Pose} from './castMotion'
 import {ramp,wardrobe} from './castMotion'
 import {reactionTiming} from '../reactions'
+import {ventilator,Ventilation} from './castBreather'
 
 const up=new Vector3(0,1,0)
 const v=(x=0,y=0,z=0)=>new Vector3(x,y,z)
@@ -60,12 +61,7 @@ function fixture(id:3|11,base:boolean){
       // The ventilator sits on its own rail off the mattress, with
       // valves on the outward side and the hose terminating at Ivo's lips.
       append(rod(v(-.441,1.411,-2.36),v(-.441,1.769,-2.36),.022),.271)
-      box(-.369,1.738,-2.43,.252,.047,.301,.084)
-      box(-.369,1.907,-2.43,.235,.355,.281,.187)
-      append(rod(v(-.369,1.911,-2.293),v(-.369,1.911,-2.24),.036),.342)
-      for(let j=0;j<5;j++)box(-.49,1.831+.034*j,-2.433,.013,.017,.127,.013)
-      box(-.369,1.967,-2.276,.173,.123,.039,.043)
-      for(let j=0;j<3;j++)box(-.43+j*.054,1.834,-2.274,.026,.032,.019,.61)
+      ventilator(append)
     }
   }else{
     box(0,.923,-.153,.609,1.96,.053,.155)
@@ -124,11 +120,14 @@ export class WardSupports extends Group {
   private readonly cable=line()
   private readonly yoke=line()
   private readonly rack=[fixture(3,true),fixture(3,false),fixture(11,true),fixture(11,false)]
-  private readonly hose=Array.from({length:7},line)
+  private readonly hose=new Ventilation()
   constructor(){
     super()
     this.visible=false
-    this.add(this.cable,this.yoke,...this.rack,...this.hose)
+    // Black braid against the blown-out end of the lift shaft.
+    this.cable.material.color.setHex(0x282828)
+    this.cable.material.roughness=.87
+    this.add(this.cable,this.yoke,...this.rack,this.hose)
   }
   draw(s:WorldState,p:Pose,actor:Player,deck:number){
     const id=s.stage
@@ -142,7 +141,7 @@ export class WardSupports extends Group {
       eye.y+=1.46*offset
       const joint=eye.clone().add(v(0,0,-.131))
       this.cable.visible=this.yoke.visible=true
-      span(this.cable,joint,v(2.824,8.52,-5.623),.019)
+      span(this.cable,joint,v(2.824,8.52,-5.623),.022)
       span(this.yoke,eye.clone().add(v(0,0,-.153)),eye.clone().add(v(0,0,.136)),.02548)
       return
     }
@@ -153,21 +152,6 @@ export class WardSupports extends Group {
     tray.position.copy(actor.frame.position)
     tray.quaternion.copy(actor.frame.quaternion)
     tray.scale.set(wardrobe[id][0]*wardrobe[id][1],wardrobe[id][0],wardrobe[id][0])
-    if(id===3){
-      const head=actor.joints.head
-      const end=v(0,.044,.094).applyQuaternion(head.q).add(head.p)
-        .multiply(actor.frame.scale).applyQuaternion(actor.frame.quaternion).add(actor.frame.position)
-      const start=v(-.369,1.907,-2.27).add(base.position)
-      let last=start
-      this.hose.forEach((h,i)=>{
-        const k=(i+1)/this.hose.length
-        const point=start.clone().lerp(end,k)
-        point.y+=.157*Math.sin(k*Math.PI)
-        point.z+=.194*Math.sin(k*Math.PI)
-        h.visible=true
-        span(h,last,point,.016)
-        last=point
-      })
-    }
+    if(id===3)this.hose.draw(actor,s,base.position,p.flinch??0)
   }
 }
