@@ -118,3 +118,16 @@ test('La priorità di acquisizione interviene solo con pressione, si esaurisce e
   assert.equal(view.lead,0)
   assert.equal(view.yieldToCamera(7000),false)
 })
+
+test('un campione scaduto non riattiva il lavoro 3D nel mezzo della finestra di ripresa',()=>{
+  const view=new Presentation()
+  view.measure(100,260)
+  view.sample(250,280,true)
+  view.sample(470,470,false)
+  assert.ok(view.yieldToCamera(476))
+  assert.ok(view.yieldToCamera(810))
+  assert.ok(!view.yieldToCamera(1071))
+  view.sample(1300,1310,true)
+  view.release()
+  assert.ok(!view.yieldToCamera(1350))
+})

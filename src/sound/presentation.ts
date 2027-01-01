@@ -12,10 +12,11 @@ export class Presentation {
   private quietUntil=0
   private windowEnd=0
   private refreshBy=0
+  private reserveUntil=0
 
   reset(){
     this.interval=this.cost=this.lastFrame=this.lastInput=0
-    this.criticalUntil=this.quietUntil=this.congestedUntil=this.windowEnd=this.refreshBy=0
+    this.criticalUntil=this.quietUntil=this.congestedUntil=this.windowEnd=this.refreshBy=this.reserveUntil=0
   }
 
   measure(start:number,end:number){
@@ -28,7 +29,7 @@ export class Presentation {
     this.cost+=.21*(Math.min(work,65)-this.cost)
     if(work>MAX_GAP*.48||gap>MAX_GAP*.68){
       this.congestedUntil=end+1300
-      if(work>MAX_GAP*.72||gap>MAX_GAP*.89)this.criticalUntil=end+1300
+      if(work>MAX_GAP*.54||gap>MAX_GAP*.64)this.criticalUntil=end+1300
       // Even if all recent captures expired, leave a slot for a fresh one.
       this.quietUntil=end+(this.criticalUntil>end?49:23)
     }
@@ -48,19 +49,25 @@ export class Presentation {
     if(now-captured>MAX_GAP*.72||(this.lastInput&&gap>MAX_GAP*.87))
       this.criticalUntil=now+1300
     this.lastInput=captured
-    if(!holding){this.release();return}
+    if(!holding){
+      // A stale or missing capture still clears the gesture in Gate. Do not
+      // start another costly draw before a fresh camera frame can arrive.
+      this.refreshBy=0
+      return
+    }
     if(!this.windowEnd||now>=this.windowEnd+MAX_GAP)this.windowEnd=now+790
-    this.refreshBy=Math.min(this.windowEnd,now+MAX_GAP*.68)
+    this.refreshBy=Math.min(this.windowEnd,now+MAX_GAP*.91)
+    if(this.congestedUntil>now)this.reserveUntil=this.windowEnd
   }
 
   release(){
-    this.windowEnd=this.refreshBy=0
+    this.windowEnd=this.refreshBy=this.reserveUntil=0
     this.lastInput=0
   }
 
   yieldToCamera(now:number){
     const priority=now<this.refreshBy
-    const skip=now<this.congestedUntil&&(
+    const skip=now<this.reserveUntil||now<this.congestedUntil&&(
       now<this.quietUntil+(priority?37:0)||priority&&now<this.criticalUntil)
     // An intentional gap is not another instance of driver contention.
     if(skip)this.lastFrame=0

@@ -50,7 +50,10 @@ async function ui(){
  await page.locator('#mixer summary').click()
  for(const [width,height] of [[1280,720],[844,390],[667,375],[568,320],[568,260],[667,280],[780,316],[320,568],[375,667],[390,844],[430,932],[1024,768]]){
   await page.setViewportSize({width,height})
-  await page.waitForTimeout(140)
+  // Viewport changes arrive before the first resize handler on a CPU renderer.
+  // Wait for that paint, and still assert the actual orientation overlay below.
+  await page.waitForFunction(([w,h])=>innerWidth===w&&innerHeight===h,[width,height])
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
   const layout=await page.evaluate(()=>{
    const box=id=>document.querySelector(id).getBoundingClientRect()
    return {rotate:!document.querySelector('#rotate').hidden,button:box('#enter').height,
