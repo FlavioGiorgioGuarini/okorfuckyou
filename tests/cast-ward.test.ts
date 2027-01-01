@@ -12,7 +12,7 @@ import {RailTravel} from '../src/art/placePlan'
 import {frame} from '../tools/face-scan'
 
 async function fromDisk(){
-  const raw=await readFile(new URL('../public/art/v8/cast.glb',import.meta.url))
+  const raw=await readFile(new URL('../public/art/v9/cast.glb',import.meta.url))
   const {scene}=await new GLTFLoader().parseAsync(Uint8Array.from(raw).buffer,'')
   const cast=new Cast(scene)
   await cast.ready

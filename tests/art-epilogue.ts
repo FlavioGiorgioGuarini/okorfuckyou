@@ -114,7 +114,7 @@ test('Geometrie finite in 15 esiti e due modalità, tinta dei guanti conservata 
   }
 })
 async function loadWard(){
-  const data=await readFile(new URL('../public/art/v8/cast.glb',import.meta.url))
+  const data=await readFile(new URL('../public/art/v9/cast.glb',import.meta.url))
   const {scene}=await new GLTFLoader().parseAsync(Uint8Array.from(data).buffer,'')
   const cast=new Cast(scene)
   await cast.ready

@@ -6,8 +6,8 @@ import {Ray,SkinnedMesh,Triangle,Vector3} from 'three'
 import {fitNape} from '../src/art/castNape'
 import {knuckles,tailorWard} from '../src/art/castLight'
 
-test('Nuca · bordo superiore nascosto nel cranio v8 e cucitura continua',async t=>{
-  const raw=await readFile(new URL('../public/art/v8/cast.glb',import.meta.url))
+test('Nuca · bordo superiore nascosto nel cranio v9 e cucitura continua',async t=>{
+  const raw=await readFile(new URL('../public/art/v9/cast.glb',import.meta.url))
   const {scene}=await new GLTFLoader().parseAsync(Uint8Array.from(raw).buffer,'')
   const body=scene.getObjectByName('Ward')
   assert.ok(body instanceof SkinnedMesh)

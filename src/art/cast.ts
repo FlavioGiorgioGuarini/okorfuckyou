@@ -135,7 +135,7 @@ export class Cast extends Group{
     this.name='Oltre_la_soglia'
     this.visible=false
     this.add(this.set,this.steps,this.lever,this.supports)
-    const asset=sourceScene?Promise.resolve({scene:sourceScene}):new GLTFLoader().loadAsync(import.meta.env.BASE_URL+'art/v8/cast.glb')
+    const asset=sourceScene?Promise.resolve({scene:sourceScene}):new GLTFLoader().loadAsync(import.meta.env.BASE_URL+'art/v9/cast.glb')
     this.ready=asset.then(({scene})=>{
       const source=scene.getObjectByName('Ward') as SkinnedMesh
       if(!source?.skeleton||source.morphTargetInfluences?.length!==5)throw new Error('Armatura dei superstiti incompleta')

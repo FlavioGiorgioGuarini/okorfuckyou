@@ -10,15 +10,15 @@ import {people} from '../src/story'
 import {frame} from '../tools/face-scan'
 
 async function fromDisk(){
-  const raw=await readFile(new URL('../public/art/v8/cast.glb',import.meta.url))
+  const raw=await readFile(new URL('../public/art/v9/cast.glb',import.meta.url))
   const {scene}=await new GLTFLoader().parseAsync(Uint8Array.from(raw).buffer,'')
   const cast=new Cast(scene)
   await cast.ready
   return cast
 }
 
-test('Cast v8 · canali finiti anche senza il materiale del gioco',async()=>{
-  const raw=await readFile(new URL('../public/art/v8/cast.glb',import.meta.url))
+test('Cast v9 · canali finiti anche senza il materiale del gioco',async()=>{
+  const raw=await readFile(new URL('../public/art/v9/cast.glb',import.meta.url))
   const {scene,parser}=await new GLTFLoader().parseAsync(Uint8Array.from(raw).buffer,'')
   const readers=await parser.getDependencies('accessor')
   for(const [index,accessor] of readers.entries()){

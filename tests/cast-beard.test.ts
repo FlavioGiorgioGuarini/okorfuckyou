@@ -6,7 +6,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {fitBeard,trimMoustache} from '../src/art/castBeard'
 
 test('Dario e Bruno • bordi della barba ancorati al cranio, baffi solo per Dario',async()=>{
-  const bytes=await readFile(new URL('../public/art/v8/cast.glb',import.meta.url))
+  const bytes=await readFile(new URL('../public/art/v9/cast.glb',import.meta.url))
   const {scene}=await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer,'')
   const face=scene.getObjectByName('Ward') as SkinnedMesh
   const dario=scene.getObjectByName('Token8') as SkinnedMesh
@@ -30,7 +30,10 @@ test('Dario e Bruno • bordi della barba ancorati al cranio, baffi solo per Dar
   assert.ok(rim.size>0&&rim.size<n)
   const skin=face.geometry.attributes.position,ids=face.geometry.index!.array
   const faces=[]
-  for(let i=0;i<23*60*6;i+=3){
+  // Iterate the whole skull up to the first non-skin patch. The v9 lip
+  // meridians add rows below the ear without changing the fit tolerances.
+  const layer=face.geometry.attributes._cloth
+  for(let i=0;i<ids.length&&layer.getX(ids[i])===1;i+=3){
     const triangle=new Triangle().setFromAttributeAndIndices(skin,ids[i],ids[i+1],ids[i+2])
     const {a,b,c}=triangle
     if(Math.max(a.z,b.z,c.z)>=0)faces.push({triangle,lo:Math.min(a.y,b.y,c.y)-.013,hi:Math.max(a.y,b.y,c.y)+.013})

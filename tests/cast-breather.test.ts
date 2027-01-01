@@ -9,7 +9,7 @@ import {RailTravel} from '../src/art/placePlan.ts'
 import {frame} from '../tools/face-scan.ts'
 
 test('Ivo · circuito chiuso, pinze, raccordo in bocca e sangue legato al verdetto',async t=>{
-  const raw=await readFile(new URL('../public/art/v8/cast.glb',import.meta.url))
+  const raw=await readFile(new URL('../public/art/v9/cast.glb',import.meta.url))
   const {scene}=await new GLTFLoader().parseAsync(new Uint8Array(raw).buffer,'')
   const cast=new Cast(scene),rail=new RailTravel(),cam=new PerspectiveCamera()
   await cast.ready

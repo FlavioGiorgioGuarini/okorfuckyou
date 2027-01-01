@@ -9,7 +9,7 @@ import {fitWrists,fingerVolume} from '../src/art/castWrists.ts'
 import {frame} from '../tools/face-scan.ts'
 
 async function actorRig(){
-  const raw=await readFile(new URL('../public/art/v8/cast.glb',import.meta.url))
+  const raw=await readFile(new URL('../public/art/v9/cast.glb',import.meta.url))
   const {scene}=await new GLTFLoader().parseAsync(Uint8Array.from(raw).buffer,'')
   const original=scene.getObjectByName('Ward') as SkinnedMesh
   const rest=original.geometry.attributes.position.clone()

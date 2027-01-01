@@ -63,7 +63,7 @@ reset()
 // COLOR_0 also travels to non-game glTF viewers. No shader fallback
 // can repair a non-finite value in an accessor on import.
 const reflectance=[0,.63,.54,.24,.13,.043,.41,.83,.4,.77,.3,
-  .42,.17,.035,.37,.76,.088,.47,.47,.081,.29,.12,.037]
+  .42,.17,.035,.37,.76,.088,.47,.47,.081,.29,.12,.037,.58,.54,.11,.29]
 function put(p,u,v,id,ao,w,delta){
   xyz.push(...p)
   const albedo=lim(reflectance[id]*ao)
@@ -174,11 +174,17 @@ const skull=[
 ]
 // Double the number of vertical sections along the continuous mandible,
 // nasal bridge and orbital shelves. Concentrate meridians towards the face.
-const sections=skull.flatMap((p,j)=>{
+const contour=skull.flatMap((p,j)=>{
   const q=skull[j+1]
   if(!q)return [p]
   const u=skull[max(0,j-1)],w=skull[min(j+2,skull.length-1)]
   return [p,p.map((x,k)=>.5625*(x+q[k])-.0625*(u[k]+w[k]))]
+})
+// Densify the lip crease while retaining the beard's angular sampling.
+const sections=contour.flatMap((p,j)=>{
+  if(p[0]<1.59||p[0]>=1.61)return [p]
+  const q=contour[j+1]
+  return [p,...[.25,.5,.75].map(t=>p.map((x,k)=>lerp(x,q[k],t)))]
 })
 grid(sections.length,60,(j,angle)=>{
   const a=angle===2*PI?0:angle-.34*sin(angle)
@@ -193,7 +199,7 @@ grid(sections.length,60,(j,angle)=>{
   p[1]-=.0021*fall(y-1.566,.03)
   p[1]+=.0048*fall(y-1.579,.022)*sin(a)**2
   p[2]+=ridge*.007-orbit*.011+.009*g(.042,1.651,.019,.016)
-    +.02*g(0,1.657,.011,.034)+.015*nose+.013*wing-.003*crease+.006*g(.015,1.604,.026,.015)
+    +.016*g(0,1.657,.012,.034)+.0108*nose+.012*wing-.003*crease+.006*g(.015,1.604,.026,.015)
     +.006*g(.009,1.569,.019,.012)-.004*g(0,1.586,.016,.005)
     -.004*g(.046,1.61,.017,.024)+.003*g(.003,1.627,.004,.007)
     +.002*g(.0045,1.615,.003,.009)-.0018*g(.018,1.631,.003,.008)
@@ -202,7 +208,7 @@ grid(sections.length,60,(j,angle)=>{
 })
 // Cast each small surface onto the *actual* front triangles, not a second
 // ellipsoid. All relief and tissue depths below are in millimetres.
-const shell=ix.length
+const shell=ix.length,skullEnd=xyz.length
 function surface(x,y){
   let depth=-Infinity
   for(let k=0;k<shell;k+=3){
@@ -222,6 +228,7 @@ function tissue(x,y,mm,id,ao){
   return [[x,y,surface(x,y)+.001*mm],id,ao,'head']
 }
 const upperLid=17,lowerLid=18,eyebrow=19,vermilion=20,nostril=21,oral=22
+const upperEnamel=23,lowerEnamel=24,mucosa=25,canthus=26
 for(const d of [-1,1]){
   // An auricle with a curled helix, concha and lobe.
   grid(10,18,(j,a,u,t)=>{
@@ -230,27 +237,39 @@ for(const d of [-1,1]){
     const x=75+5*rim+3*fold+4*t+2*sin(a)
     return [[d*x*.001,y*.001,z*.001],skin,.48+.4*rim+.2*fold,'head']
   })
-  // Upper and lower rims share their opening with the corneal surface.
-  // The margin tightens first at both canthi, then across the pupil.
+  // A fixed convex window inside each orbit. At a given meridian the
+  // dome, lacrimal rim and animated lid use one sagittal profile.
   const orbit=(u,v)=>{
-    const s=sin(PI*u)**.76,x=14+33*u
+    const s=max(0,sin(PI*u))**.76,x=14+33*u
     const slant=1671.6+1.6*u+.43*sin(2*PI*u)
     const y=slant+s*(v>0?5.5*v:3.98*v)
-    return [x,y,s]
+    const base=surface(d*x*.001,slant*.001)*1000
+    const limbus=fall(x-30.5,6.85)
+    const z=base+s*(4.88+.96*limbus-(1.26+.54*limbus)*v*v)
+    return [x,y,z,s]
   }
-  const arch=(u,v)=>sin(PI*u)**.8*(3.52-1.67*v*v)
-  grid(9,22,(j,a,u,t)=>{
-    const v=t*2-1,[x,y]=orbit(u,v)
-    return tissue(d*x,y,arch(u,v),eye,.88)
+  grid(11,28,(j,a,u,t)=>{
+    const [x,y,z]=orbit(u,2*t-1)
+    return [[d*x*.001,y*.001,z*.001],eye,.98,'head']
   },false)
   for(const sign of [-1,1]){
-    grid(7,22,(j,a,u,t)=>{
-      const [x,y,s]=orbit(u,sign),width=sign===1?9.8:8
-      const depth=[1.85,2.38,2.15,1.09,.46,.94,-.12][j]
-      return tissue(d*x,y+sign*t*s*width,depth*s,sign>0?upperLid:lowerLid,
-        [ .47,.91,1.04,.91,.72,.92,.97 ][j])
+    grid(10,28,(j,a,u,t)=>{
+      const [x,y,z,s]=orbit(u,sign),width=sign===1?10:8
+      const h=y+sign*t*s*width
+      const depth=[.21,.82,1.08,.67,.23,-.33,-.77,-.32,-.12,-.23][j]
+      const blend=lim((t-.21)/.79)
+      const outer=surface(d*x*.001,h*.001)*1000
+      const q=lerp(z,outer,blend*blend*(3-2*blend))
+      const ao=[.72,.87,.94,.97,.85,.61,.68,.96,.99,1][j]
+      return [[d*x*.001,h*.001,(q+depth*s)*.001],sign>0?upperLid:lowerLid,ao,'head']
     },false)
   }
+  // The medial canthus is anchored to the curving nasal wall.
+  grid(5,9,(j,a,u,t)=>{
+    const x=14.25+3.46*u,y=1671.9+u*.44+sin(PI*u)**.58*2.86*(t-.5)
+    const depth=orbit((x-14)/33,0)[2]+.16+.38*sin(PI*t)*sin(PI*u)
+    return [[d*x*.001,y*.001,depth*.001],canthus,.74,'head']
+  },false)
   grid(6,23,(j,a,u,t)=>{
     const x=12+48*u,k=.25+.75*sin(PI*u)**.45
     const y=1688+6*sin(PI*(u-.071))-1.85*u+(.5-t)*k*(8.1-4*u)
@@ -261,23 +280,58 @@ for(const d of [-1,1]){
     return tissue(d*x,1629-.61*u+s*(1.16+4*(t-.5)),.13+.47*sin(PI*t)*s,nostril,.35+.51*t**3)
   },false)
 }
-// Paired peaks of the upper lip and a lower central tubercle. The oral
-// slit and both margins follow the same asymmetric course at the corners.
+// The central slit lies behind the vermilion. Keep its contours, the
+// inner wet surface and the dental arches tied to a single contact line.
 function lipsAt(u,t){
-  const x=2*u-1,w=sin(PI*u)**.78
+  const x=2*u-1,w=max(0,sin(PI*u))**.78
   const edge=1598+1.25*w+.69*fall(abs(x)-.27,.22)-.42*x
   return [x*25,edge+w*t,w]
 }
-grid(4,26,(j,a,u,t)=>{
+grid(7,32,(j,a,u,t)=>{
   const [x,y,w]=lipsAt(u,2.2*t-1.1)
-  return tissue(x,y,1.05*w,oral,.37)
+  return tissue(x,y,-12.1*w,oral,.49-.25*sin(PI*t)*w)
 },false)
-for(const sign of [-1,1])grid(7,26,(j,a,u,t)=>{
-  const height=sign===1?4.25+1.52*fall(abs(u-.5)-.14,.073):5.7
-  const [x,y,w]=lipsAt(u,sign*(1.1+height*t))
-  return tissue(x,y,w*(1.05*(1-t)+(sign===1?2.45:3.37)*sin(PI*t)**.86),vermilion,
-    (sign===1?.79:1.04)*(.79+.23*sin(PI*t)))
-},false)
+for(const sign of [-1,1]){
+  // Roll the inside lip back to the vestibule instead of leaving a
+  // paper-thin edge when the face turns past the camera.
+  grid(5,32,(j,a,u,t)=>{
+    const [x,y,w]=lipsAt(u,sign*(1.1+1.23*sin(t*PI)))
+    return tissue(x,y,w*lerp(-12.1,1.16,t),mucosa,.28+.56*t)
+  },false)
+  grid(10,32,(j,a,u,t)=>{
+    const height=sign===1?4.98+1.48*fall(abs(u-.5)-.14,.073):6.06
+    const [x,y,w]=lipsAt(u,sign*(1.1+height*t))
+    const roll=sign===1?2.36+1.09*fall(x,6):3.64-.6*fall(x,4.2)
+    return tissue(x,y,w*(1.16*(1-t)+roll*sin(PI*t)**.86-.43*t*t),vermilion,
+      (sign===1?.73:1.04)*(.82+.21*sin(PI*t)))
+  },false)
+}
+// Enamel sections narrow toward the neck and roll over the incisal
+// edge. Do not deform a tooth when the lower lip moves.
+for(const sign of [-1,1])for(const d of [-1,1]){
+  const teeth=sign>0?[[4.07,3.98,.02],[11.3,3.18,.54],[17.04,2.52,.88]]:
+    [[3.09,2.96,-.12],[9.24,2.98,.15],[15.12,2.75,.41]]
+  for(const [x,r,step] of teeth)grid(7,10,(j,a,u,t)=>{
+    const roll=[.028,.77,.94,1,.96,.76,.023][j]
+    const h=[0,.18,.76,2.67,4.62,5.55,5.94][j]
+    const profile=k=>Math.sign(k)*abs(k)**.68
+    const dx=r*roll*profile(sin(a))
+    const px=x+dx
+    const py=1599.34+sign*(.39+step+h+.074*d+.068*dx*d+(sign<0?.06:0))
+    const pz=103.33-.019*px*px+roll*(1.12+1.05*t)*profile(cos(a))-.35*t+(sign>0?0:-.92)
+    return [[d*px*.001,py*.001,pz*.001],sign>0?upperEnamel:lowerEnamel,.69-.48*t,'head']
+  })
+}
+// Retain the old envelope for support projection above. Recess just the
+// original front rows behind the joined lining. The neck and beard use
+// exactly the same 61-column indexing as in the previous cast.
+for(let i=0;i<skullEnd;i+=3){
+  const x=abs(xyz[i])*1000,y=xyz[i+1]*1000
+  if(xyz[i+2]<.06||x>31||abs(y-1599.4)>13.5)continue
+  const [,rim,span]=lipsAt(lim((1+xyz[i]*40)/2),0)
+  const depth=lim((24.8-x)/7)*lim((5.64*span+.4-abs(y-rim))/(2.83*span+.45))
+  xyz[i+2]-=.016*depth
+}
 loft([[1.386,.085,.064],[1.466,.065,.057,0,-.004],[1.51,.054,.058,0,-.008],[1.56,.052,.059,0,-.008],[1.607,.058,.068,0,-.005]],17,skin,'cervical',(p,a,j)=>[p,skin,.6-.14*cos(3*a),bind('cervical','head',(j-2)/2)])
 // Gown, padded yoke, split collar and seams. Cloth folds follow the ribcage.
 const torso=[
@@ -300,7 +354,16 @@ loft([[1.457,.093,.083,0,-.001,.64],[1.471,.086,.084,0,-.004,.69],
     p[1]+=.0027*edge-.005*max(0,cos(a))
     return [p,trim,oc,bind('ribcage','cervical',lim(j/7)*.7)]
   })
-loft(torso,36,shirt,'ribcage',(p,a,j,oc)=>{
+// Sample the front of the garment on both sides of the folded placket.
+// The snap fasteners share the exact centreline, pose and breath delta.
+const snaps=[]
+grid(torso.length,42,(j,angle,u)=>{
+  const col=Math.round(u*42),k=col<=21?col:col-42
+  const [height,rx,rz,,z0=0,ao=1]=torso[j]
+  const a=abs(k)<=3?Math.sign(k)*[0,.038,.059,.084][abs(k)]:
+    (k-Math.sign(k)*3)*PI/18
+  const p=[rx*sin(a),height,z0+rz*cos(a)]
+  const oc=ao*(.955+.045*cos(a))
   const [x,y,z]=p
   const side=sin(a), front=cos(a)
   const under=fall(abs(x)-.161,.043)*fall(y-1.321,.109)
@@ -311,15 +374,20 @@ loft(torso,36,shirt,'ribcage',(p,a,j,oc)=>{
   const pleat=weave+fold+.003*sin(14*a)*fall(y-.81,.19)
   p[0]+=side*pleat
   p[1]+=weave*(j<4?3:.51)
-  p[2]+=front*pleat+.007*fall(x,.009)*max(0,front)
+  p[2]+=front*pleat+max(0,front)*(.0033*fall(x,.012)+.0016*fall(x-.004,.005)-.002*fall(x+.009,.003))
   const w=y>1.34?bind('ribcage','clavicle'+(x<0?'R':'L'),(abs(x)-.055)/.124):trunk(y)
-  return [p,j===1?trim:shirt,oc*(1+21*pleat-.37*under-.26*fall(y-1.19,.13)*(1-front)*.5),w,
-    {4:[.004*side*fall(y-1.32,.27),.006*fall(y-1.411,.144),front*.012*fall(y-1.285,.195)]}]
+
+  const breath={4:[.004*side*fall(y-1.32,.27),.006*fall(y-1.411,.144),front*.012*fall(y-1.285,.195)]}
+  if(!col&&[4,7,9,11,12,14,17,19].includes(j))snaps.push([p,w,breath])
+  const seam=front>0?.39*fall(x+.009,.0038)+.22*fall(x-.011,.002):0
+  return [p,j===1?trim:shirt,oc*(1-seam+21*pleat-.37*under-.26*fall(y-1.19,.13)*(1-front)*.5),w,breath]
 })
-stitch(torso.slice(2).map(([y,,z])=>[.001,y,z+.004,.0045]),trim,.44,j=>trunk(torso[j+2][0]))
-for(const j of [3,6,9,12,15,17,19]){
-  const [y,,z]=torso[j]
-  bead([.001,y,z+.006],[.008,.008,.003],metal,1.27,trunk(y),7,4)
+for(const [[,y,z],w,breath] of snaps){
+  grid(5,10,(j,a)=>{
+    const r=[.002,.0059,.006,.0044,.00001][j]
+    const seat=[-.002,.0002,.0027,.0038,.0032][j]
+    return [[sin(a)*r,y+cos(a)*r,z+seat],metal,j<2?.37:.86,w,breath]
+  })
 }
 for(const d of [-1,1]){
   const n=d<0?'R':'L', upper='upper'+n,elbow='elbow'+n,wrist='wrist'+n
@@ -521,7 +589,7 @@ grid(7,25,(j,a,u,t)=>{
 },false)
 finish('Token8')
 const buf=await new GLTFExporter().parseAsync(root,{binary:true,trs:true,onlyVisible:false})
-mkdirSync(new URL('../public/art/v8/',import.meta.url),{recursive:true})
-const uri=new URL('../public/art/v8/cast.glb',import.meta.url)
+mkdirSync(new URL('../public/art/v9/',import.meta.url),{recursive:true})
+const uri=new URL('../public/art/v9/cast.glb',import.meta.url)
 writeFileSync(uri,new Uint8Array(buf))
 console.log(uri.pathname,buf.byteLength)

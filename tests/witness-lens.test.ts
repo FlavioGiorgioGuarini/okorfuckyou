@@ -10,7 +10,7 @@ import {RailTravel} from '../src/art/placePlan'
 import {servicePose} from '../src/art/places'
 
 async function build(){
-  const raw=await readFile('public/art/v8/cast.glb')
+  const raw=await readFile('public/art/v9/cast.glb')
   const {scene}=await new GLTFLoader().parseAsync(Uint8Array.from(raw).buffer,'')
   const cast=new Cast(scene)
   await cast.ready

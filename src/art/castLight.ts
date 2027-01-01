@@ -152,10 +152,31 @@ const vertex=`
       transformed.z+=lift*.0019*effort.z;
     }else if(position.y>1.536){
       float a=abs(rest.x),y=rest.y,z=rest.z;
+      float side=smoothstep(-.009,.009,rest.x)*2.-1.;
+      float sideAge=sin(identity*1.715+side*.77);
+      float squint=clamp(expression.w,0.,1.);
+      // The cornea stays put. Each eyelid follows the sagittal arc
+      // through the blink and stops at the common tear line.
+      float closed=clamp(expression.x+.12*squint+.059+.32*effort.y+.027*sideAge,0.,1.);
+      if(abs(_cloth.x-26.)<.1)transformed.z-=.00084*closed;
+      if(abs(_cloth.x-17.5)<.51){
+        float u=uv.x;
+        float height=pow(max(0.,sin(3.14159265*u)),.76);
+        float roll=closed*(1.-smoothstep(.0,1.,uv.y));
+        float upperLid=float(_cloth.x<17.5);
+        float distance=mix(-.00398,.0055,upperLid);
+        float target=-.00104-.00046*sin(3.14159265*u);
+        float travel=mix(distance,target,roll);
+        float ratio=travel/(travel<0.?.00398:.0055);
+        float glide=(.00126+.00054*falloff((a-.0305)/.00685))*(1.-ratio*ratio);
+        transformed.y+=height*(travel-distance);
+        transformed.z+=height*glide;
+        y=transformed.y;
+        z=transformed.z;
+      }
       float face=smoothstep(.02,.083,z);
       // Vertices on opposite sides of the UV cut can differ by less
       // than a nanometre. A sign jump would tear the bridge of the nose.
-      float side=smoothstep(-.009,.009,rest.x)*2.-1.;
       float jaw=falloff((y-1.583)/.042);
       float cheek=falloff((y-1.632)/.019)*falloff((a-.049)/.022);
       float bridge=falloff(a/.02)*falloff((y-1.644)/.024);
@@ -167,24 +188,31 @@ const vertex=`
       transformed.x-=side*.0041*cheek*form.y;
       transformed.z+=face*(.008*bridge*form.z-.0049*cheek*form.y+.0031*jaw*form.x);
       transformed.y+=face*(.0017*side*sin(identity+1.)*orbit-.0024*mouth*form.y);
-      // Rotate the underside of the jaw during a gasp. Ease the movement
-      // towards the temporal joint. The oral slit and lower lip descend
-      // together, leaving the upper lip anchored to the philtrum.
-      float lower=smoothstep(-.0014,.0014,1.5995-y)*smoothstep(1.54,1.572,y)*face;
-      float open=.0127*effort.x;
-      transformed.y-=open*lower*(.36+.64*falloff(a/.027));
-      transformed.z-=.23*open*lower;
-      transformed.x*=1.+mouth*(.132*form.x+.095*effort.w-.108*effort.x);
+      // Opposed margins travel from the same curved seam. Let the
+      // lower incisors move in one piece, rather than stretching enamel.
+      float lx=clamp(rest.x/.025,-1.,1.);
+      float aperture=pow(max(0.,cos(lx*1.57079633)),.78);
+      float seam=1.598+.00125*aperture+.00069*falloff((abs(lx)-.27)/.22)-.00042*lx;
+      float bite=clamp(effort.x,0.,1.16);
+      float opening=.0138*bite;
+      float under=1.-smoothstep(-.00092,.00092,y-seam);
+      float lower=under*smoothstep(1.54,1.572,y)*face;
+      float corner=.22+.78*aperture;
+      float dental=float(abs(_cloth.x-23.5)<.51);
+      float bottom=float(abs(_cloth.x-24.)<.1);
+      float depress=mix(lower*mix(.59+.33*falloff(a/.034),corner,mouth),.096+.746*bottom,dental);
+      float elevate=(1.-under)*aperture*falloff((y-seam)/.010)*face;
+      transformed.y+=opening*(.237*elevate*(1.-dental)-.82*depress);
+      transformed.z-=.21*opening*depress;
+      transformed.x*=1.+mouth*(.122*form.x+.085*effort.w-.061*bite)*(1.-dental);
       transformed.z+=face*(.003*mouth*form.z+.0026*bridge*sin(identity));
       float nasal=falloff((a-.011)/.007)*falloff((y-1.635)/.015);
       transformed.x+=side*nasal*face*(.0017*effort.x+.0029*form.z);
       transformed.y+=.0031*form.z*nasal*face;
-      float sideAge=sin(identity*1.715+side*.77);
       float sideShape=sin(identity*2.383-.38);
       // A shared displacement field keeps brow, dome and margins in
       // register. The visible opening is covered from above first.
       float frown=falloff((a-.025)/.023)*falloff((y-1.691)/.01)*face;
-      float squint=clamp(expression.w,0.,1.);
       float orb=falloff((a-.032)/.029)*falloff((y-1.673)/.021)*face;
       float lip=falloff((a-.021)/.011)*falloff((y-1.6)/.008)*face;
       float chin=falloff((y-1.569)/.024)*face;
@@ -193,17 +221,6 @@ const vertex=`
         +(.0042*sideAge-.0021*form.y+.0031*squint+.0052*effort.z)*frown
         -(.0015+.002*sideShape+.0048*squint)*lip+.0031*chin*sideShape;
       transformed.z+=face*(.0045*cheek*sideShape+.004*chin*form.z);
-      float seamU=clamp((a-.014)/.033,0.,1.);
-      float delta=y-(1.6716+.0016*seamU+.00043*sin(6.283185*seamU));
-      float closed=clamp(expression.x+.16*squint+.059+.34*effort.y+.044*sideAge,0.,1.);
-      float height=pow(max(0.,sin(3.14159265*seamU)),.76);
-      if(abs(_cloth.x-7.)<.1||abs(_cloth.x-17.5)<.51){
-        float globe=float(_cloth.x<10.);
-        float lid=mix(1.-uv.y,1.,globe);
-        float edge=mix(_cloth.x<17.5?.0055:-.00398,delta/max(height,.00001),globe);
-        transformed.y-=closed*height*lid*(edge+.0011);
-        transformed.z+=height*closed*lid*mix(.00163,-.0023,globe);
-      }
     }
     // Upper-back curvature, a fuller thorax or a narrow waist change
     // both surfaces of the coat in bind space. Hands and ankles are exempt.
@@ -212,7 +229,8 @@ const vertex=`
       float girth=falloff((rest.y-1.144)/.21)*silhouette.x;
       float sleeve=smoothstep(.15,.256,abs(rest.x));
       float upper=falloff((rest.y-1.422)/.092);
-      if(silhouette.y>.5&&abs(_cloth.x-2.)<.1){
+      float fastening=step(abs(_cloth.x-6.),.1)*step(abs(rest.x),.008)*step(.08,rest.z);
+      if(silhouette.y>.5&&(abs(_cloth.x-2.)<.1||fastening>.5)){
         float lining=falloff(rest.x/.179)*(1.-smoothstep(1.38,1.475,rest.y))*smoothstep(.85,.96,rest.y);
         transformed.z*=1.-.136*lining;
         transformed.x*=1.-.049*lining;
@@ -227,7 +245,8 @@ const vertex=`
         float binding=falloff((rest.y-1.066)/.009)+falloff((rest.y-.889)/.005);
         wrinkle+=.0026*binding+.0015*(1.-smoothstep(1.058,1.076,rest.y));
       }
-      transformed+=normal*wrinkle;
+      float seam=(1.-smoothstep(.007,.026,abs(rest.x)))*step(.08,rest.z);
+      transformed+=normal*wrinkle*(1.-seam);
     }
     if(abs(_cloth.x-11.)<.1||abs(_cloth.x-15.)<.1||abs(_cloth.x-4.)<.1){
       float tail=(1.-smoothstep(.59,.955,rest.y))*smoothstep(.27,.58,rest.y);
@@ -301,7 +320,22 @@ const fragment=`
       polish+=.088*scorch*harness;
     }
     float reflected=0.;
-    if(digit.x< -2.5){
+    if(material(23.)+material(24.)>.5){
+      float crown=falloff((tex.y-.36)/.39);
+      float margin=falloff((tex.y-.153)/.097);
+      float groove=noise(vec2(tex.x*47.,tex.y*3.)+identity);
+      float opening=smoothstep(.02,.79,effort.x);
+      float wear=.66+.25*crown+.091*margin+.082*groove;
+      diffuse=(.29+.17*opening)*wear;
+      occlusion=clamp(.24+.54*opening-.41*tex.y,.068,.8);
+      polish=.019*margin+.038*opening;
+    }else if(material(25.)>.5){
+      diffuse=.089+.044*noise(rest.xy*288.);
+      polish=.013*tex.y;
+    }else if(material(26.)>.5){
+      diffuse=.193;
+      polish=.095;
+    }else if(digit.x< -2.5){
       float tendon=falloff((abs(rest.x)-.022-.27*(rest.y-1.5))/.006);
       float throat=falloff(rest.x/.013)*falloff((rest.y-1.524)/.018);
       float fold=falloff((rest.y-1.512+rest.x*rest.x*4.)/.002);
@@ -357,27 +391,33 @@ const fragment=`
       reflectance*=1.-min(.79,front*(shade+.41*abrasion));
       float glisten=front*(.38*nose+.66*crease+.16*brow+.46*abrasion+.91*trace);
       if(eye>.5){
-        // The glint belongs to the wet dome. The pupil follows the
-        // direction of attention, independently of the lid opening.
-        vec2 look=vec2(29.8+side*(2.45*clamp(expression.y,-1.,1.)+.48*left),-.56-1.9*expression.z);
+        // The glint is a reflection from the curved tear film. The
+        // projected iris moves independently under that reflection.
+        vec2 look=vec2(30.35+side*(3.25*clamp(expression.y,-1.,1.)+.48*left),-.44-1.6*expression.z);
         vec2 pupil=p-look;
         float r=length(pupil);
-        float iris=1.-smoothstep(5.72-.57*soft,6.17+.57*soft,r);
-        float fibre=.5+.5*cos(31.*atan(pupil.y,pupil.x)+7.*mid);
-        float ring=falloff((r-3.85)/1.32);
-        float coat=.247+.065*mottled-.09*abs(tex.x-.47);
-        diffuse=mix(coat,.045+ring*(.094+.062*fibre+.04*left),iris);
-        diffuse*=mix(.12,1.,smoothstep(1.78,2.77,r));
-        occlusion=(.6+.16*(1.-tex.y))*(1.-.94*expression.x);
-        float spark=oval(pupil-vec2(side*1.5,1.76),vec2(.68,.56)*soft);
-        reflected=spark*(1.-expression.x)*(.42+.21*max(0.,dot(N,L)));
-        polish=.036;
+        float iris=1.-smoothstep(5.41-.42*soft,5.81+.42*soft,r);
+        float fibre=noise(vec2(atan(pupil.y,pupil.x)*19.,r*.79)+identity);
+        float ring=falloff((r-3.98)/1.53);
+        float white=.326+.034*mottled-.22*abs(tex.x-.47);
+        float veinlet=falloff((y+.91+sin(x*.48+left)+.36*mid)/(.17+.16*soft));
+        white*=1.-.23*veinlet*smoothstep(7.,14.,r);
+        diffuse=mix(white,.024+ring*(.072+.094*fibre+.036*left),iris);
+        diffuse*=mix(.08,1.,smoothstep(2.29,2.96,r));
+        float edge=min(tex.y,1.-tex.y);
+        float shade=.65+.22*smoothstep(.02,.31,edge)-.31*tex.y;
+        occlusion=shade*(.85+.11*cos((tex.x-.5)*3.14));
+        float cornea=pow(max(0.,dot(N,normalize(L+V))),272.);
+        vec3 ray=reflect(-V,N);
+        float strip=falloff((ray.y-.36+.2*ray.x)/.049)*smoothstep(.26,.86,abs(ray.z));
+        reflected=(cornea*.56+strip*.037)*smoothstep(.015,.16,edge);
+        polish=.047;
       }else if(brows>.5){
         float along=tex.x,across=tex.y;
         float hairline=noise(vec2(96.*along-7.*across,across*4.2)+identity);
         float taper=smoothstep(.03,.21,along)*(1.-smoothstep(.72,.99,along));
         float tuft=smoothstep(.085,.29,min(across,1.-across)+.25*(hairline-.44))*taper;
-        diffuse=.36*(1.-(.56+.36*hairline)*tuft-.29*taper);
+        diffuse=.432*(1.-(.4+.38*hairline)*tuft-.24*taper);
         diffuse=max(diffuse,.043+.063*hairline);
         polish=.007;
       }else{
@@ -390,8 +430,10 @@ const fragment=`
         polish=mix(.012,.19,glisten)+.055*material(10.);
         if(lid>.5){
           float rim=falloff(tex.y/.092);
+          float meniscus=falloff((tex.y-.103)/.059);
+          reflected+=.054*meniscus*smoothstep(.14,.72,dot(N,normalize(V+L)));
           diffuse=mix(diffuse,.086,rim*material(17.));
-          diffuse*=1.-.29*falloff((tex.y-.62)/.12);
+          diffuse*=1.-.23*falloff((tex.y-.62)/.12);
           polish+=.067*rim;
         }
         if(labial>.5){
@@ -537,7 +579,7 @@ const fragment=`
       lit+=neon*(.48-.34*frost)+.128*drop*(.24+frost)+.061*max(0.,ray.y);
     }
     lit+=.07*grey*rear;
-    float tissue=clamp(skin+eye+brows,0.,1.);
+    float tissue=clamp(skin+.56*eye+brows,0.,1.);
     float temple=falloff((rest.y-1.715)/.049)*smoothstep(.032,.09,abs(rest.x));
     float cheek=falloff((rest.y-1.625)/.026)*smoothstep(.033,.07,abs(rest.x));
     float pool=.5+.5*dot(N,normalize(vec3(.82,.05,.14)));
@@ -552,7 +594,7 @@ const fragment=`
     lit*=1.-.33*shadeNeck;
     lit*=1.-.21*falloff((rest.y-1.542)/.046)*skin;
     if(eye>.5)lit*=.91;
-    lit+=rim*(.014+.29*exitLight)*(.25+.75*occlusion);
+    lit+=rim*(.014+.29*exitLight)*(.25+.75*occlusion)*(1.-.86*eye);
     float fog=smoothstep(8.,23.,distance(cameraPosition,world));
     lit=mix(floorShade*lit,.278,fog*.58);
     gl_FragColor=vec4(vec3(clamp(lit,.004,1.25)),reveal);

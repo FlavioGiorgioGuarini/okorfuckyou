@@ -204,8 +204,9 @@ function lock(g:Pattern,path:R[],tone:number,steps=6,fullness=.37,mat=hair,n=4){
 function hairline(g:Pattern,id:number){
   const grey=id===3||id===6||id===11
   const long=id===0||id===2||id===7||id===13
-  const sweep=id===0?.37:id===2?-.24:id===13?.082:.25*sin(id*2.9)
-  const volume=grey?.006:id===7?.019:long?.011:.008
+  const sweep=id===0?.37:id===2?-.24:id===13?-.29:.25*sin(id*2.9)
+  const combed=id===0||id===2||id===13
+  const volume=grey?.006:id===7?.019:.008
   g.grid(long?32:29,9,grey?silver:hair,head,(u,v)=>{
     const a=TAU*u+sweep*(.49-v)
     const x=sin(a),z=cos(a),rear=clip(-z*1.25)
@@ -214,12 +215,14 @@ function hairline(g:Pattern,id:number){
     const thin=grey?1:.27
     const recess=.029*thin*bell((abs(x)-.615)/.276)*max(0,z)
     const nape=id===7?.075:id===13?.097:long?.052:.041
-    const low=1.665+.063*max(z,0)+.022*ear-nape*rear+recess+.004*edge+sweep*x*.032
+    const notch=combed?(.011+.009*bell((x-sweep)/.21))*max(z,0):0
+    const low=1.665+.063*max(z,0)+.022*ear-nape*rear+recess+.004*edge+sweep*x*.032+notch
     const h=lerp(low,1.795,sin(v*PI*.5))
     const [,rx,rz,cz]=skullAt(h)
     const ridge=sin(9*a+3.1*v+id)+.65*cos(14*a-4.1*v)
     const worn=id===3||id===11?clip((.28-z)*4)*(1-clip((h-1.715)*21)):1
-    const width=(volume+.0027*ridge)*(1+.17*x)*clip(v*9)*clip((1-v)*5)
+    const roll=combed?clip(v*3.15)**.86:clip(v*9)
+    const width=(volume+.0027*ridge)*(1+.17*x)*roll*clip((1-v)*5)
     const extra=worn*(width+.0045)-.0039
     const hPart=bell((rx*x-sweep*.071)/.011)*clip((h-1.712)/.045)
     const side=sin(PI*v)*sweep*.012
@@ -275,34 +278,76 @@ function temples(g:Pattern,id:number){
   }
 }
 
-function swept(g:Pattern,id:number){
-  const d=id===0?-1:1,part=id===0?.026:id===2?-.018:.008
-  for(const sign of D)for(let i=0;i<4;i++){
-    const u=i/3
-    const front=sign===d
-    const fall=front?.022:.004
-    const z=.059+.018*u
-    const y=1.766-.024*u
-    const drift=.006*sin(7*i+id)
-    const w=front?.013:.009
-    lock(g,[[part,1.779-.018*u,z-.012,.006],
-      [part+sign*.022,1.778-.024*u+drift,z+.009,w],
-      [sign*(.051-.018*u),y-fall*.47,.081+.022*u,w*.79],
-      [sign*(.079-.024*u),y-.038-fall,.055+.033*u,w*.43],
-      [sign*(.085-.024*u),y-.071-fall+drift,.014+.059*u,.00026]],
-      .94+.17*cos(3.2*i+sign),6,.426)
+// The damp fringe is combed across the real section of the forehead.
+// Each row gives the meridian at root, bend and end, their three heights
+// in mm, the half-width of the ribbon and the clearance at the bend.
+// Root directions diverge at the part rather than sharing a single point.
+const fringe={
+  0:[
+    [.58,-.38,-1.34,1782,1776,1691,15,14],
+    [.49,-.19,-1.16,1777,1752,1658,12,16],
+    [.43,-.11,-.89,1767,1731,1686,11,12],
+    [.36,-.4,-.79,1762,1719,1669,5,14],
+    [.33,.09,-.48,1757,1726,1701,4,11],
+    [.49,.93,1.52,1781,1757,1686,13,12],
+    [.39,.73,1.27,1768,1749,1668,10,14],
+    [.42,.59,.88,1753,1733,1708,4,10],
+    [.31,-.23,-.27,1749,1714,1697,2.2,9],
+    [-.14,-.94,-1.06,1775,1741,1621,2.8,14],
+  ],
+  2:[
+    [-.26,-.95,-1.43,1776,1777,1688,13,12],
+    [-.31,-.83,-1.2,1775,1743,1674,11,13],
+    [-.32,-.56,-.92,1762,1742,1683,6,9],
+    [-.21,-.57,-.42,1751,1736,1715,3,11],
+    [-.26,.56,1.48,1783,1789,1691,16,14],
+    [-.23,.81,1.15,1778,1764,1657,11,17],
+    [-.18,.45,.97,1771,1748,1638,8,15],
+    [-.19,.67,.67,1768,1725,1689,5,13],
+    [-.17,.029,.16,1754,1744,1712,4,10],
+    [.21,.86,.89,1748,1722,1656,2.3,17],
+  ],
+  13:[
+    [-.5,-1.14,-1.78,1778,1757,1693,14,12],
+    [-.34,-.88,-1.48,1767,1731,1691,11,15],
+    [-.31,-.61,-1.26,1756,1728,1681,8,11],
+    [-.36,-.51,-.75,1746,1728,1708,3,9],
+    [-.42,.84,1.45,1782,1791,1664,16,16],
+    [-.34,.31,1.08,1775,1748,1648,14,14],
+    [-.29,.53,.9,1767,1736,1675,9,16],
+    [-.23,.01,.46,1756,1724,1698,6,12],
+    [-.19,.23,.17,1744,1715,1706,3,9],
+    [.41,1.19,.79,1742,1691,1638,3.8,16],
+  ],
+} as const
+function swept(g:Pattern,id:0|2|13){
+  const part=id===0?.026:id===2?-.018:-.021
+  for(const [j,flow] of fringe[id].entries()){
+    const [a,b,c,h0,h1,h2,width,relief]=flow
+    const steps=width<5?6:8
+    const path:R[]=[]
+    for(let i=0;i<=steps;i++){
+      const t=i/steps,s=1-t,wave=sin(PI*t)
+      const theta=s*s*a+2*s*t*b+t*t*c+.063*sin(t*TAU+j)*wave
+      const y=(s*s*h0+2*s*t*h1+t*t*h2)*.001
+      const [,rx,rz,cz]=skullAt(y)
+      const lift=.001*(relief*clip(3.2*t)+2.7*sin(t*TAU+j)*wave-2.1*s*s)
+      const r=.00019+.001*width*(.23+.82*wave**.68)*(1-t**2.1)
+      path.push([(rx+lift)*sin(theta),y,cz+(rz+lift)*cos(theta),r])
+    }
+    lock(g,path,.94+.17*cos(3.2*j+id),steps,.29+.053*sin(j))
   }
   // Alternate broad masses and narrower flyaways as they turn over the
   // occiput. A swept style gathers towards the same anchor behind the ear.
   for(const sign of D)for(let j=0;j<4;j++){
     const q=j/3
     const x=sign
-    const end=id===0?1.673:id===2?1.62:1.558
+    const end=id===0?1.673:id===2?1.62:1.604+.017*sin(7*j+x)
     lock(g,[[part*.5,1.785,.032-.051*q,.008],
       [x*(.038-.022*q),1.793+.002*q,.033-.062*q,.014],
       [x*(.08-.037*q),1.747+.022*q,.014-.088*q,.017],
       [x*(.082-.033*q),1.698+.028*q,-.035-.054*q,.013],
-      [x*(.019+.019*q),end+.021*q,-.096,.0014]],.966+.229*sin(j*4.3+id+sign),7,.36)
+      [x*(.019+.019*q),end+.021*q,id===13?-.079:-.096,.0014]],.966+.229*sin(j*4.3+id+sign),7,.36)
   }
   for(const side of D)lock(g,[[side*.049,1.679,-.049,.011],[side*.071,1.65,-.058,.01],
     [side*.055,1.602,-.065,.007],[side*.027,1.584+.01*side,-.052,.0004]],.963,4,.36)
@@ -315,19 +360,19 @@ function chignon(g:Pattern){
     const path:R[]=[]
     for(let j=0;j<=11;j++){
       const t=j/11,a=t*TAU*1.14+turn*TAU/3
-      const r=.021+.023*sin(PI*t)
-      const y=1.686+.003*turn+r*sin(a)
-      const z=-.094-.037*sin(PI*t)-.009*cos(3*a)
-      path.push([.008+r*cos(a),y,z,.008+.012*sin(PI*t)])
+      const r=.012+.03*sin(PI*t)+.0027*cos(a*3+turn)
+      const y=1.682+.003*turn+r*sin(a)
+      const z=-.074-.049*sin(PI*t)-.004*cos(3*a)
+      path.push([.008+r*cos(a),y,z,.009+.011*sin(PI*t)])
     }
-    lock(g,path,.879+turn*.18,13,.881)
+    lock(g,path,.879+turn*.18,18,.735,hair,5)
   }
   for(const sign of D){
     lock(g,[[.012,1.662,-.1,.005],[sign*.034,1.641,-.106,.004],
       [sign*.047,1.612,-.082,.0026],[sign*.039,1.58+.017*sign,-.063,.0003]],1.186,5,.46)
   }
-  g.path([[-.055,1.717,-.128,.002],[.018,1.682,-.127,.0031],[.069,1.659,-.124,.0016]],metal,head,1.57,5)
-  g.ring([-.047,1.714,-.127],.012,.006,.0017,metal,head,1.46,8)
+  g.path([[-.055,1.717,-.118,.002],[.018,1.682,-.117,.0031],[.069,1.659,-.114,.0016]],metal,head,1.57,5)
+  g.ring([-.047,1.714,-.117],.012,.006,.0017,metal,head,1.46,8)
 }
 
 function plait(g:Pattern){
@@ -349,12 +394,23 @@ function plait(g:Pattern){
 }
 
 function waves(g:Pattern){
-  for(let j=-5;j<=5;j++){
-    const x=.017*j,f=abs(j)/5
-    const end=1.535+.024*sin(j*3.59)+.033*f
-    lock(g,[[x*.52,1.758,-.061,.014],[x*.86,1.714,-.101+.034*f,.019],
-      [x+.005*sin(j),1.637,-.102+.032*f,.015],[x+.009*sin(j*1.91),end+.037,-.085+.023*f,.008],
-      [x+.013*cos(j*2.1),end,-.101+.029*f,.00037]],.932+.192*sin(8*j),6,.518)
+  // Alternating clumps follow the curve behind the ear, then separate
+  // under the occiput. The lighter tips twist in loose S-curves.
+  for(let j=-6;j<=6;j++){
+    const x=.013*j,f=abs(j)/6,phase=j*1.72
+    const end=1.542+.022*sin(j*3.59)+.035*f
+    const path:R[]=[]
+    for(let i=0;i<=8;i++){
+      const t=i/8,arch=sin(PI*t),curl=sin(phase+t*8.9)
+      const width=.018+.004*cos(phase)
+      const y=lerp(1.751+.008*sin(j),end,t)
+      const rise=clip(t*2.9)
+      const z=-.061-.043*rise+.036*f*f+.009*cos(phase*.68+t*8)*arch+.009*t*t
+      const drift=.011*sin(6.7*t)+.007*curl
+      path.push([x*(.53+.47*rise)+drift*rise,y,z,
+        .00033+width*(.45+.53*rise)*(1-t**2.5)*(.98+.145*curl)])
+    }
+    lock(g,path,.932+.192*sin(8*j),8,.445)
   }
   g.path([[-.092,1.705,.028,.002],[-.086,1.715,-.034,.004]],metal,head,1.5)
 }
