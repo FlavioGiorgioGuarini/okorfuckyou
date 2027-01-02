@@ -1,3 +1,6 @@
+import {IreneTill} from './ireneTill'
+import {GuidoBooth} from './guidoBooth'
+import {SamiraShaft} from './samiraShaft'
 import {
   Box3,BoxGeometry,BufferAttribute,BufferGeometry,CylinderGeometry,Group,Mesh,
   MeshStandardMaterial,Quaternion,SphereGeometry,TorusGeometry,Vector3,type Object3D
@@ -16,6 +19,7 @@ import {EliaLedger} from './eliaLedger'
 import {RamiWax} from './ramiWax'
 import {GiulioShutter} from './giulioShutter'
 import {MartaPortrait} from './martaPortrait'
+import {LetterInsert} from './lastLetter'
 import {EttoreLine,handsetRelease} from './ettoreLine'
 import {LiaDrain} from './liaDrain'
 import {AdaGlass} from './adaGlass'
@@ -300,6 +304,9 @@ export class Keepsakes extends Group{
   private readonly elia=new EliaLedger(this.steel)
   private readonly wax=new RamiWax(this.steel)
   private readonly packet=form('letter',true)
+  readonly samira=new SamiraShaft()
+  readonly guido=new GuidoBooth()
+  readonly irene=new IreneTill()
   private readonly giulio=new GiulioShutter(this.steel)
   private readonly marta=new MartaPortrait()
   private readonly line=new EttoreLine()
@@ -309,6 +316,7 @@ export class Keepsakes extends Group{
   private readonly wheels:Mesh[]=[]
   private readonly seal=new Mesh(new CylinderGeometry(.027,.027,.014,17).rotateX(PI/2),
     new MeshStandardMaterial({color:0x292929,roughness:.34,metalness:.12,transparent:true}))
+  readonly insert=new LetterInsert()
   private envelope?:Object3D
   private readonly pulse={value:0}
   private readonly bleed={value:0}
@@ -350,9 +358,12 @@ export class Keepsakes extends Group{
     this.held.geometry=this.models.get('keys')!
     this.packet.computeBoundingBox()
     this.held.add(this.elia,this.wax)
+    this.add(this.samira)
+    this.add(this.guido)
+    this.add(this.irene)
     this.add(this.giulio)
     this.add(this.marta)
-    this.add(this.ada,this.lia,this.line)
+    this.add(this.ada,this.lia,this.line,this.insert)
     this.add(this.held,this.trolley,this.seal)
     this.trolley.name='Stazione mobile · telaio e quattro ruote'
   }
@@ -428,10 +439,14 @@ export class Keepsakes extends Group{
     this.held.scale.setScalar(1)
     this.steel.opacity=opacity
     this.elia.visible=false
+    this.samira.visible=false
+    this.guido.visible=false
+    this.irene.visible=false
     this.giulio.visible=false
     this.marta.visible=false
     this.line.visible=this.wax.visible=this.ada.visible=this.lia.visible=false
     this.trolley.visible=this.seal.visible=false
+    this.insert.visible=false
     if(this.envelope)this.envelope.visible=false
     return this.held
   }
@@ -620,6 +635,9 @@ export class Keepsakes extends Group{
     const quiet=s.reduced?.32:1
     const item=this.show(key,p.opacity)
     actor.focusItem=id==='V002'||id==='V003'||id==='V007'?item.position:undefined
+    if(id==='V004'){this.samira.draw(actor,p,deck,u,dead,item,s.reduced);return}
+    if(id==='V005'){this.guido.draw(s,actor,p,deck,item,u,dead);return}
+    if(id==='V006'){this.irene.draw(actor,p,deck,u,dead,item);return}
     if(id==='V003'){this.giulio.draw(actor,p,deck,u,dead,item);return}
     if(id==='V002'){this.marta.draw(s,actor,p,deck,item,u,dead,wardPose);return}
     if(id==='V007'){
@@ -719,6 +737,10 @@ export class Keepsakes extends Group{
         this.envelope.quaternion.copy(item.quaternion)
         for(const m of this.letterStock)m.opacity=p.opacity
       }
+      if(dead){
+        this.insert.draw(item,u,deck,this.flap?ramp(u,.392,.872):0,quiet,p.opacity)
+        if(this.insert.visible)actor.focusItem=this.insert.centre
+      }
       this.seal.visible=!this.envelope
       this.seal.material.opacity=p.opacity
       this.seal.position.copy(item.position).add(this.cotton.copy(zAxis).applyQuaternion(item.quaternion).multiplyScalar(.012))
@@ -734,7 +756,11 @@ export class Keepsakes extends Group{
     this.elia.dispose()
     this.wax.dispose()
     this.packet.dispose()
+    this.insert.dispose()
     this.lia.dispose()
+    this.samira.dispose()
+    this.guido.dispose()
+    this.irene.dispose()
     this.giulio.dispose()
     this.marta.dispose()
     this.line.dispose()

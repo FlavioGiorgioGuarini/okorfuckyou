@@ -5,6 +5,7 @@ import {PerspectiveCamera,Ray,Vector3} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {frame} from '../tools/face-scan'
 import {activate,draw} from '../src/campaign'
+import {letterCut,LetterInsert} from '../src/art/lastLetter'
 import {Cast} from '../src/art/cast'
 import {witnessWindow,witnessLens} from '../src/art/witnessLens'
 import {reactionTiming} from '../src/reactions'
@@ -47,6 +48,17 @@ test('30 raccordi dopo la sutura, nessun cambio con effetti ridotti o durante la
             const item=cast.getObjectByName('tag')!
             p.copy(item.position).project(cam)
             assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))<1,'Lia '+ratio+' '+j+' '+p.toArray())
+            frames++
+            continue
+          }
+          if(people[i].id==='V092'&&history&&j/120>=reactionTiming(i,true)+letterCut){
+            const leaf=cast.getObjectByName('Matilde · foglio manoscritto')
+            assert.ok(leaf instanceof LetterInsert&&leaf.visible)
+            const a=leaf.geometry.attributes.position
+            for(let k=0;k<a.count;k+=2){
+              p.fromBufferAttribute(a,k).project(cam)
+              assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))<1,'Lettera '+ratio+' '+j+' '+p.toArray())
+            }
             frames++
             continue
           }

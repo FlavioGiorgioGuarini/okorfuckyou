@@ -1,3 +1,4 @@
+import {samiraStep} from './samiraShaft'
 import {
   Bone, Euler, Group, Quaternion, SkinnedMesh, Vector3,type ShaderMaterial
 } from 'three'
@@ -13,6 +14,8 @@ const v=(x=0,y=0,z=0)=>new Vector3(x,y,z)
 const rot=(x=0,y=0,z=0)=>new Quaternion().setFromEuler(new Euler(x,y,z,'YXZ'))
 const down=v(0,-1,0)
 const holdPaper=rot(PI/2,PI/2,0)
+const waxRoll=rot(0,0,-.335)
+const holdSeal=waxRoll.clone().multiply(rot(PI,-PI/2,0))
 const side=(d:number)=>d<0?'R':'L'
 export function ramp(t:number,a:number,b:number){return smooth((t-a)/(b-a))}
 export function span(t:number,a:number,b:number,c:number,d:number){
@@ -87,6 +90,7 @@ export type Pose={
   hold?:number
   touch?:number
   target?:Vector3
+  grasp?:Quaternion
   brace?:number
   run?:number
   opacity:number
@@ -103,8 +107,10 @@ export type Pose={
   breath?:number
   recline?:number
   aerial?:number
+  shaft?:number
   quiet?:number
-  letter?:{offer:number,open:number,limp:number,beat:number,appeal:number,grasp:number}
+  letter?:{offer:number,open:number,limp:number,beat:number,appeal:number,grasp:number,
+    lift:number,slide:number,shape:number,pulse:number}
   exhausted?:number
   sleeveL?:number
   sleeveR?:number
@@ -219,7 +225,18 @@ export class Player {
     const paper=p.letter
     const grip=(this.body.material as ShaderMaterial).uniforms?.letterGrip
     // The wrist gives before the fingertips unpin the envelope.
-    if(grip)grip.value=paper?1+clamp((paper.open-.62)/.38)+paper.limp:p.photo!==undefined?2-ramp(p.photo,-.13,.052):0
+    if(grip)grip.value=paper?(paper.shape>0?4+paper.shape:1+clamp((paper.open-.62)/.38)+paper.limp):
+      p.photo!==undefined?2-ramp(p.photo,-.13,.052):0
+    if(paper){
+      // Both wrists need this frame, including on the very first seek.
+      const {offer,beat,open,lift,slide}=paper
+      const slack=open*open
+      const tip=lift*(1-.65*slide)
+      this.letterWrist.set(.182+.058*offer+.021*slack,1.276+.065*offer+.009*beat-.023*slack+.061*tip,
+        .252+.134*offer+.013*open+.032*tip)
+      this.letterTurn.setFromEuler(new Euler(-.17+.083*offer-.185*slack+.30*tip,.168-.207*offer-.156*slack,
+        -.173+.116*offer+.03*beat+.104*open,'YXZ'))
+    }
     for(const d of [-1,1]){
       const n=side(d),i=d<0?0:1,hip='thigh'+n,knee='knee'+n,ankle='ankle'+n
       const step=footAt(d,travel,stride,offset,pace)
@@ -229,6 +246,7 @@ export class Player {
         foot.z+=p.aerial*(.09+.092*sin(t*2.7+d))
         foot.y+=p.aerial*(.014+.067*(1+.78*sin(t*2+d)))
       }
+      if(p.shaft!==undefined)samiraStep(p.shaft,d,foot,this.height)
       this.hinge(hip,knee,ankle,foot,[d*.09,0,1])
       this.set(ankle,rot(step.toe+.27*(p.aerial??0),d*(.097+.11*brace),0))
       this.feet[i].copy(this.joints[ankle].p)
@@ -274,7 +292,7 @@ export class Player {
       if(grab>0&&p.target){
         // A hanging handle is gripped from below. Lea, instead, reaches
         // over the spindle with her thumb under the turning crank.
-        const grasp=rot(0,-p.yaw,d<0?-.93:ward?-2.445:1.31)
+        const grasp=p.grasp??rot(0,-p.yaw,d<0?-.93:ward?-2.445:1.31)
         const target=p.target.clone().sub(this.frame.position).applyAxisAngle(v(0,1,0),-p.yaw).divide(this.frame.scale).sub(palm.clone().applyQuaternion(grasp))
         goal.lerp(target,grab)
         hand.slerp(grasp,grab)
@@ -340,16 +358,24 @@ export class Player {
         pole[0]=-.36
         pole[1]=-.68
         pole[2]=-.61
+        if(paper.lift){
+          const {lift,slide}=paper
+          // The left pad stays on the outer edge. Work in its paper frame
+          // so even the small roll of the envelope carries the right palm.
+          const target=v(-.033,-.105-.129*(1-slide),-.037+.00209*paper.pulse/this.height).applyQuaternion(waxRoll)
+            .add(v(-.057-.16/this.height,-.014-.00537/this.height,.033))
+            .applyQuaternion(this.letterTurn).add(this.letterWrist)
+          goal.lerp(target,lift)
+          hand.slerp(this.letterTurn.clone().multiply(holdSeal),lift)
+          pole[0]-=.38*lift
+          pole[1]-=.20*lift
+          pole[2]+=.51*lift
+        }
       }
       if(paper&&d===1){
         // The elbow leads the offer. As pressure is lost the fingers part
         // first, then the shoulder goes slack, leaving the packet behind.
-        const {offer,beat,limp,open}=paper
-        const slack=open*open
-        this.letterWrist.set(.182+.058*offer+.021*slack,1.276+.065*offer+.009*beat-.023*slack,
-          .252+.134*offer+.013*open)
-        this.letterTurn.setFromEuler(new Euler(-.17+.083*offer-.185*slack,.168-.207*offer-.156*slack,
-          -.173+.116*offer+.03*beat+.104*open,'YXZ'))
+        const {limp}=paper
         // Keep the falling forearm outside the knee as the pelvis drops.
         goal.x+=.195*limp
         goal.lerp(this.letterWrist,1-limp)
@@ -365,7 +391,7 @@ export class Player {
       if(p.photo!==undefined)martaHand(this,p.photo,d,goal,hand,pole)
       const flex=this.hinge('upper'+n,'elbow'+n,'wrist'+n,goal,pole)
       if(grab<1&&p.photo===undefined){
-        const align=.51*(1-grab)*(paper&&d===1?paper.limp:1)
+        const align=.51*(1-grab)*(paper?(d===1?paper.limp:1-paper.lift):1)
         const armAxis=goal.sub(this.joints['elbow'+n].p).normalize()
         if(performing&&!p.recline){
           // Swing towards the forearm while retaining pronation. A rotation
@@ -380,6 +406,7 @@ export class Player {
       this.set('wrist'+n,hand)
       this.morph[i]=mix(.14+.27*run+.24*rise+.15*weight+.083*check*quiet,d===1?1:.063,grab)
       if(paper&&d===1)this.morph[i]=.041+.68*paper.grasp
+      if(paper&&d<0)this.morph[i]*=1-ramp(paper.lift,.18,.53)
       if(p.photo!==undefined&&d===1)this.morph[i]=0
       if(p.handset!==undefined&&d<0)this.morph[i]=mix(this.morph[i],1,p.handset)
       this.morph[i]*=1-.86*weightless

@@ -407,3 +407,20 @@ test('pompa · il cartellino del rotore resta nella corrente solo quando Lia non
     corridor.release()
   }
 })
+
+test('Le tre camere del primo reparto lasciano libero il volume dei loro macchinari',t=>{
+  const original=draw(0,0n)
+  t.after(()=>activate(original))
+  const {corridor,machinery}=rig()
+  t.after(()=>corridor.release())
+  for(const id of ['V001','V004','V005','V006','V001']){
+    const ids=original.slice()
+    ids[0]=id
+    activate(ids)
+    for(const phase of ['play','result'] as const)for(const dead of [0,1]){
+      const s=frame(phase,0,dead,1.21)
+      corridor.draw(s,720)
+      assert.equal(machinery.visible,id==='V001',id)
+    }
+  }
+})

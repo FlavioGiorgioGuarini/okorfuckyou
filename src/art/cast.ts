@@ -540,7 +540,8 @@ export class Cast extends Group{
     // Off-screen, scissored to a single pixel. Include the shader variants
     // introduced by the isolated witness props even on the first play.
     this.trauma.visible=this.flood.visible=this.wire.visible=on
-    this.organThread.visible=this.vera.visible=this.keepsakes.visible=on
+    this.organThread.visible=this.vera.visible=this.keepsakes.visible=this.keepsakes.insert.visible=on
+    this.keepsakes.guido.visible=this.keepsakes.samira.visible=this.keepsakes.irene.visible=on
   }
   release(){
     this.closed=true

@@ -1,3 +1,6 @@
+import {irenePose} from './ireneTill'
+import {guidoPose} from './guidoBooth'
+import {samiraPose} from './samiraShaft'
 import {CylinderGeometry,Mesh,MeshStandardMaterial,Vector3} from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {people,memoryOf} from '../story'
@@ -412,11 +415,22 @@ function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:b
     // the recipient. The fingers close too late and the elbow gives way.
     const appeal=dead?span(u,.387,.512,.552,.753)*motion:0
     const grasp=dead?span(u,.442,.565,.64,.87)*motion:0
-    p.letter={offer,beat,appeal,grasp,open:dead?ramp(u,.019,.202):0,limp:dead?ramp(u,.38,.77):0}
+    // Let her feel the beat before she believes the seal has held.
+    // The hand turns palm-up under the envelope before sliding onto it.
+    const lift=dead?0:ramp(u,.15,.78)
+    const slide=dead?0:ramp(u,.77,1.067)
+    const pinch=dead?0:ramp(u,1.067,1.238)
+    const pulse=span((p.t+.17)%.85,0,.078,.115,.31)*motion
+    const shape=dead?0:ramp(u,.49,.729)+pinch
+    p.letter={offer,beat,appeal,grasp,lift,slide,shape,pulse:pulse*pinch,open:dead?ramp(u,.019,.202):0,limp:dead?ramp(u,.38,.77):0}
     p.spare=.23+(dead?.61*span(u,-.13,.052,.245,.66):.21*ramp(u,.12,.87))
     p.gesture=.22
     p.dip=mix(p.dip,.11+.16*(1-offer),dead?1-ramp(u,.1,.4):.59)
-    if(dead){
+    if(!dead){
+      const listen=span(u,.45,1.02,1.36,1.94)
+      p.look=mix(p.look,.092,listen*.79)
+      p.dip=mix(p.dip,.442+.022*pulse,listen*.88)
+    }else{
       const stiff=ramp(u,.31,.52)
       p.look=mix(p.look,-.071,appeal*.82)
       p.dip-=.096*appeal
@@ -459,6 +473,9 @@ function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:b
   }
   if(id==='V007')ettorePose(p,u,dead,motion)
   if(id==='V003')giulioPose(p,u,dead,result)
+  if(id==='V004')samiraPose(p,u,dead,result,p.floor)
+  if(id==='V005')guidoPose(p,u,result,dead)
+  if(id==='V006')irenePose(p,u,dead,result)
   if(id==='V002')martaPose(p,u,result,dead)
   return p
 }

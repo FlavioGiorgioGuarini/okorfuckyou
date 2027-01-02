@@ -1,3 +1,6 @@
+import {ireneLens} from './ireneTill'
+import {guidoLens} from './guidoBooth'
+import {samiraLens} from './samiraShaft'
 import {Vector3,type PerspectiveCamera} from 'three'
 import {people} from '../story'
 import {catalogue} from '../campaign'
@@ -5,6 +8,7 @@ import {injury} from './trauma'
 import {reactionTiming} from '../reactions'
 import type {WorldState} from '../world'
 import type {Player} from './castMotion'
+import {letterLens,letterCut} from './lastLetter'
 import {liaLens} from './liaDrain'
 import {smooth} from './ink'
 
@@ -30,6 +34,12 @@ const bearings=[
   [1.32,.19,1.76,1.74,.19,1.47] // inboard sightline past the sliding drawers
 ] as const
 
+const deathEntry:Record<string,number>={
+  V001:-.162,V002:-.37,V003:-.39,V004:-.32,V005:-.17,V006:-.36,
+  V007:-.33,V022:-.47,V050:-.36,V057:-.32,V078:-.29,V092:-.34
+}
+const rescueEntry:Record<string,number>={V002:.054,V004:.098,V005:-.17,V006:-.165,V007:.12}
+
 /** Keep the stitch in view for its entire release. Only the interval
  * between the shock and the return to the tunnel uses the reverse angle.
  * No tween across the rails. Derive the pose from the audio playhead, so
@@ -43,7 +53,7 @@ export function witnessWindow(s:WorldState){
   const id=people[i].id
   // Leave the sound and suture on their exact clocks. Let the audience see
   // the resisting movement before the first pulse, including both clamps.
-  const start=dead?(id==='V007'?-.33:id==='V003'?-.39:id==='V002'?-.37:id==='V078'?-.29:id==='V092'?-.34:id==='V022'?-.47:id==='V050'?-.36:id==='V057'?-.32:id==='V001'?-.162:-.128):id==='V002'?.054:id==='V007'?.12:.514
+  const start=(dead?deathEntry:rescueEntry)[id]??(dead?-.128:.514)
   const end=Math.min(bearings[people[i].wardId][5],(dead?2.055:2.41)-reactionTiming(i,dead))
   if(u<start||u>end)return
   return {dead,t:smooth((u-start)/(end-start))}
@@ -106,6 +116,7 @@ export function witnessLens(s:WorldState,camera:PerspectiveCamera,actor?:Player)
     p[5]*=magnification
     p[9]+=.072*close-.106*rise
   }
+  if(person.id==='V092'&&dead&&u>=letterCut&&actor.focusItem)letterLens(camera,actor.focusItem,u)
   if(coin){
     // Leave the choke point on impact and catch the rolling edge.
     const magnification=.9-.28*Math.sin(Math.PI*pan)+.53*pan
@@ -145,6 +156,9 @@ export function witnessLens(s:WorldState,camera:PerspectiveCamera,actor?:Player)
     p[9]-=dead?.045:.175
   }
   if(person.id==='V071')liaLens(camera,actor,(s.shotAge??3.5*s.progress)-reactionTiming(s.stage,dead),dead)
+  if(person.id==='V004')samiraLens(camera,actor,u,dead)
+  if(person.id==='V005')guidoLens(camera,actor,u,dead)
+  if(person.id==='V006')ireneLens(camera,actor,u,dead)
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
   return true
 }

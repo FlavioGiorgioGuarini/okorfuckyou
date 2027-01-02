@@ -37,6 +37,16 @@ export const openThumb=padFrames([
   [.007,.026],[.015,.028],[.024,.031],[.032,.035],[.041,.041],
   [.049,.048],[.057,.055],[.064,.062],[.069,.068],[.073,.072]
 ])
+// Right thenar and index paths in wrist space. Keep the web below the
+// lower paper edge, with the index supporting the wax from the reverse.
+export const sealThumb=padFrames([
+  [.007,.026],[.018,.027],[.032,.026],[.045,.03],[.054,.043],
+  [.0565,.057],[.055,.071],[.053,.09],[.04868,.106],[.045,.112]
+])
+export const sealIndex=padFrames([
+  [.004,.073],[.013,.09],[.019,.10],[.02596,.11],[.024,.12],
+  [.021,.129],[.019,.137],[.016,.145],[.012,.151],[.01,.155]
+])
 const thumbTable=(frames:number[][])=>'vec4[10]('+frames.map(v=>
   'vec4('+v.map(n=>n.toFixed(7)).join(',')+')').join(',')+')'
 
@@ -67,8 +77,38 @@ export const fingerVolume=`
         revised.xy=mat2(bend.x,bend.y,-bend.y,bend.x)*normal.xy;
         transformedNormal=normalMatrix*mat3(boneMatX)*revised;
       }
+      // 1..3 releases the edge. 4..6 keeps the edge pinched and brings
+      // the opposite hand to the seal, first shaping, then compressing.
+      if(letterGrip>=4.&&position.x<0.){
+        float approach=min(1.,letterGrip-4.);
+        float loose=clamp(6.-letterGrip,0.,1.);
+        float t=uv.y;
+        int ring=int(finger.y*9.+.5);
+        float theta=.51*t;
+        float len=vec4(${lengths.join(',')})[min(3,int(finger.x)-1)];
+        float r=(position.x+.225+len*(cos(theta)-1.)/.51)/cos(theta);
+        vec3 contact=position;
+        vec2 basis=vec2(1.,0.);
+        if(finger.x>3.5){
+          bool thumb=finger.x>4.5;
+          vec4 arc=thumb?${thumbTable(sealThumb)}[ring]:${thumbTable(sealIndex)}[ring];
+          if(thumb){
+            theta=.78;
+            r=(position.x+.225-.044*t)/cos(theta);
+            contact.z+=.011*smoothstep(.0,.55,t)-.021*sin(t*2.35)-.010+.010*pow(1.-t,4.);
+          }
+          float clear=thumb?.007*smoothstep(.04,.57,t):-.006*smoothstep(.0,.24,t);
+          basis=vec2(arc.z,-arc.w);
+          contact.xy=vec2(-.232,.848)+vec2(arc.x+clear*loose,-arc.y)+basis*r;
+        }else contact.x=-.225+.006*t+r;
+        vec2 old=vec2(cos(theta),sin(theta));
+        vec3 n=vec3(basis*dot(old,normal.xy)+vec2(-basis.y,basis.x)*dot(vec2(-old.y,old.x),normal.xy),normal.z);
+        transformed=mix(transformed,contact,approach);
+        transformedNormal=mix(transformedNormal,normalMatrix*mat3(boneMatX)*n,approach);
+      }
       if(letterGrip>.5&&position.x>0.){
-        float lose=min(1.,letterGrip-1.);
+        float phaseGrip=letterGrip>=4.?1.:letterGrip;
+        float lose=min(1.,phaseGrip-1.);
         vec3 relaxed=transformed;
         vec3 restingNormal=transformedNormal;
         float t=uv.y;
@@ -93,7 +133,7 @@ export const fingerVolume=`
           transformed.z=position.z+.006*(finger.x-2.5)*fan*t*t;
           transformedNormal=normalMatrix*mat3(boneMatX)*vec3(normal.x/cos(oldArc),0.,normal.z);
         }
-        float limp=max(0.,letterGrip-2.);
+        float limp=max(0.,phaseGrip-2.);
         transformed=mix(transformed,relaxed,limp);
         transformedNormal=mix(transformedNormal,restingNormal,limp);
       }

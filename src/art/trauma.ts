@@ -5,6 +5,7 @@ import {
 import {wardOf,ordinal} from '../campaign'
 import {rhythm} from './castPulse'
 import {hitAdaGlass} from './adaGlass'
+import {Diffusion,drift,floodedLevel} from './submerged'
 import {Flow} from './flow'
 import {part,signature} from './castScore'
 import type {Player} from './castMotion'
@@ -38,6 +39,7 @@ export function injury(id:string){
  * A single instanced draw handles filaments, ballistic beads and wet spots. */
 export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
   readonly flow=new Flow()
+  readonly plume=new Diffusion(bursts*5)
   private actorId=''
   private clock=-1
   private active=0
@@ -92,7 +94,7 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
           gl_FragColor=vec4(vec3(.12*strip*deposit)+ink*(.39+.65*max(0.,dot(n,l)))+vec3(.35*gloss+.032*rim),1.);
         }`
     }),bursts*count)
-    this.add(this.flow)
+    this.add(this.flow,this.plume)
     this.name='Impatto_ematico'
     // One representative bead for the hidden warm pass. Never draw
     // the full uninitialised pool over the camera at the origin.
@@ -106,12 +108,14 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
   }
   override dispose(){
     this.flow.dispose()
+    this.plume.dispose()
     this.geometry.dispose()
     this.material.dispose()
     super.dispose()
   }
   reset(){
     this.flow.clearHistory()
+    this.plume.clearWater()
     this.visible=false
     this.clock=-1
     this.active=0
@@ -148,6 +152,9 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
     this.visible=true
     let at=0
     const side=direction*(breath?.57:neck?.81:.91)*(.96+.38*bias)
+    const submerged=id==='V005'
+    const level=submerged?deck*(3.57/3.584)+floodedLevel(age)-.081:0
+    if(submerged)this.plume.clearWater()
     this.flow.draw(age,this.point,yaw,side,pressure,breath,deck,pitch,fan,beat)
     for(let k=0;k<this.active;k++){
       const dt=age-times[k],p=this.roots[k]
@@ -169,16 +176,20 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
         if(apron){
           const raised=deck*(3.57/3.584)
           const t=(vy+sqrt(vy*vy+2*fall*max(0,p.y-raised)))/fall
-          const at=p.x+t*vx
+          const at=p.x+(submerged?drift(t):t)*vx
           if(at>-3.34*width&&at<-2.15*width){
             floor=raised
             land=t
           }
         }
         const t=min(dt,land),r=beat.width*(heavy?.009+.006*e:(.0023+.0087*e*e)*(j<7?1.13:.73))*(k<11?1:.74)
-        this.pos.set(p.x+t*vx,p.y+t*(vy-.5*fall*t),p.z+t*vz)
+        const travel=submerged?drift(t):t
+        this.pos.set(p.x+travel*vx,p.y+t*(vy-.5*fall*t),p.z+travel*vz)
         const fade=1-clamp((age-1.42-h*.36)*1.6)
         if(fade<.003)continue
+        if(submerged&&j<5){
+          this.plume.shed(level,dt,this.pos.x,p.y+travel*vy,this.pos.z,deck,e*6.28,h,fade)
+        }
         const onGlass=id==='V029'&&hitAdaGlass(actor,deck,p,vx,vy,vz,fall,dt,land,r*fade,this.pos,this.q,this.size)
         if(!onGlass&&dt>=land){
           const spread=heavy?1-Math.exp(-4.3*(dt-land)):clamp((dt-land)*12)
@@ -196,6 +207,7 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
         this.setColorAt(at++,this.tint.setRGB((dt<land&&!onGlass?.16:.068)+.31*h/(1+dt*6),.0014,.0033))
       }
     }
+    if(submerged)this.plume.flush()
     this.count=at
     this.instanceMatrix.needsUpdate=this.instanceColor!.needsUpdate=true
   }

@@ -1,3 +1,4 @@
+import {accent,grateReply} from './sound/witness'
 import {assetBytes} from './asset'
 import { downbeat, LOOP_BEATS, markerPulse, score, secondsPerBeat } from './sound/timing'
 import { foley, type Cue } from './sound/foley'
@@ -486,7 +487,14 @@ export class Sound {
     }
   }
 
+  private primeProps(id:string){
+    const save=accent(id,false),death=accent(id,true)
+    if(save&&death)this.prime(save.name,death.name,...grateReply(id,false).map(hit=>hit.name))
+  }
+
   encounter(slot:number,torn:readonly number[]){
+    // Resuming a stored run bypasses track 1. prime also coalesces in-flight decodes.
+    this.primeProps(people[slot].id)
     for(const i of torn)this.lost.add(i)
     const ward=people[slot].wardId
     this.play(2+(ward===14?people[slot-1].wardId:ward))
@@ -538,6 +546,7 @@ export class Sound {
     this.deferred = undefined
     const revision = ++this.revision
     if (!this.ctx) return
+    if(track===1)for(const person of people)this.primeProps(person.id)
     if(track===1)this.prime('needle','thread','jaw','object0','crack','splice','airB','airC','airD','breath')
     if(track>=2&&track<=15){
       this.prime('object'+(track-2),'crack','splice','thread')
@@ -772,15 +781,39 @@ export class Sound {
     const start=this.reaction!.start=ctx.currentTime+.012
     const origin=start-offset
     const contact=reactionTiming(r.index,r.dead)
+    const id=people[r.index].id
+    const strike=accent(id,r.dead)
     const inflection=.97+.06*((r.seed%7841)/7841)
+    if(strike){
+      // Book once at the contact even if a decode failed. Never replay a
+      // late decode over the keepsake, which is already in the entry bank.
+      const name=this.recorded.has(strike.name)?strike.name:keepsake(r.index)
+      const take=this.recorded.get(name)
+      const at=contact+strike.offset,pan=r.performance.lateral*.54,tag='prop:'+id
+      if(take)this.soundAt({at,name,gain:strike.level,pan,tag,rate:strike.rate},origin,this.reduced)
+      else this.oneShot('echo',r.index,origin+at,strike.level,pan,tag,strike.rate)
+      const answer=grateReply(id,r.dead)
+      if(answer.length){
+        // A replacement may have a longer tail. Move the reply as a group
+        // without changing its rhythm or using timers outside the audio clock.
+        const played=take??this.foleyBuffer(ctx,'echo',r.index)
+        const tail=(played.duration??0)/strike.rate+strike.offset
+        const delay=Math.max(0,tail+.05-answer[0].offset)
+        answer.forEach((hit,i)=>{
+          const name=this.recorded.has(hit.name)?hit.name:'needle'
+          if(this.recorded.has(name))this.soundAt({at:contact+delay+hit.offset,name,gain:hit.level,
+            pan:hit.pan,rate:hit.rate,tag:'grate:'+id+':'+(i+1)},origin,this.reduced)
+        })
+      }
+    }
     if(r.dead){
       this.lost.add(r.index)
       // The material starts the action, the break waits for the actual suture.
-      this.oneShot('echo',r.index,start,.256,r.performance.lateral*.54,'object:'+r.index)
+      if(!strike)this.oneShot('echo',r.index,start,.256,r.performance.lateral*.54,'object:'+r.index)
       this.oneShot('death',r.index,origin+contact,.31+.063*r.deaths/15,
         r.side*.29,'tear:'+r.index,inflection)
     }else{
-      this.oneShot('rescue',r.index,start,.29,r.performance.lateral*.49,'repair:'+r.index,inflection)
+      if(!strike)this.oneShot('rescue',r.index,start,.29,r.performance.lateral*.49,'repair:'+r.index,inflection)
       this.soundAt({at:contact-.086,name:'splice',gain:this.reduced?.084:.224,pan:r.side*.61,
         tag:'glitch:'+r.index,rate:inflection},origin,this.reduced)
     }

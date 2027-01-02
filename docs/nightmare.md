@@ -10,6 +10,18 @@ Ogni domanda può avere entrambi gli esiti. Il gesto affermativo vale per la fra
 
 La produzione è modulare. [La scheda di ciascun interprete](../src/art/castScore.ts) lega l’identità a corporatura, costume, oggetto e gesti di attesa, sopravvivenza e morte. [Le pose](../src/art/castBay.ts) e [le reazioni](../src/reactions.ts) combinano animazioni, ritmi, respiri e sguardi con lo storico della persona. Più interpreti condividono scheletri, geometrie e movimenti di base. Le duecento conseguenze del catalogo sono testi distinti. Le scene corrispondenti sono variazioni in tempo reale su queste basi condivise.
 
+## Il momento del distacco · 2.0.7
+
+Quattro scene hanno due esiti ciascuna. Quando Samira [risale dal vano](../src/art/samiraShaft.ts) si vedono gli appoggi successivi sulla scala. Se muore, la spinta dell’acqua finisce sul torace e l’impronta sulla parete resta sopra la spalla che cede.
+
+Nella [garitta di Guido](../src/art/guidoBooth.ts) l’anello batte sul vetro dopo che il corpo ha iniziato ad affondare. La parte fine del [sangue in sospensione](../src/art/submerged.ts) si allarga sott’acqua. Se la lastra si rompe, i tre colpi dalle grate riprendono il ritmo dell’attesa.
+
+Il [banco di Irene](../src/art/ireneTill.ts) scorre e si ribalta. Le lame si macchiano a partire dal contatto e la camera accompagna cinque monete fino alla griglia. Nel salvataggio una resta in equilibrio.
+
+Matilde stringe il sigillo tra due dita. Se viene uccisa il [foglio](../src/art/lastLetter.ts) si sfila, si piega, poi si distende. La prima parola è coperta di sangue. Il gioco non raccoglie il nome del giocatore.
+
+I [suoni degli oggetti](../src/sound/witness.ts) usano il tempo del verdetto, anche alla ripresa di una partita. Gli effetti ridotti conservano la risposta e il movimento essenziale, escludono gli spruzzi secondari e mantengono l’inquadratura larga.
+
 ## La traccia che resta · 2.0.6
 
 La camera segue ciò che sfugge alla presa. Marta lascia passare la foto sotto la porta. Dal casco di Giulio cade una moneta. Il ricevitore di Ettore cade in entrambi gli esiti, mentre la tensione del filo cambia. Il cartellino di Lia compie un giro nella corrente e finisce sullo stivale. Il giorno inciso sul cartellino segue il fuso orario di Roma.

@@ -594,6 +594,13 @@ export class Machinery extends Ink{
     this.order=c.deathOrder
     const instrument=servicePose(s)
     const ward=people[index].wardId
+    // These three chambers have their own working mechanisms. A second
+    // turnstile would run through the chute or across the glass at eye level.
+    const role=people[index].id
+    if(!memory&&(role==='V004'||role==='V005'||role==='V006')){
+      this.visible=false
+      return
+    }
     if(ward===14){
       // A detached keepsake is the last thing visible on the empty tray.
       // During the encounter the moving assembly belongs to the actor.

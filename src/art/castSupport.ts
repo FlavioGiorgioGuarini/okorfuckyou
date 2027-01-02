@@ -138,7 +138,9 @@ export class WardSupports extends Group {
   draw(s:WorldState,p:Pose,actor:Player,deck:number){
     const id=people[s.stage].wardId
     const gated=people[s.stage].id==='V001'
-    this.visible=p.opacity>.01&&(gated||p.aerial!==undefined||p.recline!==undefined)
+    // A leap also uses aerial for its leg solve. Only the lift needs
+    // a harness, and a jumping actor must never acquire a mortuary tray.
+    this.visible=p.opacity>.01&&(gated||id===2&&p.aerial!==undefined||p.recline!==undefined)
     if(!this.visible)return
     for(const piece of this.children)piece.visible=false
     if(gated){
