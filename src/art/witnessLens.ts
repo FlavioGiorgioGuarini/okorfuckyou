@@ -5,6 +5,7 @@ import {injury} from './trauma'
 import {reactionTiming} from '../reactions'
 import type {WorldState} from '../world'
 import type {Player} from './castMotion'
+import {liaLens} from './liaDrain'
 import {smooth} from './ink'
 
 // Lateral distance inwards, relative camera height, reach, focal ratio,
@@ -42,7 +43,7 @@ export function witnessWindow(s:WorldState){
   const id=people[i].id
   // Leave the sound and suture on their exact clocks. Let the audience see
   // the resisting movement before the first pulse, including both clamps.
-  const start=dead?(id==='V078'?-.29:id==='V092'?-.34:id==='V022'?-.47:id==='V050'?-.36:id==='V057'?-.32:id==='V001'?-.162:-.128):.514
+  const start=dead?(id==='V007'?-.33:id==='V003'?-.39:id==='V002'?-.37:id==='V078'?-.29:id==='V092'?-.34:id==='V022'?-.47:id==='V050'?-.36:id==='V057'?-.32:id==='V001'?-.162:-.128):id==='V002'?.054:id==='V007'?.12:.514
   const end=Math.min(bearings[people[i].wardId][5],(dead?2.055:2.41)-reactionTiming(i,dead))
   if(u<start||u>end)return
   return {dead,t:smooth((u-start)/(end-start))}
@@ -74,6 +75,18 @@ export function witnessLens(s:WorldState,camera:PerspectiveCamera,actor?:Player)
   const inside=person.id==='V062'||person.id==='V060'
   const turn=inside?.32-.12*t:sideStep?-.46+.22*t:dead?-.19*t:.21*t
   camera.position.set(aim.x-d*(offset+turn),aim.y+height+(dead?.3*t:-.12*t),aim.z+reach+(dead?.25:-.23)*t)
+  const coin=person.id==='V003'&&dead
+  if(person.id==='V003')camera.position.y-=.53
+  // Track the object itself once it leaves the fingers. Translate and pan
+  // together, easing the optical centre to the floor without a snap zoom.
+  const tracking=coin||person.id==='V002'&&dead||person.id==='V007'&&!dead
+  const u=(s.shotAge??3.5*s.progress)-reactionTiming(s.stage,dead)
+  const pan=tracking&&actor.focusItem?smooth(coin?(u-.135)/.52:(u-.29)/.58):0
+  if(pan&&actor.focusItem){
+    camera.position.y-=(coin?.53:1.23)*pan
+    camera.position.z+=(coin?.73:.42)*pan
+    aim.lerp(actor.focusItem,pan)
+  }
   camera.lookAt(aim)
   camera.rotateZ(d*(dead?.058:-.019)*t)
   camera.updateProjectionMatrix()
@@ -92,6 +105,22 @@ export function witnessLens(s:WorldState,camera:PerspectiveCamera,actor?:Player)
     p[0]*=magnification
     p[5]*=magnification
     p[9]+=.072*close-.106*rise
+  }
+  if(coin){
+    // Leave the choke point on impact and catch the rolling edge.
+    const magnification=.9-.28*Math.sin(Math.PI*pan)+.53*pan
+    p[0]*=magnification
+    p[5]*=magnification
+    p[8]*=1-pan
+    p[9]=p[9]*(1-pan)+.085*pan
+  }
+  if(person.id==='V002'||person.id==='V007'){
+    const phone=person.id==='V007'
+    const magnification=(phone?1.07:.96)-.13*pan+.24*smooth((pan-.53)/.47)
+    p[0]*=magnification
+    p[5]*=magnification
+    p[8]=(p[8]+d*(phone?.22:.16))*(1-pan)
+    p[9]=(p[9]+(phone?-.104:dead?.15:-.16))*(1-pan)+.085*pan
   }
   if(person.id==='V036'){
     const u=(s.shotAge??3.5*s.progress)-reactionTiming(s.stage,dead)
@@ -115,6 +144,7 @@ export function witnessLens(s:WorldState,camera:PerspectiveCamera,actor?:Player)
     p[8]+=d*(dead?.18:.71/camera.aspect)
     p[9]-=dead?.045:.175
   }
+  if(person.id==='V071')liaLens(camera,actor,(s.shotAge??3.5*s.progress)-reactionTiming(s.stage,dead),dead)
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
   return true
 }

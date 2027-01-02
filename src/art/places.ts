@@ -163,6 +163,7 @@ export class Machinery extends Ink{
     this.disc([0,0,.094],.154,.154,.07,10)
     this.tube([0,0,.108],[.38*cos(a),.38*sin(a),.14],.054,METAL,.05,6)
     this.tube([.38*cos(a),.38*sin(a),.14],[.38*cos(a),.38*sin(a),.31],.052,WHITE,.066,5)
+    if(!this.echo&&people[slotOf(0)].id!=='V001')return
     const fall=this.dead?clamp((t-.31)/.58):0
     const arc=this.k*.09*sin(2.6*this.time)
     const x=-.22-.08*fall
@@ -465,6 +466,7 @@ export class Machinery extends Ink{
       for(let i=0;i<5;i++){
         this.drip((i-2)*.24,-.58,.075,k*(.61+.28*turn(i+this.time,2.1)),WET,.042)
       }
+      if(people[slotOf(10)].id==='V071')return
       // Once released, the label belongs to the water. Compensate for
       // the carrier retreat and keep its bottom below the moving surface.
       const x=(.04-this.position.x)/this.scale.x*hold(k,.36,.95)
@@ -474,7 +476,7 @@ export class Machinery extends Ink{
       this.slab(x,y,z,.188,.064,.125,.92)
       this.slab(x+.09,y,z-.01,.012,.07,.131,.28)
       this.line([x+.166,y,z],[x+.34,y+.061,z+.04],.013,.84)
-    }else{
+    }else if(people[slotOf(10)].id!=='V071'){
       this.slab(-.18,-.34+.42*k,.138,.26,.151,.02,.93)
       this.disc([-.03,-.33+.42*k,.162],.046,.044,.14,6)
     }

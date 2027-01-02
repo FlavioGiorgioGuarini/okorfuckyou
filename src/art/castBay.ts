@@ -1,6 +1,9 @@
 import {CylinderGeometry,Mesh,MeshStandardMaterial,Vector3} from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {people,memoryOf} from '../story'
+import {giulioPose} from './giulioShutter'
+import {martaPose} from './martaPortrait'
+import {ettorePose} from './ettoreLine'
 import {rhythm,contraction} from './castPulse'
 import {part,signature,type Token} from './castScore'
 import {reactionTiming} from '../reactions'
@@ -454,5 +457,8 @@ function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:b
     p.extend=mix(p.extend??0,.316+.126*turn,offer)
     p.dip=mix(p.dip,.19-.154*turn,offer)
   }
+  if(id==='V007')ettorePose(p,u,dead,motion)
+  if(id==='V003')giulioPose(p,u,dead,result)
+  if(id==='V002')martaPose(p,u,result,dead)
   return p
 }

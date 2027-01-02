@@ -2,6 +2,7 @@ import {
   Color, DynamicDrawUsage, InstancedMesh, Matrix4, Quaternion,
   ShaderMaterial, SphereGeometry, Vector3, type Vector4
 } from 'three'
+import {wardOf,ordinal} from '../campaign'
 import {rhythm} from './castPulse'
 import {hitAdaGlass} from './adaGlass'
 import {Flow} from './flow'
@@ -29,7 +30,7 @@ export function injury(id:string){
   const spread=kind==='drown'?.27:crush?.71:.43
   const fan=(crush?1.63:breath?.73:neck?1.18:.93)*(.88+.26*signature(id,37))
   const bias=(signature(id,38)-.5)*.49
-  return {x,y,z,joint,pressure,direction,spread,breath,neck,fan,bias,beat:rhythm(id)}
+  return {apron:wardOf(ordinal(id))===0,x,y,z,joint,pressure,direction,spread,breath,neck,fan,bias,beat:rhythm(id)}
 }
 
 /** World space from the instant each pulse detaches. The point on the skin
@@ -57,6 +58,7 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
     super(new SphereGeometry(1,8,6),new ShaderMaterial({
       vertexShader:`
         varying vec3 normalV,eye,ink;
+        varying float deposit;
         void main(){
           mat3 m=mat3(instanceMatrix);
           vec3 n=normal/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
@@ -65,6 +67,14 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
           vec3 bead=position;
           float ratio=dot(m[1],m[1])/max(.00000001,dot(m[0],m[0]));
           bead.xz*=mix(1.,.79+.41*position.y,smoothstep(1.7,7.,ratio));
+          // The compressed footprints open unevenly along the grout.
+          deposit=1.-smoothstep(.07,.55,ratio);
+          if(deposit>0.){
+            vec2 tile=instanceMatrix[3].xz;
+            float vein=sin(dot(tile,vec2(57.,39.))+bead.z*6.7+bead.x*3.1);
+            bead.xz*=1.+deposit*(.17*vein+.073*sin(83.*tile.y+9.*bead.x));
+            normalV=mix(normalV,vec3(.23*bead.x,1.,.23*bead.z),deposit*.94);
+          }
           vec4 p=modelMatrix*instanceMatrix*vec4(bead,1.);
           eye=cameraPosition-p.xyz;
           ink=instanceColor;
@@ -72,12 +82,14 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
         }`,
       fragmentShader:`
         varying vec3 normalV,eye,ink;
+        varying float deposit;
         void main(){
           vec3 n=normalize(normalV),v=normalize(eye);
           vec3 l=normalize(vec3(.48,.72,.44));
           float gloss=pow(max(0.,dot(n,normalize(v+l))),32.);
           float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
-          gl_FragColor=vec4(ink*(.39+.65*max(0.,dot(n,l)))+vec3(.35*gloss+.032*rim),1.);
+          float strip=smoothstep(.86,.99,abs(dot(reflect(-v,n),vec3(.26,.65,.71))));
+          gl_FragColor=vec4(vec3(.12*strip*deposit)+ink*(.39+.65*max(0.,dot(n,l)))+vec3(.35*gloss+.032*rim),1.);
         }`
     }),bursts*count)
     this.add(this.flow)
@@ -104,13 +116,13 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
     this.clock=-1
     this.active=0
   }
-  draw(actor:Player,id:string,age:number,deck:number,reduced:boolean,site:Vector4){
+  draw(actor:Player,id:string,age:number,deck:number,reduced:boolean,site:Vector4,width=1){
     if(id!==this.actorId||age<this.clock){
       this.reset()
       this.actorId=id
       this.spec=injury(id)
     }
-    const {x,y,z,joint,pressure,direction,spread,breath,neck,fan,bias,beat}=this.spec
+    const {apron,x,y,z,joint,pressure,direction,spread,breath,neck,fan,bias,beat}=this.spec
     const times=beat.times
     site.set(x,y,z,pressure)
     if(age<0||reduced){this.reset();return}
@@ -145,21 +157,35 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
       const sweep=k<8?beat.reach*(k/7)**2:k<11?beat.reach:-.23*beat.reach
       for(let j=0;j<count;j++){
         const [a,b,c,e,h]=drops[k*count+j]
-        const speed=(1.34+2.35*a)*power
+        // A heavy fraction falls under the injury. The faster, finer
+        // droplets leave a directional fan beyond the body.
+        const heavy=j>=15
+        const speed=heavy?.23+.36*power*a:(1.34+2.35*a)*power
         const theta=azimuth+side*(1+sweep)+(b-.5)*spread*(j<7?.38:2.9)+.16*sin(1.7*k)
         const vx=sin(theta)*speed,vz=cos(theta)*speed
-        const vy=power*((breath?-.51:neck?.67:.35)+bearing.y+(k<11?beat.lift:-.39)+(c-.5)*(j<7?.93:3.64)*fan)
-        const land=(vy+sqrt(vy*vy+2*fall*max(0,p.y-deck)))/fall
-        const t=min(dt,land),r=beat.width*(.0023+.0087*e*e)*(j<7?1.13:.73)*(k<11?1:.74)
+        const vy=heavy?-.84-.69*power:power*((breath?-.51:neck?.67:.35)+bearing.y+(k<11?beat.lift:-.39)+(c-.5)*(j<7?.93:3.64)*fan)
+        let land=(vy+sqrt(vy*vy+2*fall*max(0,p.y-deck)))/fall
+        let floor=deck
+        if(apron){
+          const raised=deck*(3.57/3.584)
+          const t=(vy+sqrt(vy*vy+2*fall*max(0,p.y-raised)))/fall
+          const at=p.x+t*vx
+          if(at>-3.34*width&&at<-2.15*width){
+            floor=raised
+            land=t
+          }
+        }
+        const t=min(dt,land),r=beat.width*(heavy?.009+.006*e:(.0023+.0087*e*e)*(j<7?1.13:.73))*(k<11?1:.74)
         this.pos.set(p.x+t*vx,p.y+t*(vy-.5*fall*t),p.z+t*vz)
         const fade=1-clamp((age-1.42-h*.36)*1.6)
         if(fade<.003)continue
         const onGlass=id==='V029'&&hitAdaGlass(actor,deck,p,vx,vy,vz,fall,dt,land,r*fade,this.pos,this.q,this.size)
         if(!onGlass&&dt>=land){
-          const stain=r*(1+clamp((dt-land)*9)*(1.23+a*3.3))*fade
-          this.pos.y=deck+.006+h*.004
-          this.size.set(stain,.0024,stain*(1+.58*b))
-          this.q.identity()
+          const spread=heavy?1-Math.exp(-4.3*(dt-land)):clamp((dt-land)*12)
+          const stain=r*(1+spread*(heavy?4.7+2.2*a:1.5+a*3.3))*fade
+          this.pos.y=floor+.0025+h*.0016
+          this.size.set(stain,.0024,stain*(1+(heavy?.44:.97)*b))
+          this.q.setFromAxisAngle(up,theta)
         }else if(!onGlass){
           const stretch=1+min(t*55,1)*(j<7?4.7:1.65)*max(0,1-1.9*t)*power
           this.axis.set(vx,vy-fall*t,vz).normalize()

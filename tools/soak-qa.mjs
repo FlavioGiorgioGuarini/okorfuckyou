@@ -95,7 +95,7 @@ try {
     assert.equal(ready[1],100)
     assert.equal(ready[2],'index-'+source+'.js')
     const assets=calls.slice(from).filter(s=>/\.(glb|flac|png|wasm|task|webp)$/.test(s))
-    assert.equal(assets.length,label?0:107)
+    assert.equal(assets.length,label?0:108)
     assert.equal(workers.filter(w=>w.includes('vision.worker-')).length,label+1)
     assert.equal(workers.filter(w=>w.includes('vial.worker-')).length,label+1)
     assert.equal(workers.length,2*(label+1))

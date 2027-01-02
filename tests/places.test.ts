@@ -15,6 +15,7 @@ import {grainTexture,type P} from '../src/art/ink'
 import {frame} from '../tools/face-scan'
 import {scanRig,rigFrames} from '../tools/rail-scan'
 import {plan} from '../src/events'
+import {activate,draw} from '../src/campaign'
 import {people,resolve} from '../src/story'
 
 const count=15
@@ -373,29 +374,36 @@ test('maglie e occhielli nel volume libero e lontani da ogni piedritto anche neg
     if(process.env.QA_PLACES_LOG)console.log({frames,worst})
   }finally{rig.release()}
 })
-test('il cartellino di Lia resta immerso nella corrente quando il supporto si ritira',()=>{
-  const {corridor,machinery}=rig()
-  const p=new Vector3()
-  for(const reduced of [true,false])for(const t of [2.4,2.95,3.2,3.48]){
-    const s=frame('result',slotOf(10),1<<slotOf(10),t)
-    s.reduced=reduced
-    corridor.draw(s,720)
-    machinery.updateMatrixWorld()
-    const g=machinery.geometry
-    const water=-3.72*corridor.rail.vertical
-    let low=Infinity,high=-Infinity
-    for(let i=0;i<g.drawRange.count;i++){
-      p.fromBufferAttribute(g.attributes.position,i).applyMatrix4(machinery.matrixWorld)
-      if(Math.abs(p.x-.04)>.155||Math.abs(p.z+6.3)>.129)continue
-      low=Math.min(low,p.y);high=Math.max(high,p.y)
+test('pompa · il cartellino del rotore resta nella corrente solo quando Lia non porta già il proprio',t=>{
+  const original=draw(0,0n)
+  t.after(()=>activate(original))
+  for(const lia of [false,true]){
+    const ids=original.map(id=>id==='V071'&&!lia?'V072':id)
+    activate(ids)
+    const {corridor,machinery}=rig()
+    const p=new Vector3()
+    for(const reduced of [true,false])for(const t of [2.4,2.95,3.2,3.48]){
+      const s=frame('result',slotOf(10),1<<slotOf(10),t)
+      s.reduced=reduced
+      corridor.draw(s,720)
+      machinery.updateMatrixWorld()
+      const g=machinery.geometry
+      const water=-3.72*corridor.rail.vertical
+      let low=Infinity,high=-Infinity
+      for(let i=0;i<g.drawRange.count;i++){
+        p.fromBufferAttribute(g.attributes.position,i).applyMatrix4(machinery.matrixWorld)
+        if(Math.abs(p.x-.04)>.155||Math.abs(p.z+6.3)>.129)continue
+        low=Math.min(low,p.y);high=Math.max(high,p.y)
+      }
+      if(lia)assert.equal(low,Infinity,'secondo cartellino nella pompa')
+      else assert.ok(low<water&&high>water)
+      const previous=corridor.travel
+      s.dt=0
+      const buffer=g.attributes.position.array.slice(0,g.drawRange.count*3)
+      corridor.draw(s,720)
+      assert.equal(corridor.travel,previous)
+      assert.deepEqual(g.attributes.position.array.slice(0,g.drawRange.count*3),buffer)
     }
-    assert.ok(low<water&&high>water)
-    const previous=corridor.travel
-    s.dt=0
-    const buffer=g.attributes.position.array.slice(0,g.drawRange.count*3)
-    corridor.draw(s,720)
-    assert.equal(corridor.travel,previous)
-    assert.deepEqual(g.attributes.position.array.slice(0,g.drawRange.count*3),buffer)
+    corridor.release()
   }
-  corridor.release()
 })

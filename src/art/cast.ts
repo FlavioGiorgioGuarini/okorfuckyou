@@ -163,6 +163,7 @@ export class Cast extends Group{
   private castKey?:object
   private readonly heads=new Map<string,Object3D>()
   private readonly portraits=new Map<string,Mesh>()
+  private readonly throatSpray={value:-1}
   private readonly steps=new Footfalls()
   private readonly lever=new SumpLever()
   private readonly supports=new WardSupports()
@@ -264,19 +265,20 @@ export class Cast extends Group{
       const head=this.heads.get(person?.id)
       if(head){
         actor.joints.head.bone.add(head)
-        u.portrait.value=person.id==='V001'?2:1
+        u.portrait.value=person.id==='V007'?3:person.id==='V001'?2:1
       }
     }
   }
-  fitMatilde(letter?:Object3D,head?:Object3D,lea?:Object3D){
+  fitMatilde(letter?:Object3D,head?:Object3D,lea?:Object3D,ettore?:Object3D){
     this.keepsakes.fit(letter)
     if(head)this.sculpt('V092',head)
     if(lea)this.sculpt('V001',lea)
+    if(ettore)this.sculpt('V007',ettore)
     this.castKey=undefined
     this.costumes()
   }
   private sculpt(id:string,head:Object3D){
-    const first=id==='V001'
+    const first=id==='V001',fitted=id==='V007'
     this.heads.set(id,head)
     this.add(head)
     head.visible=false
@@ -285,7 +287,7 @@ export class Cast extends Group{
     if(first){
       head.scale.set(.154,.15,.146)
       head.position.set(0,.1,-.016)
-    }else{
+    }else if(!fitted){
       head.scale.set(.37,.366,.37)
       head.position.set(0,.067,-.014)
     }
@@ -295,7 +297,7 @@ export class Cast extends Group{
       // The scan stops on a flared bust. Tuck that base inside the
       // knitted cowl, so it cannot peek above the shoulders on a turn.
       const vertices=child.geometry.getAttribute('position')
-      for(let i=0;i<vertices.count;i++){
+      for(let i=0;!fitted&&i<vertices.count;i++){
         if(first){
           // Keep the vertex of the fitted skull below the roots of the
           // fringe. The upper scalp tapers faster than the temporal bone.
@@ -311,13 +313,20 @@ export class Cast extends Group{
         vertices.setZ(i,vertices.getZ(i)*(1-.72*w))
       }
       vertices.needsUpdate=true
-      if(!first)child.geometry.computeVertexNormals()
+      if(!first&&!fitted)child.geometry.computeVertexNormals()
       const mat=child.material as MeshStandardMaterial
       mat.metalness=.025
       mat.roughness=.69
       mat.normalScale.set(.48,.48)
       mat.transparent=true
+      mat.customProgramCacheKey=()=>fitted?'switchboard':'portraits'
       mat.onBeforeCompile=shader=>{
+        if(fitted){
+          shader.uniforms.contactTime=this.throatSpray
+          shader.vertexShader='varying vec3 skinAt;\n'+shader.vertexShader.replace(
+            '#include <begin_vertex>','#include <begin_vertex>\n skinAt=position;')
+          shader.fragmentShader='varying vec3 skinAt; uniform float contactTime;\n'+shader.fragmentShader
+        }
         shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
           #include <map_fragment>
           diffuseColor.rgb=vec3(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))*.78);
@@ -329,11 +338,32 @@ export class Cast extends Group{
           outgoingLight=outgoingLight*.71+(.095+.43*lamp)*diffuseColor.rgb+vec3(.026*gloss);
           #include <opaque_fragment>
         `)
+        if(fitted)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+          // The cord tears on one side. Track the backsplatter on the skin
+          // in undeformed coordinates even when the head twists away.
+          if(contactTime>0. && skinAt.z>.014 && skinAt.y<.122){
+            vec2 uv=skinAt.xy+vec2(.34*skinAt.z,.013*skinAt.x);
+            vec2 cell=uv*137.;
+            float seed=fract(sin(dot(floor(cell),vec2(12.13,73.47)))*747.7);
+            float flight=contactTime*1.67-skinAt.y;
+            float roll=smoothstep(.15,.83,contactTime)*seed;
+            vec2 d=fract(cell)-.5+vec2(.31*cos(seed*42.),.34*roll);
+            float fleck=(1.-smoothstep(.055,.085+.242*seed,length(d*vec2(1.,.87))))*step(.52,seed);
+            float jaw=skinAt.y+.22*skinAt.x+.004*sin(331.*uv.x)+.008*seed;
+            float coat=1.-smoothstep(.022,.048,jaw);
+            float scatter=1.-smoothstep(.048,.116,jaw);
+            float wet=max(coat,scatter*fleck)*smoothstep(.0,.049,flight)*smoothstep(.014,.047,skinAt.z);
+            vec3 tint=vec3(.091+.26*lamp,.001,.006)+vec3(.13*gloss+.034*seed*seed);
+            outgoingLight=mix(outgoingLight,tint,wet);
+          }
+          #include <opaque_fragment>
+        `)
       }
       child.frustumCulled=false
     })
   }
   private expression(id:number,u:ShaderMaterial['uniforms'],opacity:number,release=0){
+    if(people[id]?.id==='V007')this.throatSpray.value=u.stainAge.value
     const face=this.portraits.get(people[id]?.id)
     if(!face)return
     const d=face.morphTargetDictionary!,m=face.morphTargetInfluences!
@@ -422,7 +452,7 @@ export class Cast extends Group{
         const local=age-reactionTiming(s.stage,r.dead)
         if(r.dead){
           u.stainAge.value=local*(s.reduced?.48:1)
-          this.trauma.draw(this.people[s.stage],people[s.stage].id,local,deck,s.reduced,u.cutSite.value)
+          this.trauma.draw(this.people[s.stage],people[s.stage].id,local,deck,s.reduced,u.cutSite.value,rail.width)
         }
         const still=span(local,.21,.49,.79,1.21)
         const recoil=span(local,-.012,.11,.29,.74)

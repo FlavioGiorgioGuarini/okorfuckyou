@@ -14,6 +14,10 @@ import {gripDepth} from './castWrists'
 import {Linen} from './castLinen'
 import {EliaLedger} from './eliaLedger'
 import {RamiWax} from './ramiWax'
+import {GiulioShutter} from './giulioShutter'
+import {MartaPortrait} from './martaPortrait'
+import {EttoreLine,handsetRelease} from './ettoreLine'
+import {LiaDrain} from './liaDrain'
 import {AdaGlass} from './adaGlass'
 import {SiroMask} from './siroMask'
 
@@ -296,6 +300,10 @@ export class Keepsakes extends Group{
   private readonly elia=new EliaLedger(this.steel)
   private readonly wax=new RamiWax(this.steel)
   private readonly packet=form('letter',true)
+  private readonly giulio=new GiulioShutter(this.steel)
+  private readonly marta=new MartaPortrait()
+  private readonly line=new EttoreLine()
+  private readonly lia=new LiaDrain()
   private readonly ada=new AdaGlass()
   private readonly trolley=new Mesh(form('trolley'),this.steel)
   private readonly wheels:Mesh[]=[]
@@ -314,6 +322,7 @@ export class Keepsakes extends Group{
   private readonly throwAxis=new Vector3()
   private dropId=''
   private dropTake?:number
+  private dropDead=false
   private dropReduced=false
   private readonly origin=new Vector3()
   private readonly rotationAtRelease=new Quaternion()
@@ -341,7 +350,9 @@ export class Keepsakes extends Group{
     this.held.geometry=this.models.get('keys')!
     this.packet.computeBoundingBox()
     this.held.add(this.elia,this.wax)
-    this.add(this.ada)
+    this.add(this.giulio)
+    this.add(this.marta)
+    this.add(this.ada,this.lia,this.line)
     this.add(this.held,this.trolley,this.seal)
     this.trolley.name='Stazione mobile · telaio e quattro ruote'
   }
@@ -417,7 +428,9 @@ export class Keepsakes extends Group{
     this.held.scale.setScalar(1)
     this.steel.opacity=opacity
     this.elia.visible=false
-    this.wax.visible=this.ada.visible=false
+    this.giulio.visible=false
+    this.marta.visible=false
+    this.line.visible=this.wax.visible=this.ada.visible=this.lia.visible=false
     this.trolley.visible=this.seal.visible=false
     if(this.envelope)this.envelope.visible=false
     return this.held
@@ -445,6 +458,7 @@ export class Keepsakes extends Group{
     const id=people[s.stage].id,rescue=part(id)[5],quiet=s.reduced?.32:1
     if(key==='mask'){this.mask(actor,p,dead?0:ramp(u,.12,.77));return}
     const item=this.held
+    if(id==='V007'){this.line.hold(actor,item);return}
     const left=dead?0:span(u,.086,.37,.71,1.39)
     const seed=signature(id,19)
     const rocking=.09*quiet*sin((2.08+seed)*p.t+seed*3.1)
@@ -494,12 +508,13 @@ export class Keepsakes extends Group{
   // skeleton, even if a seek skipped the impact. Keep the anchor in deck space.
   private detach(s:WorldState,actor:Player,p:Pose,key:Token,d:number,release:number,t:number,deck:number){
     const item=this.held,id=people[s.stage].id
-    if(this.dropId!==id||this.dropTake!==s.introId||this.dropReduced!==s.reduced){
-      const at={...s,time:s.time-t,shotAge:reactionTiming(s.stage,true)+release}
+    const dead=s.torn.includes(s.stage)
+    if(this.dropId!==id||dead!==this.dropDead||this.dropTake!==s.introId||this.dropReduced!==s.reduced){
+      const at={...s,time:s.time-t,shotAge:reactionTiming(s.stage,dead)+release}
       const pose=wardPose(at,deck)
       try{
         actor.pose(pose)
-        this.seat(at,actor,pose,key,d,release,true,deck)
+        this.seat(at,actor,pose,key,d,release,dead,deck)
         this.origin.copy(item.position)
         this.origin.y-=deck
         this.rotationAtRelease.copy(item.quaternion)
@@ -517,6 +532,7 @@ export class Keepsakes extends Group{
           this.airborne(key,time,d,0,s.reduced?.32:1,false,false)
           return item
         })
+        this.dropDead=dead
         this.dropId=id
         this.dropTake=s.introId
         this.dropReduced=s.reduced
@@ -603,6 +619,24 @@ export class Keepsakes extends Group{
     const u=s.phase==='result'?(s.shotAge??3.5*s.progress)-reactionTiming(s.stage,dead):-5
     const quiet=s.reduced?.32:1
     const item=this.show(key,p.opacity)
+    actor.focusItem=id==='V002'||id==='V003'||id==='V007'?item.position:undefined
+    if(id==='V003'){this.giulio.draw(actor,p,deck,u,dead,item);return}
+    if(id==='V002'){this.marta.draw(s,actor,p,deck,item,u,dead,wardPose);return}
+    if(id==='V007'){
+      // The handset comes to rest inside the raised strip of the switchboard.
+      const apron=deck*(3.57/3.584)
+      item.geometry=this.line.phone
+      if(u>=handsetRelease){
+        const air=u-handsetRelease
+        this.detach(s,actor,p,key,-1,handsetRelease,air,deck)
+        this.line.fall(item,air,apron,quiet)
+      }else{
+        this.dropId=''
+        this.line.hold(actor,item)
+      }
+      this.line.draw(actor,p,item,u,dead,apron)
+      return
+    }
     if(id==='V029'){this.ada.draw(s,actor,p,deck,item);return}
     if(id==='V036'){
       item.geometry=this.packet
@@ -613,6 +647,7 @@ export class Keepsakes extends Group{
     const light=paper.has(key)
     const sheet=earlyRelease(id)
     const release=releaseDelay(p,key,sheet,light)
+    if(id==='V071')item.geometry=this.lia.tag
     if(dead&&u>=release){
       const t=u-release
       this.detach(s,actor,p,key,d,release,t,deck)
@@ -632,7 +667,9 @@ export class Keepsakes extends Group{
         this.tumble(t,deck,quiet)
         return
       }
-      if(id==='V036'){
+      if(id==='V071'){
+        this.lia.drift(t,deck,item,d,quiet)
+      }else if(id==='V036'){
         this.wax.draw(t,deck,item,d,quiet,actor.height)
       }else if(p.letter){
         // Air catches the flap after her fingers release. Preserve the final
@@ -663,6 +700,7 @@ export class Keepsakes extends Group{
       this.seat(s,actor,p,key,d,u,dead,deck)
       if(id==='V036')this.wax.draw(-1,deck,item,d,quiet,actor.height)
     }
+    if(id==='V071')this.lia.draw(actor,p,deck,item,u,dead,release,s.reduced)
     if(id==='V043')this.elia.draw(u,dead,s.reduced,deck)
     if(person.wardId===MOBILE){
       const socket=servicePose(s)
@@ -696,6 +734,10 @@ export class Keepsakes extends Group{
     this.elia.dispose()
     this.wax.dispose()
     this.packet.dispose()
+    this.lia.dispose()
+    this.giulio.dispose()
+    this.marta.dispose()
+    this.line.dispose()
     this.ada.dispose()
     for(const mesh of this.models.values())mesh.dispose()
     this.steel.dispose()

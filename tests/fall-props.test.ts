@@ -40,7 +40,7 @@ test('Distacco dal rig, salto al fotogramma, appoggio e rotolamento della masche
         let bottom=Infinity
         for(let i=0;i<pos.count;i++){
           v.fromBufferAttribute(pos,i).multiply(item.scale).applyQuaternion(q)
-          bottom=Math.min(bottom,v.y+at.y-deck)
+          bottom=Math.min(bottom,v.y+at.y-(id==='V002'?-3.57*rail.vertical:deck))
         }
         assert.ok(bottom>-.000001,id+' '+u+' '+bottom)
         return {at,q,bottom}

@@ -305,6 +305,8 @@ const fragment=`
     // The fitted Matilde sculpt includes the whole cranium, neck and
     // shoulder roots. Remove the underlying shared head in bind space.
     if(portrait>.5&&rest.y>(portrait>1.5?1.544:1.462)&&(material(1.)>.5||material(7.)>.5||layer.x>16.5))discard;
+    // Ettore has a receding hairline sculpted into his scalp.
+    if(portrait>2.5&&material(5.)>.5)discard;
     // The fitted coat carries its own collar, lining and buttons.
     if(portrait>.5&&portrait<1.5&&rest.y>1.44&&material(8.)>.5)discard;
     vec3 N=normalize(norm),V=normalize(cameraPosition-world);

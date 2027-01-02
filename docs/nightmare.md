@@ -10,6 +10,16 @@ Ogni domanda può avere entrambi gli esiti. Il gesto affermativo vale per la fra
 
 La produzione è modulare. [La scheda di ciascun interprete](../src/art/castScore.ts) lega l’identità a corporatura, costume, oggetto e gesti di attesa, sopravvivenza e morte. [Le pose](../src/art/castBay.ts) e [le reazioni](../src/reactions.ts) combinano animazioni, ritmi, respiri e sguardi con lo storico della persona. Più interpreti condividono scheletri, geometrie e movimenti di base. Le duecento conseguenze del catalogo sono testi distinti. Le scene corrispondenti sono variazioni in tempo reale su queste basi condivise.
 
+## La traccia che resta · 2.0.6
+
+La camera segue ciò che sfugge alla presa. Marta lascia passare la foto sotto la porta. Dal casco di Giulio cade una moneta. Il ricevitore di Ettore cade in entrambi gli esiti, mentre la tensione del filo cambia. Il cartellino di Lia compie un giro nella corrente e finisce sullo stivale. Il giorno inciso sul cartellino segue il fuso orario di Roma.
+
+Le [gocce](../src/art/trauma.ts) si staccano in quattordici gruppi legati alle contrazioni del corpo. La frazione pesante cade ai piedi del personaggio, la più fine conserva la direzione dell’urto. Al contatto con la superficie, il sangue si espande e riflette la luce. Gli effetti ridotti conservano la traccia sul costume ed escludono gli spruzzi e i cambi d’inquadratura. Un salvataggio azzera le emissioni e la traccia del personaggio. Il sangue dei verdetti precedenti resta sui guanti.
+
+Il [volto di Ettore](../public/art/v12/ettore.glb) usa una scultura di partenza Higgsfield 3D adattata in [Blender](../tools/ettore.py). Mandibola, palpebre, contrazione e rilascio sono quattro deformazioni della stessa mesh. La [cornetta](../tools/receiver.py) è modellata in Blender. Il [cavo](../src/art/ettoreLine.ts) unisce la calotta alla cervicale e segue la presa, la caduta e il rimbalzo.
+
+I controlli geometrici dedicati riguardano [Marta](../tests/marta-portrait.test.ts), [Giulio](../tests/giulio-shutter.test.ts), [Ettore](../tests/ettore-line.test.ts) e [Lia](../tests/lia-drain.test.ts). Il [controllo del sangue](../tests/trauma.test.ts) campiona tutti i cento ruoli, inclusi il contatto col pavimento, il passaggio a effetti ridotti e la successiva scelta di salvataggio.
+
 ## Regia e orologi
 
 [L’avvio](../src/main.ts) attende i caratteri, la scena, la preparazione degli shader, il modello di tracking, le risorse sonore e il primo disegno del menu. Il pulsante **ENTRA** avvia la richiesta della webcam. Soltanto i fotogrammi validi del worker fanno avanzare [la conferma](../src/gesture.ts). Un gesto singolo richiede 450 ms, una coppia concorde 700 ms. Questi tempi sono deliberati e distinti dalla latenza di movimento dei guanti.

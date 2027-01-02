@@ -1,6 +1,7 @@
 import {
   Bone, Euler, Group, Quaternion, SkinnedMesh, Vector3,type ShaderMaterial
 } from 'three'
+import {martaHand} from './martaPortrait'
 import {joint} from './kinematics'
 import {people} from '../story'
 import {part,signature} from './castScore'
@@ -94,6 +95,8 @@ export type Pose={
   spare?:number
   extend?:number
   tilt?:number
+  handset?:number
+  photo?:number
   lateral?:number
   collapse?:number
   flinch?:number
@@ -126,6 +129,7 @@ export class Player {
   readonly cycles=[0,0]
   readonly pressure=[0,0]
   readonly handle=v()
+  focusItem?:Vector3
   readonly letterWrist=v()
   readonly letterTurn=new Quaternion()
   height=1
@@ -215,7 +219,7 @@ export class Player {
     const paper=p.letter
     const grip=(this.body.material as ShaderMaterial).uniforms?.letterGrip
     // The wrist gives before the fingertips unpin the envelope.
-    if(grip)grip.value=paper?1+clamp((paper.open-.62)/.38)+paper.limp:0
+    if(grip)grip.value=paper?1+clamp((paper.open-.62)/.38)+paper.limp:p.photo!==undefined?2-ramp(p.photo,-.13,.052):0
     for(const d of [-1,1]){
       const n=side(d),i=d<0?0:1,hip='thigh'+n,knee='knee'+n,ankle='ankle'+n
       const step=footAt(d,travel,stride,offset,pace)
@@ -358,8 +362,9 @@ export class Player {
         pole[1]=-.624
         pole[2]=-.241
       }
+      if(p.photo!==undefined)martaHand(this,p.photo,d,goal,hand,pole)
       const flex=this.hinge('upper'+n,'elbow'+n,'wrist'+n,goal,pole)
-      if(grab<1){
+      if(grab<1&&p.photo===undefined){
         const align=.51*(1-grab)*(paper&&d===1?paper.limp:1)
         const armAxis=goal.sub(this.joints['elbow'+n].p).normalize()
         if(performing&&!p.recline){
@@ -375,6 +380,8 @@ export class Player {
       this.set('wrist'+n,hand)
       this.morph[i]=mix(.14+.27*run+.24*rise+.15*weight+.083*check*quiet,d===1?1:.063,grab)
       if(paper&&d===1)this.morph[i]=.041+.68*paper.grasp
+      if(p.photo!==undefined&&d===1)this.morph[i]=0
+      if(p.handset!==undefined&&d<0)this.morph[i]=mix(this.morph[i],1,p.handset)
       this.morph[i]*=1-.86*weightless
       if(paper)this.morph[i]+=(d===1?.146:.093)*weightless
       this.morph[2+i]=flex

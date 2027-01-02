@@ -7,6 +7,8 @@ import {frame} from '../tools/face-scan'
 import {activate,draw} from '../src/campaign'
 import {Cast} from '../src/art/cast'
 import {witnessWindow,witnessLens} from '../src/art/witnessLens'
+import {reactionTiming} from '../src/reactions'
+import {people} from '../src/campaign'
 import {RailTravel} from '../src/art/placePlan'
 import {servicePose} from '../src/art/places'
 
@@ -39,6 +41,15 @@ test('30 raccordi dopo la sutura, nessun cambio con effetti ridotti o durante la
           cam.aspect=ratio
           assert.ok(witnessLens(s,cam,actor))
           cam.updateMatrixWorld(true)
+          // Lia's final eyeline motivates a pan down to the tag and boot.
+          // Through the pan keep the actual moving item in the picture.
+          if(people[i].id==='V071'&&history&&j/120>reactionTiming(i,true)+.255){
+            const item=cast.getObjectByName('tag')!
+            p.copy(item.position).project(cam)
+            assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))<1,'Lia '+ratio+' '+j+' '+p.toArray())
+            frames++
+            continue
+          }
           const b=actor.joints.head.bone
           for(const y of [.04,.114,.216]){
             b.localToWorld(p.set(0,y,.098))

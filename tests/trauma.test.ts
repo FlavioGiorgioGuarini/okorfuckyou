@@ -67,6 +67,25 @@ test('Sangue vincolato al corpo, distacco, soglia e pulizia in ogni cambio di in
       // At least the equivalent of one full pulse must land inside
       // each of the three frames at one of the sampled moments.
       assert.ok(seen.every(n=>n>=18),person.id+' '+seen)
+      // After the second surge, low-speed drops should have hit
+      // the actual floor. Check the footprint again after spreading.
+      const footprints=new Map<number,number>()
+      let expanded=0
+      for(const dt of [1.01,1.22]){
+        cast.draw(frame('result',stage,1<<stage,reactionTiming(stage,true)+dt),undefined,camera,rail)
+        for(let i=0;i<drops.count;i++){
+          drops.getMatrixAt(i,m)
+          const b=m.elements
+          if(Math.abs(b[5]-.0024)>1e-7||Math.abs(b[4])+Math.abs(b[6])>1e-7)continue
+          const apron=wardOf(Number(person.id.slice(1))-1)===0&&b[12]>-3.34*rail.width&&b[12]<-2.15*rail.width
+          const gap=b[13]-(apron?-3.57:-3.584)*rail.vertical
+          assert.ok(gap>=.00249&&gap<.00411,person.id+' traccia '+gap)
+          const diameter=2*Math.hypot(b[0],b[2])
+          if(dt===1.01)footprints.set(i,diameter)
+          else if(diameter>(footprints.get(i)??Infinity)+.0001)expanded++
+        }
+      }
+      assert.ok(footprints.size>0&&expanded>0,person.id+' pozze')
       const soft=frame('result',stage,1<<stage,reactionTiming(stage,true)+.46)
       cast.draw({...soft,reduced:true},undefined,camera,rail)
       assert.equal(drops.visible,false)

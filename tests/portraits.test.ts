@@ -13,7 +13,7 @@ import {RailTravel} from '../src/art/placePlan'
 // exercises image decoding. Node has no HTMLImageElement.
 async function model(name:string){
   const buf=await readFile('public/art/'+name+'.glb')
-  if(name.startsWith('v10/')||name.startsWith('v11/')){
+  if(name.startsWith('v10/')||name.startsWith('v11/')||name.startsWith('v12/')){
     const end=20+buf.readUInt32LE(12)
     const gltf=JSON.parse(buf.toString('utf8',20,end))
     assert.equal(gltf.images.length,3)
@@ -39,14 +39,14 @@ function weight(root:Object3D,key:string){
   assert.ok(value>=0&&value<=1,key+' '+value)
   return value
 }
-test('Lea e Matilde · le deformazioni dei GLB reagiscono al colpo e si azzerano al cambio di cast',async t=>{
-  const [base,lea,matilde,letter]=await Promise.all(['v9/cast','v10/lea','v11/matilde','v10/lettera'].map(model))
+test('Lea, Matilde ed Ettore · le deformazioni dei GLB reagiscono al colpo e si azzerano al cambio di cast',async t=>{
+  const [base,lea,matilde,letter,ettore]=await Promise.all(['v9/cast','v10/lea','v11/matilde','v10/lettera','v12/ettore'].map(model))
   const cast=new Cast(base),rail=new RailTravel(),cam=new PerspectiveCamera()
   const first=draw(0,0n)
   try{
     await cast.ready
     activate(first)
-    cast.fitMatilde(letter,matilde,lea)
+    cast.fitMatilde(letter,matilde,lea,ettore)
     for(const [slot,head] of [[0,lea],[7,matilde]] as const){
       const samples=[-.12,.06,.12,.27,.54,.91,1.05].map(dt=>{
         cast.draw(frame('result',slot,1<<slot,reactionTiming(slot,true)+dt),undefined,cam,rail)
@@ -72,10 +72,24 @@ test('Lea e Matilde · le deformazioni dei GLB reagiscono al colpo e si azzerano
       }
       t.diagnostic(JSON.stringify({slot,delta}))
     }
+    activate(['V007',...first.slice(1)])
+    const jaw=new Set<number>()
+    for(const dt of [-.1,.04,.16,.28,.7,1.05]){
+      cast.draw(frame('result',0,1,reactionTiming(0,true)+dt),undefined,cam,rail)
+      assert.equal(ettore.parent,cast.people[0].joints.head.bone)
+      assert.ok(ettore.visible&&!lea.visible)
+      jaw.add(weight(ettore,'Chin'))
+      weight(ettore,'Blink')
+    }
+    assert.ok(jaw.size>=3)
+    assert.equal(weight(ettore,'Slack'),1)
+    assert.equal(weight(ettore,'Panic'),0)
+    cast.draw(frame('result',0,0,reactionTiming(0,false)+.1),undefined,cam,rail)
+    assert.equal(weight(ettore,'Slack'),0)
     const next=first.map(id=>id==='V092'?'V094':id==='V001'?'V002':id)
     activate(next)
     cast.draw(frame('play',7,0,1.05),undefined,cam,rail)
-    assert.equal(lea.visible||matilde.visible,false)
+    assert.equal(lea.visible||matilde.visible||ettore.visible,false)
     assert.equal(cast.trauma.visible,false)
     activate(first)
     cast.draw(frame('play',7,0,1.05),undefined,cam,rail)

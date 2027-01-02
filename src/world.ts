@@ -145,8 +145,8 @@ export class World {
     this.post.add(new Mesh(new PlaneGeometry(2,2),material))
     this.resize()
     const model=(name:string)=>sceneAsset(new GLTFLoader(),import.meta.env.BASE_URL+'art/'+name+'.glb')
-    const castReady=Promise.all([this.cast.ready,model('v10/lettera'),model('v11/matilde'),model('v10/lea')])
-      .then(([,letter,head,lea])=>this.cast.fitMatilde(letter.scene,head.scene,lea.scene))
+    const castReady=Promise.all([this.cast.ready,model('v10/lettera'),model('v11/matilde'),model('v10/lea'),model('v12/ettore')])
+      .then(([,letter,head,lea,ettore])=>this.cast.fitMatilde(letter.scene,head.scene,lea.scene,ettore.scene))
     this.ready=Promise.all([this.mask.ready,this.double.ready,this.alma.ready,castReady,this.assemblies.ready].map(task=>task.then(()=>loaded?.()))).then(()=>{this.cast.derma(this.alma.dermis);this.modelsReady=true})
   }
 
