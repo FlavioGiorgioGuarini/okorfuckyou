@@ -2,6 +2,8 @@ import {
   BoxGeometry,Color,CylinderGeometry,DynamicDrawUsage,Group,InstancedMesh,
   Matrix4,Quaternion,Vector3,type DataTexture
 } from 'three'
+import {roomAt,slotOf,atDoor} from './route'
+import {people} from '../story'
 import layout from './wards.json'
 import type {WorldState} from '../world'
 import type {RailTravel,RoomPose} from './placePlan'
@@ -19,9 +21,14 @@ export const hospital=layout
 
 /** Track along the common centreline. The wheels still integrate signed
  * distance in RailTravel. Only the scenery uses this local floating origin. */
+const passages=rooms.slice(1).map((w,i)=>w.origin.map((v,j)=>(v+rooms[i].origin[j])*.5))
+function station(slot:number){
+  const i=roomAt(slot)
+  return !people[slot]?undefined:atDoor(slot)?passages[i]:rooms[i].origin
+}
 export function wardCamera(s:WorldState){
   const k=s.stage,t=s.shotAge??s.time
-  const active=rooms[k].origin,next=rooms[k+1]?.origin,prev=rooms[k-1]?.origin
+  const active=station(k)!,next=station(k+1),prev=station(k-1)
   const arrive=prev&&s.phase==='play'?.14*(1-rise(t,0,.82)):0
   const depart=next?(s.phase==='result'?.86*rise(t,2.54,3.5):s.phase==='scare'?.86:0):0
   const y=active[1]+depart*((next?.[1]??0)-active[1])+arrive*((prev?.[1]??0)-active[1])
@@ -31,7 +38,8 @@ export function wardCamera(s:WorldState){
 
 /** The stored door belongs to both neighbours. A previous board retains the
  * verdict even while the next act is being prepared beyond the threshold. */
-export function wardAction(s:WorldState,id:number){
+export function wardAction(s:WorldState,ward:number){
+  const id=slotOf(ward)
   const known=id<s.deaths+s.saves
   const dead=known&&s.torn.includes(id)
   const timing=reactionTiming(id,dead)
@@ -428,7 +436,7 @@ export class WardArchitecture extends Group{
     this.calm=c.motion
     this.level=s.quality>=.83?0:s.quality>=.61?1:2
     this.boxes.count=this.rounds.count=this.translucent.count=0
-    const camera=wardCamera(s),id=s.stage
+    const camera=wardCamera(s),id=roomAt(s.stage)
     const dy=layout.deck*(rail.vertical-1)-camera.y
     for(let k=max(0,id-1);k<=min(id+1,rooms.length-1);k++){
       const {origin}=rooms[k]

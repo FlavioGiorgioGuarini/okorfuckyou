@@ -186,7 +186,7 @@ test('in movimento rimangono stabili cuciture, macchie e topologia',()=>{
     for(const gesture of ['none','open','yes','no'] as const){
       const hands=gesture==='none'?[]:[pose(gesture,'left'),pose(gesture,'right')]
       const snapshot=structuredClone(hands)
-      for(let deaths=0;deaths<=14;deaths++){
+      for(let deaths=0;deaths<=15;deaths++){
         gloves.draw({deaths,phase:'play',time:deaths,dt:1/30,reduced:false,hands,introId:0},16/9)
         const normal=g.getAttribute('normal')
         assert.ok(g.getAttribute('position').array.every(Number.isFinite))
@@ -312,8 +312,8 @@ test('Autointersezioni dei due guanti indicizzati, pugno, palmo e dorso, inversi
     for(const t of [-2,-1.47,-1.09,-.42,-.01,.31,.89,1.48,1.79,2.4,3.3,4.2,5.17]){
       const age=t+2.28
       const event={key:'test',kind:'reverse',age,impact:2.28,duration:2.28,final:true,
-        stage:13,deaths:14,seed:.42,rush:.138,direction:-1,reduced:false} as const
-      gloves.draw({deaths:14,phase:t<0?'scare':'ending',time:age,dt:.5,reduced:false,hands:[],introId:0,event},16/9)
+        stage:14,deaths:15,seed:.42,rush:.138,direction:-1,reduced:false} as const
+      gloves.draw({deaths:15,phase:t<0?'scare':'ending',time:age,dt:.5,reduced:false,hands:[],introId:0,event},16/9)
       for(let j=0;j<points.length;j++)points[j].fromBufferAttribute(pos,j)
       for(const [side,faces] of sides.entries()){
         const hits=collisions(faces)
@@ -326,15 +326,15 @@ test('Autointersezioni dei due guanti indicizzati, pugno, palmo e dorso, inversi
     for(const [kind,impact,rush,deaths,poses] of [
       ['palms',2.26,.118,0,[-.07,0,.61,1.3,1.65,2.2,8.9,12.1,18.9,20.2]],
       ['double',2.42,.145,7,[-.39,-.32,-.21,0,2.6,4.2,4.7,5.2]],
-      ['reverse',2.28,.138,14,[-1.43,-1,-.48,.5,4.2,5.2,7.5,12.1]],
+      ['reverse',2.28,.138,15,[-1.43,-1,-.48,.5,4.2,5.2,7.5,12.1]],
     ] as const)for(const gesture of ['open','yes','no'] as const){
       const hands=[pose(gesture,'left'),pose(gesture,'right')]
       for(const t of poses){
         const age=t+impact
         const event=t>=6?undefined:{key:'test',kind,age,impact,duration:impact,final:true,
-          stage:13,deaths,seed:.42,rush,direction:-1,reduced:false}
+          stage:14,deaths,seed:.42,rush,direction:-1,reduced:false}
         const s={deaths,phase:t<0?'scare':'ending',time:age,dt:.5,reduced:false,hands,introId:0,
-          progress:Math.max(0,t)/24,event} as const
+          progress:Math.max(0,t)/24,event,torn:Array.from({length:deaths},(_,i)=>i)} as const
         gloves.draw(s,16/9,shot(s))
         for(let j=0;j<points.length;j++)points[j].fromBufferAttribute(pos,j)
         for(const [side,faces] of sides.entries()){

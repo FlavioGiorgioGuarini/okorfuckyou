@@ -23,6 +23,7 @@ export const role=[
   ['Siro','spalla fasciata e casacca',-.36,.167,1],
   ['Alma','fermaglio e cardigan',-.55,.153,1],
   ['Corridore','cappuccio abbassato',.18,.081,-1],
+  ['Matilde','berretto di servizio e mantella a doppio petto',-.34,.129,1],
 ] as const
 
 const {PI,sin,cos,abs,min,max,exp}=Math
@@ -778,6 +779,50 @@ function trade(g:Pattern,id:number){
 
 export function tailored(id:number,rig:Skeleton,mat:Material,bind:Matrix4){
   const pattern=new Pattern(rig)
+  if(id===15){
+    // A tilted postal kepi. Shape the crown around T07 rather than
+    // pushing the narrower standard issue visor through her brow.
+    const lip=(a:number)=>1.755-.021*sin(a)-.056*(1-cos(a))
+    pattern.grid(52,13,wool,head,(u,v)=>{
+      const a=u*TAU
+      const taper=1-Math.pow(v,6)
+      const dent=.009*bell((v-.67)/.33)*cos(3*a-.16)
+      const k=taper*(1+dent*7+.052*sin(PI*v)+.012*sin(12*a+2*v))
+      return [[k*.107*sin(a)-.014*v,lerp(lip(a),1.845-.012*sin(a)*(1-v),v),.007+.131*k*cos(a)-.024*v],.64+.196*v+.072*cos(11*a+v*3)]
+    })
+    for(const seam of [0,1,2]){
+      pattern.grid(56,5,seam===1?hide:wool,head,(u,v)=>{
+        const a=u*TAU,r=1.018+.016*sin(v*PI)
+        const y=seam===1?.021*v:(seam===0?-.003:.02)+v*.004
+        return [[.109*r*sin(a),lip(a)+y,.007+.134*r*cos(a)],seam===1?.39+.13*v:.73+.32*sin(PI*v)]
+      })
+    }
+    pattern.grid(42,8,hide,head,(u,v)=>{
+      const a=(u-.5)*2.65
+      const l=.141+.048*sin(v*PI*.52)*bell(a/.84)
+      return [[.112*sin(a),lip(a)+.002-.014*v+.005*v*v,.007+cos(a)*l],.5+.22*v+.13*bell((v-.89)/.07)]
+    })
+    pattern.oval([0,1.617,-.095],[.068,.064,.043],hair,head,.74,22,10)
+    pattern.oval([0,1.766,.15],[.016,.011,.003],silver,head,.72,18,8)
+    pattern.ring([0,1.766,.154],.015,.01,.0018,metal,head)
+    // A knitted cowl bridges the changing neckline, with a bias fold
+    // and a rolled top edge following the cervical joint.
+    pattern.grid(52,16,wool,'cervical',(u,v)=>{
+      const a=u*TAU
+      const fold=sin(21*v+2*sin(a)+.46*cos(4*a+v))+.26*sin(11*a+v)
+      const rad=.057+.092*(1-v)**2+.005*fold+.01*sin(PI*v)
+      return [[sin(a)*rad,1.39+.157*v-.018*Math.max(0,cos(a))+.005*sin(4*a+v),.005+cos(a)*(rad+.012)],.34+.1*fold+.05*v]
+    })
+    collar(pattern,1)
+    outer(pattern,13)
+    for(const d of D){
+      pattern.path([[d*.077,1.469,.113,.012],[d*.097,1.421,.159,.014],[d*.061,1.294,.169,.009]],wool,rib)
+      for(let j=0;j<4;j++)pattern.oval([d*.046,1.266-j*.097,.166],[.012,.013,.008],metal,torso,1.21)
+    }
+    pattern.path([[-.118,1.461,.074,.018],[-.103,1.405,.15,.023],[-.05,1.289,.18,.025],
+      [.057,1.118,.17,.025],[.166,.998,.078,.024],[.184,.901,0,.015]],hide,torso)
+    return pattern.fit(mat,bind,id)
+  }
   coiffure(pattern,id)
   if([4,5,8,10].includes(id))hat(pattern,id)
   collar(pattern,id)

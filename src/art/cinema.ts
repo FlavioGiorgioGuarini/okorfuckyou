@@ -1,7 +1,9 @@
 import type { WorldState } from '../world'
+import { people } from '../story'
+import { recallFrame } from '../sound/recall'
 import { clamp, mix, smooth } from './ink'
 
-type Frame = Pick<WorldState,'phase'|'progress'|'deaths'|'hands'|'recall'|'reduced'>
+type Frame = Pick<WorldState,'phase'|'progress'|'deaths'|'hands'|'recall'|'reduced'|'torn'>
 export type Closure = Readonly<{
   at:number, since:number, from:number, target:number|null, bend:number
 }>
@@ -15,7 +17,7 @@ const directed=(t:number)=>.5-.5*Math.cos((t-18)*2.65)
  * The retry screen and recalibration render with dt=0 during a suspended run. */
 export function closureAt(previous:Closure|undefined,s:Frame & {dt:number}):Closure|undefined {
   if(s.dt===0&&(s.phase==='entry'||s.phase==='calibration'))return previous
-  if(s.phase!=='ending'||s.deaths===0||s.deaths===14)return undefined
+  if(s.phase!=='ending'||s.deaths===0||s.deaths===15)return undefined
   const at=24*clamp(s.progress)
   if(previous&&(s.dt<=0||at===previous.at))return previous
   const target=closureTarget(s)
@@ -33,11 +35,13 @@ export function shot(s:Frame,closure?:Closure) {
   if(s.phase!=='ending') return undefined
   const t=24*clamp(s.progress)
   const ramp=(a:number,b:number)=>smooth((t-a)/(b-a))
-  const live=s.deaths===0, lost=s.deaths===14, mixed=!live&&!lost
+  const live=s.deaths===0, lost=s.deaths===15, mixed=!live&&!lost
   const bend=closure?.bend??closureTarget(s)??directed(t)
-  const active=s.recall ?? Math.min(13,Math.floor(t*14/24))
+  const active=s.recall ?? recallFrame(live?16:lost?18:17,t,0,-1,-1).next
+  const almaAlive=live||mixed&&!s.torn.includes(14)
+  const siroMask=mixed&&almaAlive&&s.torn.includes(13)&&people[13].id==='V085'
   return {
-    t,active,live,lost,mixed,calm:s.reduced,arrival:ramp(.1,1.3),
+    t,active,live,lost,mixed,almaAlive,siroMask,calm:s.reduced,arrival:ramp(.1,1.3),
     breath:live ? ramp(.1,5.6) : 0,
     gate:live ? ramp(4.5,6.6)*(1-ramp(11.5,13)) : 0,
     latch:live ? ramp(6.7,8.35) : 0,

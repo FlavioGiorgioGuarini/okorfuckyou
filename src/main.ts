@@ -51,8 +51,10 @@ forget.onclick=()=>{
     forget.textContent='Confermi?'
     return
   }
-  if(!director.reset())error.textContent='Memoria del browser non accessibile.'
-  resetButton()
+  director.exclusive(()=>{
+    if(!director.reset())error.textContent='Memoria del browser non accessibile.'
+    resetButton()
+  },conflict)
 }
 const bounds=matchMedia('(orientation: portrait)')
 const mobile=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1||/Android|iPhone|iPad/i.test(navigator.userAgent)
@@ -134,8 +136,8 @@ function action(yes:string,no:string,pair=false){
 function heading(){
   const p=people[stage]
   const playing=phase==='play'||phase==='result'
-  el('chapter').textContent=playing?pad(stage+1)+' / 14  ·  '+p.place:phase==='intro'?'SUTURA  /  '+pad(stitches):phase==='entry'?'NIGHTMARE EDITION':'OK OR FUCK YOU'
-  el('counter').textContent=playing||phase==='ending'||phase==='replay'?pad(data.saves)+' SALVI  /  '+pad(data.deaths)+' MORTI':phase==='intro'?'14 PUNTI':phase==='entry'?'14 PUNTI':'VIDEO LOCALE'
+  el('chapter').textContent=playing?pad(stage+1)+' / 15  ·  '+p.place:phase==='intro'?'SUTURA  /  '+pad(stitches):phase==='entry'?'NIGHTMARE EDITION':'OK OR FUCK YOU'
+  el('counter').textContent=playing||phase==='ending'||phase==='replay'?pad(data.saves)+' SALVI  /  '+pad(data.deaths)+' MORTI':phase==='intro'?'15 PUNTI':phase==='entry'?'15 PUNTI':'VIDEO LOCALE'
   el('seams').innerHTML=people.map((_,i)=>'<i class="'+(data.torn.includes(i)?'torn':i<(phase==='intro'?stitches:history.length)?'tied':'')+'"></i>').join('')
 }
 function change(next:WorldState['phase'],restore=false){
@@ -183,7 +185,6 @@ function change(next:WorldState['phase'],restore=false){
       break
     case 'intro':
       if(!restore){
-        director.begin()
         sound.play(1)
         const {id,previousMask}=director.take
         sound.intro(id+1,14,people.flatMap((_,i)=>previousMask&(1<<i)?[i]:[]))
@@ -193,9 +194,9 @@ function change(next:WorldState['phase'],restore=false){
       introCard()
       break
     case 'play':
-      if(!restore)sound.play(stage+2)
-      scene.innerHTML=over(callback(history))+title(p.name+' · '+p.role)+lines(p.lead)+'<strong>'+escape(p.ask)+'</strong>'
-      action(p.yesSaves?'Sì · vive':'Sì · muore',p.yesSaves?'No · muore':'No · vive',p.pair)
+      if(!restore)sound.encounter(stage,data.torn)
+      scene.innerHTML=over(callback(history))+title(p.name+' '+p.surname)+'<small class="ruolo">'+escape(p.role)+'</small>'+lines(p.lead)+'<strong>'+escape(p.ask)+'</strong>'
+      action('Sì','No',p.pair)
       break
     case 'result': {
       const dead=history[stage].dead
@@ -243,19 +244,32 @@ function failed(reason:string){
   enter.disabled=false;enter.firstElementChild!.textContent='RIPROVA'
   error.textContent=reason
 }
-function choose(v:Answer){
+function conflict(){
+  leave()
+  error.textContent='Partita aggiornata in un’altra scheda. Rientra per riprendere.'
+}
+function choose(v:Answer,side?:Hand['side']){
   if(phase==='menu'||phase==='replay'){
     if(v==='no')return leave()
     sequence=undefined;history=[];stage=0;data=ledger(history);ending=null
     if(phase==='replay'){sound.skipCut();sound.play(0)}
-    change('intro')
+    director.begin()
+    history=director.history.slice()
+    stage=history.length
+    data=ledger(history)
+    if(stage){
+      stitches=people.length
+      gate.reset(true)
+      change('play')
+    }else change('intro')
     sound.effect('confirm',0)
   }else if(phase==='play'){
     const verdict=resolve(stage,v)
+    if(!director.record(verdict,side))return conflict()
     history.push(verdict);data=ledger(history)
     cue=reactionFor(stage,verdict.dead,people[stage].pair,history,Number(BigInt(director.take.number)%4294967291n))
     sequence=new Sequence(plan(history,director.take.number,calm.checked))
-    if(history.length===people.length)director.finish(history)
+    if(history.length===people.length&&!director.finish(history))return conflict()
     needsVoice=true
     change('result')
   }
@@ -285,7 +299,7 @@ function frame(found:Hand[],now:number){
     if(amount===1){
       sound.skipCut()
       gate.resetAfterSkip()
-      if(phase==='intro'){stitches=14;change('play')}
+      if(phase==='intro'){stitches=15;change('play')}
       else change('replay')
     }
   }else if(phase==='replay'&&age<4){
@@ -295,7 +309,14 @@ function frame(found:Hand[],now:number){
     const intent=hands.some(h=>h.gesture==='yes'||h.gesture==='no')
     display.sample(now,performance.now(),!r.choice&&(intent||r.progress>0))
     meter(r.progress,r.hint)
-    if(r.choice)choose(r.choice)
+    if(r.choice){
+      const choice=r.choice,at=phase,atSlot=stage
+      const voters=hands.filter(h=>h.gesture===choice)
+      const side=voters.length===1?voters[0].side:undefined
+      director.exclusive(()=>{
+        if(active&&!paused&&at===phase&&atSlot===stage&&now>=inputSince)choose(choice,side)
+      },conflict)
+    }
   }
 }
 function sync(){
@@ -333,7 +354,8 @@ const echoes=[
   ['Ha visto il tuo pollice','Ora guarda te'],
   ['Respira quando respiri tu','Prova a fermarti'],
   ['','Manca un solo punto'],
-  ['Un giro per ciascuno','Il prossimo è tuo']
+  ['Un giro per ciascuno','Il prossimo è tuo'],
+  ['Manca un punto','È lui a porgere il labbro']
 ] as const
 function introCard(){
   const [chapter,line]=reels[director.take.id]
@@ -348,9 +370,10 @@ function introCard(){
     :stitches>=5?middle?over(returning?memory:'Una vita per punto')+title(middle):''
     :over('Corsa '+number.padStart(2,'0')+' / '+chapter)+title(line)
 }
+const offered=needle.seconds.map((t,i)=>i===14?13.75:t*.94)
 function runIntro(){
-  const times=needle.seconds
-  while(stitches<14&&age>=times[stitches]){
+  const times=director.take.id===14?offered:needle.seconds
+  while(stitches<15&&age>=times[stitches]){
     sound.effect('stitch',stitches++)
     heading()
     if(stitches===5||stitches===10)introCard()
@@ -358,8 +381,8 @@ function runIntro(){
   if(age>=14){director.watched();gate.reset(true);change('play');return 0}
   const i=stitches
   const start=times[i-1]??0,end=times[i]??14
-  const a=i?i-.30:0,b=i===14?14:i+.70
-  return (a+(b-a)*Math.min(1,(age-start)/(end-start)))/14
+  const a=i?i-.30:0,b=i===15?15:i+.70
+  return (a+(b-a)*Math.min(1,(age-start)/(end-start)))/15
 }
 function stopAlarm(){
   if(alarm!==undefined)clearTimeout(alarm)
@@ -371,7 +394,7 @@ function stopAlarm(){
 function armMemory(index:number){
   if(index===nextAlarm)return
   stopAlarm()
-  if(index>=14||paused||phase!=='ending')return
+  if(index>=15||paused||phase!=='ending')return
   const t=sound.recallPosition()
   if(t===undefined)return
   nextAlarm=index
@@ -482,7 +505,7 @@ function tick(now:number){
   const accent=music.markers.some(b=>Math.abs(lvl.beat%64-b)<.12)
   const reaction=phase==='result'&&cue?reactionPose(cue,age,calm.checked):undefined
   lastDraw={...data,...lvl,kick:Math.min(1,lvl.kick*(accent?1.12:1)),stage,phase,progress,recall,hands,time,dt:resume?0:delta,quality,reduced:calm.checked,
-    reaction,event:current,shotAge:age,introId:director.take.id,variation:director.take.variation,lastWin:director.take.lastWin,previousMask:director.take.previousMask}
+    reaction,event:current,shotAge:age,introId:director.take.id,lastSide:director.take.lastSide,variation:director.take.variation,lastWin:director.take.lastWin,previousSize:director.take.previousSize,previousMask:director.take.previousMask}
   const drawn=world.render(lastDraw)
   if(drawn)display.measure(start,performance.now())
   else display.reset()

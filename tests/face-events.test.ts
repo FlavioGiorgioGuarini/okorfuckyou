@@ -38,7 +38,7 @@ test('Ogni vita genera un unico intervallo di frattura. In modalità ridotta res
       assert.equal(slow(.8).focus.heal,1)
       assert.ok(slow(1.33).focus.heal>.42)
       assert.equal(slow(3.2).focus.heal,0)
-      assert.equal(after.focus.style,index)
+      assert.equal(after.focus.style,person.wardId===14?6:person.wardId)
     }
     const signature=[-.231,.066,.511,1.31].map(dt=>{
       const a=facePose(frame('result',index,mask,timing+dt)).act
@@ -46,7 +46,7 @@ test('Ogni vita genera un unico intervallo di frattura. In modalità ridotta res
     })
     poses.add(JSON.stringify(signature))
   }
-  assert.equal(poses.size,28)
+  assert.equal(poses.size,30)
 })
 
 test('Smalto, apertura unilaterale e richiamo oculare dopo i vincoli fisici',async()=>{
@@ -86,7 +86,7 @@ test('I palmi arrivano al vetro, senza attraversarlo. Il raccordo con il finale 
     let contact:Float32Array|undefined
     const sequence=[-.12,-.11,-.06,-.01,0,0,.08,.54,1.3,2.3,3.3,4.2,5.6,6.45,6.5,6.95,7.53,7.95,8.35]
     for(const t of sequence){
-      const state=t<0||t===0&&!contact?actor('palms',13,0,t,reduced):{...frame('ending',13,0,t),reduced}
+      const state=t<0||t===0&&!contact?actor('palms',14,0,t,reduced):{...frame('ending',14,0,t),reduced}
       alma.draw(state,aspect)
       assert.equal(alma.visible,true)
       if(!sister.visible)continue
@@ -112,8 +112,8 @@ test('I palmi arrivano al vetro, senza attraversarlo. Il raccordo con il finale 
       }
     }
   }
-  for(const mask of [1,16383]){
-    alma.draw(frame('ending',13,mask,0),16/9)
+  for(const mask of [1,32767]){
+    alma.draw(frame('ending',14,mask,0),16/9)
     assert.equal(alma.visible,false)
   }
   alma.draw(frame('play',0,0,0),16/9)

@@ -39,7 +39,7 @@ export function wardMask(torn:readonly number[]){
 
 export function recallItem(s:Pick<WorldState,'torn'|'phase'|'deaths'|'shotAge'|'time'>){
   const t=s.shotAge??s.time
-  if(s.phase!=='ending'||s.deaths===0||s.deaths===14||t<6||t>=12)return -1
+  if(s.phase!=='ending'||s.deaths===0||s.deaths===15||t<6||t>=12)return -1
   return s.torn.at(-1)??-1
 }
 
@@ -62,7 +62,7 @@ export function roomPose(s:WorldState){
   const lost=s.torn.includes(s.stage)
   const motion=s.reduced?.18:1
   const first=e?.kind==='double'?e.age-e.impact:-30
-  const deathOrder=(s.deaths-clamp(s.deaths,0,1))/13
+  const deathOrder=(s.deaths-clamp(s.deaths,0,1))/14
   const pulse=age>=0&&lost ? smooth(age/.68)*(1-smooth((age-1.6)/1.8)) : 0
   const recall=recallItem(s)
   return {age,shade,motion,first,lost,recall,deathOrder,

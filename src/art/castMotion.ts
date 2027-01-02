@@ -1,7 +1,9 @@
 import {
-  Bone, Euler, Group, Quaternion, SkinnedMesh, Vector3
+  Bone, Euler, Group, Quaternion, SkinnedMesh, Vector3,type ShaderMaterial
 } from 'three'
 import {joint} from './kinematics'
+import {people} from '../story'
+import {part,signature} from './castScore'
 import {role} from './castIdentity'
 import {clamp,mix,smooth,type P} from './ink'
 
@@ -9,6 +11,7 @@ const {sin,cos,abs,PI,floor}=Math
 const v=(x=0,y=0,z=0)=>new Vector3(x,y,z)
 const rot=(x=0,y=0,z=0)=>new Quaternion().setFromEuler(new Euler(x,y,z,'YXZ'))
 const down=v(0,-1,0)
+const holdPaper=rot(PI/2,PI/2,0)
 const side=(d:number)=>d<0?'R':'L'
 export function ramp(t:number,a:number,b:number){return smooth((t-a)/(b-a))}
 export function span(t:number,a:number,b:number,c:number,d:number){
@@ -32,8 +35,40 @@ export const wardrobe=[
   [1.83,1.11,.66,.29,.098,-1,1,1.18,.165,.67],
   [1.66,.94,.59,.22,.058,0,2,.87,.104,.15],
   [1.63,.93,.91,.34,.094,2,3,1.08,.054,.31],
-  [1.86,.98,.402,.12,.049,0,4,1.46,.103,.75]
+  [1.86,.98,.402,.12,.049,0,4,1.46,.103,.75],
+  [1.672,.979,.396,.247,.32,0,-1,.91,.109,.391]
 ]
+
+// Original measurements and anchors remain exact on legacy roles. A new
+// sitter can share a coat block but has independent stature, build and gait.
+// Measurements are cached by stable ID, including across requests for replay.
+const sizes=new Map<string,number[]>()
+export function costume(slot:number){
+  return slot===15?14:part(people[slot].id)[0]
+}
+export function measures(slot:number){
+  if(slot===15)return wardrobe[14]
+  const {id}=people[slot]
+  const cached=sizes.get(id)
+  if(cached)return cached
+  const [cut,age,build]=part(id)
+  const m=wardrobe[cut].slice()
+  if(age){
+    m[0]=1.57+.248*signature(id,2)
+    m[1]=.981+.112*build
+    m[2]=.34*m[2]+.16+.38*signature(id,3)
+    m[3]=.1+.31*signature(id,4)
+    m[4]=.032+.21*signature(id,6)+Math.max(0,age-44)*.009
+    m[7]=1.02+build*.061+.238*(signature(id,7)-.5)
+    m[8]=.039+.08*signature(id,5)+Math.max(0,age-45)*.00256
+    m[9]=signature(id,8)
+    // Height/width constraints of a fixed handle are solved by IK.
+    if(id==='V092'){m[0]=1.672;m[1]=1}
+    if(id==='V019'){m[0]=wardrobe[2][0];m[1]=wardrobe[2][1]}
+  }
+  sizes.set(id,m)
+  return m
+}
 
 export type Pose={
   t:number
@@ -66,6 +101,8 @@ export type Pose={
   recline?:number
   aerial?:number
   quiet?:number
+  letter?:{offer:number,open:number,limp:number,beat:number}
+  exhausted?:number
 }
 
 export function footAt(d:number,travel:number,stride:number,phase:number,pace:number) {
@@ -85,16 +122,15 @@ export class Player {
   readonly cycles=[0,0]
   readonly pressure=[0,0]
   readonly handle=v()
-  readonly height:number
-  private width:number
+  readonly letterWrist=v()
+  readonly letterTurn=new Quaternion()
+  height=1
+  private width=1
   private morph:number[]
   private root:Joint
   constructor(readonly id:number,readonly body:SkinnedMesh, readonly outfit:SkinnedMesh[],tree:Bone) {
     this.frame.name='Personaggio_'+id
-    this.height=wardrobe[id][0]
-    this.width=this.height*wardrobe[id][1]
     this.frame.add(tree,body,...outfit)
-    this.frame.scale.set(this.width,this.height,this.height)
     for(const child of [body,...outfit])child.frustumCulled=false
     this.morph=body.morphTargetInfluences!
     tree.traverse(node=>{
@@ -102,8 +138,17 @@ export class Player {
       this.joints[node.name]={bone,p:v(),q:rot(),parent:this.joints[node.parent?.name??'']}
     })
     this.root=this.joints.pelvis
-    this.joints.head.bone.position.y-=.014+.009*role[id][2]
     this.joints.cervical.bone.position.y-=.008
+    this.headRest=this.joints.head.bone.position.y
+    this.fit()
+  }
+  private headRest:number
+  fit(){
+    const m=measures(this.id)
+    this.height=m[0]
+    this.width=m[0]*m[1]
+    this.frame.scale.set(this.width,this.height,this.height)
+    this.joints.head.bone.position.y=this.headRest-.014-.009*role[costume(this.id)][2]
   }
   private locate(name:string){
     const j=this.joints[name],p=j.parent!
@@ -130,8 +175,9 @@ export class Player {
   }
   pose(p:Pose){
     const {t,pace,travel,look,dip,shift=0,lean=0,hold=0,touch=0,brace=0,run=0}=p
-    const [, , , , , , ,stride,hunch,seed]=wardrobe[this.id]
-    const [, ,build,lag,leading]=role[this.id]
+    const [, , , , , , ,stride,hunch,seed]=measures(this.id)
+    const [, ,build,lag,leading]=role[costume(this.id)]
+    const room=people[this.id]?.wardId
     const quiet=p.quiet??1
     // A quicker intake, a brief hold and a slow return. The pause in
     // the chest changes with exertion and never drags a planted sole.
@@ -162,6 +208,9 @@ export class Player {
     this.set('head',rot(.043+.012*vel(phase)*pace+dip+.017*breath-.032*check*quiet,
       look+.081*leading*check*quiet,(p.tilt??0)-.064*shift-.028*wave*pace+.027*leading*breath*quiet))
     this.morph[4]=breath
+    const paper=p.letter
+    const grip=(this.body.material as ShaderMaterial).uniforms?.letterGrip
+    if(grip)grip.value=paper?1+paper.open+paper.limp:0
     for(const d of [-1,1]){
       const n=side(d),i=d<0?0:1,hip='thigh'+n,knee='knee'+n,ankle='ankle'+n
       const step=footAt(d,travel,stride,offset,pace)
@@ -225,7 +274,7 @@ export class Player {
       // would fold the arm across Dario's chin at full grip.
       const pole:P=ward&&d===1&&this.id===1?[.21,-.89,.02]:
         ward&&d===1&&this.id===2?[.23,-.56,.31]:[d*(.092+.101*grab),-.593,-1]
-      if(ward&&p.recline&&this.id===11){
+      if(ward&&p.recline&&room===11){
         // Bruno has no room to swing an elbow behind his back. Let the
         // humerus follow the sidewall and the forearm fold over the bib.
         // Set the pole and wrist together, using the two actual bone lengths.
@@ -241,10 +290,36 @@ export class Player {
         // Pronate to catch the rail, supinate as the fingers give way.
         hand.multiply(rot(.09-.22*rise,-d*(.28+.58*rise),d*.29*rise))
       }
+      if(paper&&d===-1){
+        // The free hand meets the chest from the side. It stays behind
+        // the dropping envelope even as the arm recoils on impact.
+        const clasp=paper.open*(1-paper.limp)
+        goal.set(-.185-.047*paper.limp,.97+.347*clasp-.137*paper.limp,.161+.027*clasp)
+        hand=rot(-.36-1.6*clasp,-.86-.43*clasp,.091+.31*clasp)
+        pole[0]=-.36
+        pole[1]=-.68
+        pole[2]=-.61
+      }
+      if(paper&&d===1){
+        // The elbow leads the offer. As pressure is lost the fingers part
+        // first, then the shoulder goes slack, leaving the packet behind.
+        const {offer,beat,limp}=paper
+        this.letterWrist.set(.182+.058*offer,1.276+.065*offer+.009*beat,.252+.134*offer)
+        this.letterTurn.setFromEuler(new Euler(-.17+.083*offer,.168-.207*offer,-.173+.116*offer+.03*beat,'YXZ'))
+        goal.lerp(this.letterWrist,1-limp)
+        hand.slerp(this.letterTurn.clone().multiply(holdPaper),1-limp)
+        pole[0]=.89
+        pole[1]=-.624
+        pole[2]=-.241
+      }
       const flex=this.hinge('upper'+n,'elbow'+n,'wrist'+n,goal,pole)
-      if(grab<1)hand.slerp(new Quaternion().setFromUnitVectors(down,goal.sub(this.joints['elbow'+n].p).normalize()),.51*(1-grab))
+      if(grab<1)hand.slerp(new Quaternion().setFromUnitVectors(down,goal.sub(this.joints['elbow'+n].p).normalize()),.51*(1-grab)*(paper&&d===1?paper.limp:1))
+      const weightless=(p.exhausted??0)*(1-grab)*(paper&&d===1?paper.limp:1)
+      if(weightless>0)hand.multiply(rot(.38*weightless,-d*.11*weightless,.21*d*weightless))
       this.set('wrist'+n,hand)
       this.morph[i]=mix(.14+.27*run+.24*rise+.15*weight+.083*check*quiet,d===1?1:.063,grab)
+      if(paper&&d===1)this.morph[i]=.041
+      this.morph[i]*=1-.86*weightless
       this.morph[2+i]=flex
       if(grab>0){
         this.handle.copy(palm).applyQuaternion(hand)

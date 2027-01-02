@@ -26,14 +26,14 @@ def nodes(obj):
         for v in obj.values(): yield from nodes(v)
     elif isinstance(obj,list):
         for v in obj: yield from nodes(v)
-segments=next(o['Segments'] for o in nodes(data) if len(o.get('Segments',[]))==43)
+segments=next(o['Segments'] for o in nodes(data) if len(o.get('Segments',[]))==46)
 peaks=[s['End'][0]*14 for s in segments if s['End'][1]>.99]
-assert len(peaks)==14
+assert len(peaks)==15
 print(*peaks)
 if len(sys.argv)>2:
     sdk=Path(sys.argv[2]).resolve()
     exe=directory/'cues'
     subprocess.run(['clang++','-std=c++17','-I'+str(sdk/'include'),str(Path(__file__).with_name('cues.cpp')),'-L'+str(sdk/'lib'),'-Wl,-rpath,'+str(sdk/'lib'),'-lossia','-o',exe],check=True)
     js=subprocess.check_output([exe],input=' '.join(map(str,peaks)),text=True,timeout=4)
-    assert len(json.loads(js)['needle']['seconds'])==14
+    assert len(json.loads(js)['needle']['seconds'])==15
     (directory/'cues.json').write_text(js)

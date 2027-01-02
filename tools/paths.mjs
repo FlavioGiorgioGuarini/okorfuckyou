@@ -1,11 +1,10 @@
-import {readFile} from 'node:fs/promises'
+import {activeRoster,checkPrompt,memory as readMemory} from './roster-qa.mjs'
 import assert from 'node:assert/strict'
 import {tsImport} from 'tsx/esm/api'
 import {probe,verifyCues} from './cutscene-qa.mjs'
 
 // Input e orologio sostituiti esclusivamente nel browser di collaudo.
 export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide','Pacifist']){
- const people=JSON.parse(await readFile('src/people.json','utf8'))
  const cuts=process.env.QA_CUTS==='1'
  if(cuts)assert.equal(process.env.QA_REALTIME,'1','Pause checks require the regular clock')
  // Hosted runners rasterize WebGL in software. Use the actual lightweight
@@ -36,7 +35,7 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    const snapshot=()=>page.evaluate(()=>({
      phase:document.body.dataset.phase,counter:document.querySelector('#counter').textContent,
      chapter:document.querySelector('#chapter').textContent,ms:window.testClock.currentTime*1000,
-     memory:localStorage.getItem('okorfuckyou.corse.v1')
+     memory:localStorage.getItem('okorfuckyou.corse.v2')
    }))
    await page.waitForFunction(()=>window.testClock?.state==='running')
    const start=await snapshot()
@@ -83,7 +82,7 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    await show(['open','open'])
    await page.waitForFunction(()=>['Scegli','Fai lo stesso gesto con entrambe le mani'].includes(document.querySelector('#hint').textContent))
  }
- const memory=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('okorfuckyou.corse.v1')||'null'))
+ const memory=()=>readMemory(page)
  const check=async name=>{
    const layout=await page.evaluate(()=>{
      const r=id=>document.querySelector(id).getBoundingClientRect()
@@ -94,9 +93,11 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
  try{
    if(!wins.length){
      await show(['yes','no'])
-     await page.getByText('Gesti discordanti',{exact:true}).waitFor()
+     await page.locator('#hint').filter({hasText:/Gesti discordanti|Gesto incerto|Mani sovrapposte|separa le mani/}).waitFor()
+     console.log('Discordanza bloccata',await page.textContent('#hint'))
      await page.waitForTimeout(900)
      assert.equal(await page.getAttribute('body','data-phase'),'menu')
+     assert.equal(await memory(),null)
      await show([])
      await page.getByText('Mani fuori campo',{exact:true}).waitFor()
      await release()
@@ -118,10 +119,13 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
      await show(['open','open'])
      if(!round){await page.waitForTimeout(1000);await shot(page,'intro')}
      if(cuts)await interrupt('intro')
+     const people=await activeRoster(page)
+     const ids=people.map(p=>p.id)
+     console.log(win,'formazione congelata',ids.join(' '))
      for(const [i,p] of people.entries()){
        await phase(page,'play')
        await release()
-       assert.ok((await page.textContent('#scene')).includes(p.ask))
+       await checkPrompt(page,p)
        if(!round&&i===0){
         await show(['yes','no']);await page.waitForTimeout(800)
         await show([]);await page.waitForTimeout(700)
@@ -142,7 +146,7 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
          await phase(page,'play')
          assert.deepEqual(await captureState(),[1,'ended','ended','live'])
          assert.equal(await page.textContent('#counter'),tally)
-         assert.ok((await page.textContent('#scene')).includes(p.ask))
+         await checkPrompt(page,p)
          await release()
        }
        if(!round&&i===2){
@@ -182,7 +186,7 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
          }else console.log('Estensione WEBGL_lose_context assente')
          await release()
        }
-       if(!round&&i===3){
+       if(!round&&p.wardId===3){
         await show(['yes']);await page.waitForTimeout(850)
         await phase(page,'play')
         await page.setViewportSize({width:390,height:844})
@@ -195,7 +199,7 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
         await shot(page,'pair-mobile')
        }
        if(!round&&i===8)await page.setViewportSize({width:844,height:390})
-       if(i===13 && win==='Genocide'){
+       if(i===14 && win==='Genocide'){
          for(const [width,height] of [[568,260],[568,320],[667,375],[844,390]]){
            await page.setViewportSize({width,height})
            await page.waitForTimeout(130)
@@ -209,6 +213,12 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
        if(kill)dead++
        await show(p.pair?[v,v]:[v,'open'],win+' · '+(i+1)+' · '+p.name)
        await phase(page,'result')
+       if(i<14){
+         const {draft}=await memory()
+         assert.deepEqual(draft.ids,ids)
+         assert.equal(draft.answers.length,i+1)
+         assert.equal(draft.answers.at(-1),v==='yes'?'Y':'N')
+       }
        assert.ok((await page.textContent('#scene')).includes(kill?p.dead:p.alive))
        assert.ok((await page.textContent('#counter')).includes(String(dead).padStart(2,'0')+' MORTI'))
        if(!round&&i===9)await shot(page,'result')
@@ -219,7 +229,9 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
      assert.equal(stored.runs,String(round+1))
      assert.equal(stored.lastShot,round)
      assert.equal(stored.seen,(1<<(round+1))-1)
-     assert.equal(stored.lost,win==='Pacifist'?0:win==='Genocide'?16383:5461)
+     assert.equal(stored.lost,win==='Pacifist'?0:win==='Genocide'?32767:21845)
+     assert.equal(stored.draft,null)
+     assert.deepEqual(stored.previous,ids)
      await page.getByText('Vittoria · '+win,{exact:false}).first().waitFor()
      for(const [i,j] of [1,2,3,4].entries()){
        await page.locator('#scene small').filter({hasText:j+' di 4'}).waitFor()
@@ -247,6 +259,7 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    await page.click('#forget')
    assert.equal((await memory()).runs,String(wins.length))
    await page.click('#forget')
+   await page.waitForFunction(()=>!localStorage.getItem('okorfuckyou.corse.v2'))
    assert.equal(await memory(),null)
    console.log('Memoria invariata dopo reload, doppia conferma e cancellazione riuscite.')
  }catch(e){
@@ -338,7 +351,7 @@ export function testHands(realtime){
    // Speed up only the explicit permission watchdog. Give its late result a real video track.
    // Only the deliberately late first permission should time out quickly.
    // The next two calls need the real deadline while the video starts.
-   window.setTimeout=(fn,n,...args)=>delay(fn,n===45000&&!window.tracks.length?700:n,...args)
+   window.setTimeout=(fn,n,...args)=>delay(fn,n===45000&&!window.tracks.length&&document.body?.dataset.phase==='calibration'?700:n,...args)
    window.tracks=[]
    Object.defineProperty(MediaDevices.prototype,'getUserMedia',{value:async config=>{
      if(config.audio!==false)throw Error('audio requested')

@@ -4,7 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { WorldState } from '../world'
 import { Tissues } from './faceDetails'
 import { FacialMaterials } from './faceMaterial'
-import {approach} from './attack'
+import {approach,reflectionAt} from './attack'
+import {ReflectedChain} from './reflectedChain'
 import {smooth} from './ink'
 import { facePose, facialActions } from './faceMotion'
 import { FacialRig } from './faceRig'
@@ -22,6 +23,7 @@ export class Mask extends Group {
   private readonly materials=new FacialMaterials()
   private readonly tissues:Tissues
   private readonly jaws:Jaws
+  private readonly mirroredIron?:ReflectedChain
   private readonly inverse=new Quaternion()
   private readonly target=new Vector3()
   private readonly gravity=new Vector3()
@@ -36,8 +38,10 @@ export class Mask extends Group {
     this.jaws=new Jaws(reflected)
     this.add(this.jaws)
     if(reflected){
+      this.mirroredIron=new ReflectedChain()
+      this.add(this.mirroredIron)
       const water=new Plane(new Vector3(0,1,0),3.72)
-      for(const mat of [this.materials.details,...Object.values(this.materials.parts)]){
+      for(const mat of [this.materials.details,...Object.values(this.materials.parts),this.mirroredIron.material as import('three').Material]){
         mat.clippingPlanes=[water]
         mat.clipShadows=true
       }
@@ -129,7 +133,18 @@ export class Mask extends Group {
       const t=s.shotAge??s.time
       this.rotation.y+=.063*smooth((t-4.1)/.4)*(1-smooth((t-5.17)/.73))
     }
-    if(this.reflected){
+    const mirror=this.reflected&&e?.kind==='empty'?reflectionAt(e):undefined
+    if(mirror){
+      const shot=mirror
+      this.scale.set(-.904*shot.radius,shot.radius,shot.radius)
+      this.position.set(shot.x,shot.y,shot.z)
+      this.rotation.set(shot.pitch,shot.yaw,shot.roll,'YXZ')
+      p.frown=.26
+      p.eyeWide=1
+      p.smile=.34+.66*shot.load
+      p.jaw=.14+.74*shot.load
+      p.act={...p.act,open:[1,1],lids:[0,0]}
+    }else if(this.reflected){
       const t=s.phase==='ending'?s.progress*24:(e?.age??0)-(e?.impact??0)
       const rise=smooth(1+t/(s.reduced?.86:.145))
       const lift=rise*(1-smooth((t-1.11)/3.35))
@@ -140,7 +155,14 @@ export class Mask extends Group {
       this.position.set(-.058+.37*drift*(1-lift)-.51*echo,
        -3.69+2.32*lift+.86*echo-1.54*smooth((t-3.63)/1.51)*(1-echo),
        -5.02+1.93*lift-1.4*echo)
-      this.rotation.set(-.59+.69*lift,.046+.081*Math.sin(s.time),.081*drift-.27*lift)
+      const empty=s.torn.includes(14)
+      this.rotation.set(-.59+.69*lift,.046+.081*Math.sin(s.time),.081*drift-.27*lift,'XYZ')
+      if(empty){
+        this.position.x+=.39*lift+1.09*echo
+        this.rotation.z+=.34*lift-.13*echo
+        p.eyeWide=1
+        p.jaw=.71*lift+.23*echo
+      }
     }
     this.updateMatrixWorld(true)
     this.inverse.copy(this.quaternion).invert()
@@ -154,6 +176,10 @@ export class Mask extends Group {
     this.jaws?.apply(s,p,rig)
     this.jaws?.look(this.target)
     this.tissues.draw(rig,s,p,this.gravity)
+    if(this.mirroredIron){
+      this.mirroredIron.visible=!!mirror
+      if(mirror)this.mirroredIron.draw(this.anchors,mirror.load)
+    }
   }
 
   mouthView(s:WorldState,camera:import('three').PerspectiveCamera){
@@ -168,6 +194,7 @@ export class Mask extends Group {
   release(){
     this.closed=true
     this.jaws.release()
+    this.mirroredIron?.dispose()
     for(const rig of this.rigs)rig?.release()
     this.rigs.length=0
     this.materials.dispose()

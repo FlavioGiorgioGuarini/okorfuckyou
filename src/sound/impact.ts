@@ -209,6 +209,7 @@ export const mixes:Record<Collision,Mix>={
   bite:{freq:124,depth:5,bed:.72,pan:0},
   eye:{freq:1820,depth:8,bed:.91,pan:-.83},
   fall:{freq:376,depth:8,bed:.66,pan:.08},
+  empty:{freq:2760,depth:9,bed:.33,pan:.08},
   plate:{freq:865,depth:4,bed:.38,pan:0},
   palms:{freq:481,depth:7,bed:.68,pan:0},
   double:{freq:3410,depth:11,bed:.8,pan:0},
@@ -238,11 +239,12 @@ export function scoreImpact(f:EventFrame):Emission[]{
     case 'bite':cue(a-.56,'breath',.29,f.direction*.16,'swallow',.97+f.seed*.06);break
     case 'eye':cue(.05,'blind',.23,.87,'misdirection',.92+f.seed*.16);break
     case 'fall':cue(.018,'drip',.32,.21,'above',1+f.seed*.12);break
+    case 'empty':cue(a-.82,'suck',.18,-.43,'retreat',.77);cue(a+.12,'steam',.093,.13,'condensation',.71);break
     case 'plate':cue(.037,'washer',.19,.81,'loose',.78+f.seed*.15);break
     case 'palms':cue(a-.91,'steam',.22,.11,'fog');break
     case 'double':cue(a-.96,'dive',.39,-.27,'below');break
     case 'reverse':cue(a-.81,'suck',.25,0,'inward');break
   }
-  cue(a,f.kind,f.reduced?.17:.69,mixes[f.kind].pan,'impact:'+f.kind)
+  cue(a,f.kind==='empty'?'glass':f.kind,f.reduced?.17:f.kind==='empty'?.47:.69,mixes[f.kind].pan,'impact:'+f.kind,f.kind==='empty'?.58:f.kind==='double'&&f.almaAlive===false?.86:1)
   return cues
 }

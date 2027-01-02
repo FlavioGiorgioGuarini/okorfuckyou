@@ -6,7 +6,7 @@ import score from '../src/sound/score.json'
 test('La partitura di score e i messaggi libossia corrispondono ad ago, marker e brani',()=>{
  const script=readFileSync('tools/score/suture.js','utf8')
  const hits=JSON.parse(script.match(/var hits = (\[.*\])/)![1])
- assert.equal(hits.length,14)
+ assert.equal(hits.length,15)
  assert.deepEqual(needle.seconds,hits)
  assert.equal(needle.type,',f')
  assert.equal(needle.address,'/volto/ago')

@@ -4,6 +4,8 @@ import {Box3,DataTexture,Mesh,Vector3} from 'three'
 import {Contacts} from '../src/art/contacts'
 import {DrownedGrip} from '../src/art/drownedGrip'
 import {Gloves} from '../src/art/gloves'
+import {LastPane,SunkenHand} from '../src/art/lastPane'
+import {recoilDuration} from '../src/events'
 import {shot} from '../src/art/cinema'
 import type {WorldState} from '../src/world'
 
@@ -11,16 +13,17 @@ function setup(){
   const grain=new DataTexture()
   const gloves=new Gloves(grain),layer=new Contacts(grain)
   const grip=layer.children.find(o=>o instanceof DrownedGrip)!
-  const draw=(t:number,reduced=false,aspect=16/9)=>{
+  const draw=(t:number,reduced=false,aspect=16/9,almaAlive=false)=>{
     const s:WorldState={
-      phase:t<0?'scare':'ending',time:t+2.42,progress:Math.max(t,0)/24,stage:13,
-      shotAge:t,dt:1/60,reduced,hands:[],deaths:7,saves:7,cruelty:7,torn:[0,2,4,6,8,10,12],
+      phase:t<0?'scare':'ending',time:t+2.42,progress:Math.max(t,0)/24,stage:14,
+      shotAge:t,dt:1/60,reduced,hands:[],deaths:7,saves:8,cruelty:7,torn:[0,2,4,6,8,10,almaAlive?13:14],
       kick:0,bass:0,high:0,beat:0,quality:1,
-      event:{kind:'double',age:2.42+t,impact:2.42,rush:.145,duration:2.42,final:true,
-        stage:13,reduced,seed:1,direction:1,deaths:7,key:'neutral'},
+      event:t>=6?undefined:{kind:'double',almaAlive,age:2.42+t,impact:2.42,rush:.145,duration:2.42,final:true,
+        stage:14,reduced,seed:1,direction:1,deaths:7,key:'neutral'},
     }
     gloves.draw(s,aspect,shot(s))
     layer.draw(s,aspect,gloves)
+    return s
   }
   const dispose=()=>{
     for(const root of [gloves,layer])root.traverse(m=>{
@@ -65,6 +68,56 @@ test('Neutral · due mani chiuse e indicizzate, stessa topologia in avvicinament
       draw(3.9,reduced)
       assert.equal(grip.visible,false)
     }
+  }finally{dispose()}
+})
+
+test('La conta · ritardo della seconda mano in 7A, riflesso e ritiro dell’impronta in 7B',()=>{
+  const {draw,grip,layer,dispose}=setup()
+  try{
+    const trace=layer.children.find(o=>o instanceof LastPane)!
+    const sunken=layer.children.find(o=>o instanceof SunkenHand)!
+    for(const reduced of [true,false]){
+      draw(-1.25,reduced)
+      assert.ok(sunken.visible&&layer.visible&&!grip.visible)
+      assert.ok(!trace.visible)
+      draw(-1.25,reduced,16/9,true)
+      assert.ok(!sunken.visible&&!grip.visible)
+      draw(0,reduced,16/9,true)
+      const p=grip.geometry.attributes.position
+      const first=p.array.slice()
+      draw(0,reduced)
+      assert.deepEqual(p.array.slice(0,first.length/2),first.slice(0,first.length/2))
+      assert.notDeepEqual(p.array.slice(first.length/2),first.slice(first.length/2))
+      draw(19.9,reduced,16/9,true)
+      assert.ok(!trace.visible)
+      draw(19.9,reduced)
+      assert.ok(trace.visible&&layer.visible&&trace.material.uniforms.handTrace.value===1)
+      draw(22,reduced)
+      const fading=trace.material.uniforms.handTrace.value
+      assert.ok(fading>0&&fading<1)
+      draw(23.98,reduced)
+      assert.equal(trace.material.uniforms.handTrace.value,0)
+    }
+  }finally{dispose()}
+})
+
+test('Il posto vuoto · la condensa compare dopo l’urto e si richiude nella calma',()=>{
+  const {draw,layer,dispose}=setup()
+  try{
+    const trace=layer.children.find(o=>o instanceof LastPane)!
+    const s={...draw(-1),deaths:15,saves:0}
+    const step=(u:number,calm=false)=>{
+      trace.draw({...s,event:{...s.event!,kind:calm?'calm':'empty',age:calm?u:1.75+u,
+        impact:calm?Infinity:1.75,duration:calm?1.35:1.75+recoilDuration}},16/9)
+      return trace.material.uniforms.wet.value
+    }
+    assert.equal(step(0),0)
+    assert.equal(step(.25),1)
+    assert.equal(step(recoilDuration),step(0,true))
+    assert.ok(step(.7,true)>0&&step(.7,true)<1)
+    assert.equal(step(1.35,true),0)
+    trace.draw({...s,event:undefined},16/9)
+    assert.ok(!trace.visible)
   }finally{dispose()}
 })
 
@@ -160,11 +213,11 @@ test('Neutral · braccia e guanti separati per tutta la presa e dieci polpastrel
     const grid=new Map<number,Patch[]>()
     const tile=(x:number)=>Math.floor(x*43)
     let low=Infinity,high=-Infinity,poses=0,touches=0,stamp=0
-    for(const reduced of [false,true]){
+    for(const reduced of [false,true])for(const almaAlive of [false,true]){
       const lead=reduced?[-.55,-.33,-.18]:[-.14,-.095,-.056]
-      for(const u of [...lead,-.018,0,.07,.12,.17,.22,.28,.74,1.4,2.2,2.35,2.42,2.65,2.91,3.21,3.65]){
-        draw(u,reduced)
-        const hold=u>=.17&&u<=2.2
+      for(const u of [...lead,-.018,0,.07,.12,.17,.22,.28,.325,.396,.5,.74,1.4,2.2,2.35,2.42,2.65,2.91,3.21,3.65]){
+        draw(u,reduced,16/9,almaAlive)
+        const hold=u>=(almaAlive?.5:.17)&&u<=2.2
         const gaps=new Float64Array(10).fill(Infinity)
         for(const v of grid.values())v.length=0
         for(const f of sleeve()){

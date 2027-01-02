@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises'
 import {Vector3,type BufferGeometry} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {Cast} from '../src/art/cast'
+import {costume} from '../src/art/castMotion'
 import {role} from '../src/art/castIdentity'
 import {wardPose} from '../src/art/castBay'
 import {people} from '../src/story'
@@ -91,7 +92,7 @@ test('quattordici sagome di profilo e di spalle, in coordinate del rig e senza c
       const layer=p.outfit[0],g=layer.geometry
       assert.equal(layer.skeleton,p.body.skeleton)
       assert.equal(layer.material,p.body.material)
-      assert.equal(layer.name,'Abito_'+role[id][0])
+      assert.equal(layer.name,'Abito_'+role[costume(id)][0])
       assert.ok(g.index&&g.index.count%3===0)
       for(const attr of Object.values(g.attributes)){
         assert.equal(attr.count,g.attributes.position.count)
@@ -108,7 +109,7 @@ test('quattordici sagome di profilo e di spalle, in coordinate del rig e senza c
         assert.ok(g.attributes.skinIndex.getY(j)<layer.skeleton.bones.length)
       }
       assert.ok(g.index.array.every(k=>k>=0&&k<g.attributes.position.count))
-      if(id===8||id===13){
+      if(id===9||id===14){
         const thigh=[p.joints.thighL.bone,p.joints.thighR.bone]
         for(const limb of thigh){
           const joint=layer.skeleton.bones.indexOf(limb)
@@ -119,14 +120,14 @@ test('quattordici sagome di profilo e di spalle, in coordinate del rig e senza c
           assert.ok(sewn.every(j=>g.attributes.position.getY(j)<.943))
         }
       }
-      if(id<14){
-        assert.equal(people[id].name,role[id][0])
+      if(id<15){
+        assert.equal(people[id].name,role[costume(id)][0])
         side.add(section(g,false))
         back.add(section(g,true))
       }
     }
-    assert.equal(side.size,14)
-    assert.equal(back.size,14)
+    assert.equal(side.size,15)
+    assert.equal(back.size,15)
     t.diagnostic(JSON.stringify({vertices,triangles,bytes}))
   }finally{cast.release()}
 })
@@ -135,7 +136,7 @@ test('in reparto gli accessori articolati seguono gli adulti e restano fuori dal
   const cast=await fromDisk(),v=new Vector3()
   let gap=Infinity,sampled=0
   try{
-    for(const [id,p] of cast.people.slice(0,14).entries()){
+    for(const [id,p] of cast.people.slice(0,15).entries()){
       for(const outcome of ['play','live','dead'])for(const age of [.41,1.036,1.684,2.1,2.517,2.91]){
         const s=frame(outcome==='play'?'play':'result',id,outcome==='dead'?1<<id:0,age)
         p.pose(wardPose(s,-3.584))

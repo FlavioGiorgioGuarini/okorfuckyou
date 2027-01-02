@@ -65,7 +65,7 @@ test('Alma · dai palmi al polso senza taglio, presa proiettata soltanto a vetro
   let last:Float32Array|undefined
   for(const t of [6.4999,6.5001,7.53,8.35,8.8,9.5,10,11.19,12,12.95]){
     const pose=glassPose(t,aspect,false)
-    const cut=shot({phase:'ending',progress:t/24,deaths:0,hands:[],reduced:false})!
+    const cut=shot({phase:'ending',progress:t/24,deaths:0,torn:[],hands:[],reduced:false})!
     assert.ok(Math.abs(cut.hold-cuffLoad(t))<1e-10)
     body.draw(pose,cuffs)
     const g=body.geometry

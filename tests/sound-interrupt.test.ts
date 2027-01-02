@@ -34,11 +34,11 @@ function interrupted(t:TestContext) {
 test('nessun accumulo di punti o conferme sul clock audio interrotto', t=>{
   const {s,ctx,events,wake}=interrupted(t)
   ctx.state='interrupted'
-  for(let i=0;i<14;i++)s.effect('stitch',i)
+  for(let i=0;i<15;i++)s.effect('stitch',i)
   s.effect('confirm',0)
   wake()
   assert.equal(events.length,0)
-  s.effect('stitch',13)
+  s.effect('stitch',14)
   assert.equal(events.length,1)
 })
 

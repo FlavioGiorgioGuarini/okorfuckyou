@@ -17,10 +17,10 @@ export function loadPath(s:WorldState,cuts:number,time:number,dead:boolean){
     max(accent,span(time,-.207,-.014,.004,dead?.084:.224))
   const pinch=stage<0||!dead?0:span(time,-.119,.014,.078,.34)
   const left=[0,0]
-  for(let i=0;i<14;i++){
+  for(let i=0;i<15;i++){
     if(!(cuts&(1<<i)))continue
     // A freed commissure pulls the cheek later than the lip.
-    const influence=.58+.14*abs(i-6.5)
+    const influence=.58+.14*abs(i-7)
     left[i<7?0:1]+=influence*(i===stage?smooth((time-.083)/.427):1)/7.49
   }
   const age=s.shotAge??s.time
@@ -31,8 +31,8 @@ export function loadPath(s:WorldState,cuts:number,time:number,dead:boolean){
   const bite=hit?.kind==='bite'?span(u,.037,.119,.161,.432)-.27*span(u,.224,.414,.454,.714):0
   const bar=hit?.kind==='eye'?span(u,-.033,.072,.296,.796):0
   const shock=soft?.18:1
-  const sewn=s.phase==='intro'?14*clamp(s.progress):
-    ['entry','menu','calibration'].includes(s.phase)?0:14
+  const sewn=s.phase==='intro'?15*clamp(s.progress):
+    ['entry','menu','calibration'].includes(s.phase)?0:15
   return {stage,cinch,pain:pinch*shock,free:left,tendon:[tendon(0),tendon(1)],
     bite:bite*shock,bar:bar*shock,sewn,cuts,time,dead}
 }
@@ -49,7 +49,7 @@ export class SurfaceLoad{
   private readonly rest:Support[]=[]
   private readonly pressure:Float32BufferAttribute
   private readonly pos:BufferAttribute
-  private readonly strands=new Float32Array(14)
+  private readonly strands=new Float32Array(15)
   constructor(mesh:SkinnedMesh){
     const geometry=mesh.geometry
     const pos=this.pos=geometry.attributes.position as BufferAttribute
@@ -68,8 +68,8 @@ export class SurfaceLoad{
       const bar=side?bell(.426,.02,.094,.094)*smooth((.107-y)/.066):0
       const d=y+.448-.097*x*x
       const dir=d>0?1:-1
-      const u=x/(d>0?1.036:.958)*14+6.5-dir*.081
-      const slot=clamp(round(u),0,13)
+      const u=x/(d>0?1.036:.958)*15+7-dir*.081
+      const slot=clamp(round(u),0,14)
       const seat=exp(-(((u-slot)/.636)**2+((d-(d>0?.071:-.095))/.058)**2))
       const lip=exp(-(((u-slot)/.92)**2+(d/.109)**2))
       if(max(malar,temple,bar,seat,lip)<.004)continue
@@ -79,7 +79,7 @@ export class SurfaceLoad{
 
   update(load:Load,strain:number,jaw:number){
     const {pos,pressure,strands}=this
-    for(let slot=0;slot<14;slot++){
+    for(let slot=0;slot<15;slot++){
       const cut=load.cuts&(1<<slot)
       const active=slot===load.stage
       const under=cut?(active?1-smooth(load.time/.106):0):smooth(load.sewn-slot)

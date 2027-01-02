@@ -135,7 +135,7 @@ li{padding-left:.65em}
  #options{gap:.5em}
  #scene{bottom:26%;width:77vw;line-height:1.14}
  [data-phase=play] #scene{left:11.5vw;transform:none}
- [data-phase=play] #scene small{position:fixed;top:31px;left:calc(var(--edge) + 20px);width:25vw;text-align:left;letter-spacing:0;line-height:1.3}
+ [data-phase=play] #scene small:first-child{position:fixed;top:31px;left:calc(var(--edge) + 20px);width:25vw;text-align:left;letter-spacing:0;line-height:1.3}
  #guide{bottom:max(7px,env(safe-area-inset-bottom));width:80vw}
  #guide .feedback{font-size:10px}
  #action .sign{height:20px;width:16px}
@@ -217,3 +217,20 @@ li{padding-left:.65em}
 @keyframes clearDoor{to{opacity:0}}
 @keyframes raisePrompt{from{opacity:0;transform:translate(-50%,.45em)}}
 @keyframes showText{from{opacity:0}}
+
+/* Keep the surname, the trade and the decision apart even on short screens. */
+[data-phase=play] #scene h2{margin:.46vh 0 .1vh;line-height:1.04;font-size:clamp(20px,4.36vh,70px)}
+[data-phase=play] #scene .ruolo{margin:.55vh 0 .84vh;letter-spacing:.13em;font-size:.81em}
+[data-phase=play] #scene p{font-size:clamp(13px,1.98vh,21px);line-height:1.32}
+[data-phase=play] #scene strong{margin-top:.74vh;line-height:1.23}
+@media (max-height:590px) and (orientation:landscape){
+ [data-phase=play] #scene{width:min(65vw,143vh)}
+ [data-phase=play] #scene h2{font-size:clamp(16px,5vh,29px)}
+ [data-phase=play] #scene small{font-size:clamp(9px,2.38vh,12px);line-height:1.13}
+ [data-phase=play] #scene p{font-size:clamp(11px,3.2vh,15px);line-height:1.16}
+ [data-phase=play] #scene strong{font-size:clamp(12px,3.8vh,19px)}
+ [data-phase=ending] #scene li{font-size:clamp(10px,2.5vh,13px)}
+}
+@media (max-height:310px) and (orientation:landscape){
+ [data-phase=play] #scene{left:16.5vw;width:67vw}
+}

@@ -18,7 +18,11 @@ test('Acconciature · volumi, innesto sul capo, ingombro della cuffia e due stra
     const layer=tailored(id,body.skeleton,mat,body.bindMatrix)
     const g=layer.geometry,index=g.index!
     const {position:p,_cloth,skinIndex,skinWeight,uv}=g.attributes
-    surface+=index.count/3
+    if(id===15){
+      // Matilde's mail coat and cap, beyond the fifteen original blocks.
+      // The second pass added a fitted neck, piping and peak trim.
+      assert.ok(index.count/3<=10_000)
+    }else surface+=index.count/3
     assert.equal(layer.material,mat)
     assert.equal(layer.skeleton,body.skeleton)
     assert.equal(g.groups.length,0)

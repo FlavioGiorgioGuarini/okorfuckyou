@@ -27,7 +27,7 @@ const capacity=[6,6,6,6]
 const sides=8,segments=20
 /** A folded length of round bar with two straight sides and two half bends.
  * Neighbouring links overlap along the long axis by two bar diameters. */
-function forgedLink(){
+export function forgedLink(){
   const geometry=new BufferGeometry()
   const v:number[]=[],normals:number[]=[],indices:number[]=[],colors:number[]=[]
   for(let i=0;i<segments;i++){

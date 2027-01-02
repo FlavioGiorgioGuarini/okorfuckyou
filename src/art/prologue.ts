@@ -1,9 +1,11 @@
 import type {DataTexture} from 'three'
 import {Ink, smooth, pigment, lerp, plus, type P} from './ink'
 import {reels} from '../director'
+import {CHOICES} from '../campaign'
 import type {WorldState} from '../world'
 
 const {PI,sin,cos,min}=Math
+const getPreviousSize=(s:WorldState & {previousSize?:number})=>s.previousSize??CHOICES
 const clock=(s:WorldState)=>s.shotAge??(s.phase==='intro'?s.progress*14:s.time)
 
 // Evaluated at the audiovisual playhead. A focus pull or a freeze never modifies the clock.
@@ -42,8 +44,9 @@ export function move(s:WorldState){
       (.68+.21*sin(2.4*t)+.09*sin(7.5*t))*e,
       hold(7.7,8.5,11,13.99),
       hold(.2,3,3.6,5)+hold(4.4,7,8,9)+hold(8.4,11.3,12,14),
+      .33*hold(1.1,4.4,8.3,10.2)+hold(8.3,10.86,12.76,14), // the offered lip
     ][id]
-    const still=id===1||id===5||id===12
+    const still=id===1||id===5||id===12||id===14
     const sway=still?action:e
     pan=(side+.24*v)*sway*(still?1:cos(t*tempo*.31+v))
     dolly=-(1.26+close+v*.2)*action
@@ -53,8 +56,8 @@ export function move(s:WorldState){
     focus=min(1,Math.abs(action))
     // Optical push-ins preserve the viewing axis so the pupils can keep contact.
     // Aim is measured in screen heights. Positive offsets bring the mouth up.
-    focal=[.18,.87,.41,.13,.52,.65,.36,.78,-.13,.37,-.14,.29,1.14,.46][id]*focus
-    aim=[.012,-.225,.015,-.03,-.138,-.18,-.043,.096,-.01,-.051,.045,-.075,-.266,-.073][id]*focus
+    focal=[.18,.87,.41,.13,.52,.65,.36,.78,-.13,.37,-.14,.29,1.14,.46,.91][id]*focus
+    aim=[.012,-.225,.015,-.03,-.138,-.18,-.043,.096,-.01,-.051,.045,-.075,-.266,-.073,-.203][id]*focus
     if(id===13)aim+=.082*sin(1.3*t)*e
   }else if(s.phase==='result'){
     const r=s.reaction
@@ -78,15 +81,15 @@ export class Prologue extends Ink{
     if(s.reduced)return
     this.clearInk()
     if(s.phase==='entry'&&t<2.61){
-      // A chain-link portcullis is hoisted. From the last upright hang the 14 hospital tags.
+      // A chain-link portcullis is hoisted. From the last upright hang the 15 hospital tags.
       const k=smooth((t-1.24)/1.25)
       const y=-.52+1.23*k
       this.tube([-a,y,-.09],[a,y,-.09],.023,.136,.024,6)
       this.line([-a,y-.012,-.06],[a,y-.012,-.06],.002,1.87)
-      for(let i=0;i<14;i++){
-        const d=(i/13-.5)*aspect
+      for(let i=0;i<CHOICES;i++){
+        const d=(i/(CHOICES-1)-.5)*aspect
         const base:P=[d,y,-.12]
-        const match=i===6||i===7
+        const match=i===7
         this.tube(base,[d,y+1.1,-.12],match?.018:.009,.074)
         this.line([d-.006,y,-.10],[d-.006,y+1.1,-.10],.001,.75)
         const tag:P=[d+.02*sin(i+t*2),y-.098+.012*cos(i*7),-.063]
@@ -99,8 +102,8 @@ export class Prologue extends Ink{
       }
     }else if(s.phase==='replay'&&t<4){
       // Thread returns to its spool in reverse narrative order.
-      for(let i=13;i>=0;i--){
-        const k=smooth((t-(13-i)*.112)/2.52)
+      for(let i=CHOICES-1;i>=0;i--){
+        const k=smooth((t-(CHOICES-1-i)*.104)/2.52)
         if(k>=1)continue
         const side=i%2?1:-1
         const origin:P=[side*(.21+.047*(i>>1)),.53,-.01]
@@ -119,7 +122,7 @@ export class Prologue extends Ink{
       const strip=smooth(t/1.35)*(1-smooth((t-11)/3))
       if(id===3||id===4||id===8||id===13){
         // The departed leave broken pendulums. Their order is taken from the last run.
-        for(let i=0;i<14;i++){
+        for(let i=0;i<getPreviousSize(s);i++){
           const dead=!!(lost&(1<<i))
           const side=i%2?1:-1
           const mark=i>>1

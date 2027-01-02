@@ -8,7 +8,7 @@ import { reactionTiming } from '../reactions'
 import { loadPath } from './faceStress'
 
 const {abs,sin,cos,max,PI}=Math
-const crueltyTotal=people.reduce((n,person)=>n+person.cruelty,0)
+
 const pulse=(t:number,a:number,d:number,r=.3)=>{
   const x=(t-a)/d
   return smooth(x/r)*smooth((1-x)/(1-r))
@@ -56,9 +56,9 @@ export const microExpressions=[
   ['AU28_Suck_R',27.3,.91,.24],['AU12_Smile_R',30.1,.69,.11],
 ] as const
 
-/** Six persistent anatomical stages. The full rupture is reserved for 14 deaths. */
+/** Six persistent anatomical stages. The full rupture is reserved for 15 deaths. */
 export function woundStage(deaths:number) {
-  return deaths===0 ? 0 : deaths<=2 ? 1 : deaths<=5 ? 2 : deaths<=9 ? 3 : deaths<=13 ? 4 : 5
+  return deaths===0 ? 0 : deaths<=2 ? 1 : deaths<=5 ? 2 : deaths<=9 ? 3 : deaths<=14 ? 4 : 5
 }
 
 export function facePose(s:WorldState) {
@@ -89,17 +89,18 @@ export function facePose(s:WorldState) {
   }
   const memory=clamp(side+.037*sin(v*PI*2),-.19,.19)
   const swing=calm*(r?.tremor??0)
-  const weight=.31/14+.69*people[s.stage].cruelty/crueltyTotal
+  const crueltyTotal=people.reduce((n,person)=>n+person.cruelty,0)
+  const weight=.31/15+.69*people[s.stage].cruelty/crueltyTotal
   const evil=clamp(w.evil-(result&&verdictDead?weight*newImpact:0))
-  const grief=clamp(w.grief-(result&&!verdictDead?newImpact/14:0))
+  const grief=clamp(w.grief-(result&&!verdictDead?newImpact/15:0))
   const level=woundStage(s.deaths)
-  const joy=s.deaths/14
+  const joy=s.deaths/15
   const film=cutscene?clamp((s.shotAge??s.progress*14)/14):0
   const prologue=['entry','menu','calibration'].includes(s.phase)
   const prior=s.lastWin
-  const echoTime=(film*14)%1
+  const echoTime=(film*15)%1
   const echo=(intro===8||intro===13)?pulse(echoTime,.027,.79,.27):0
-  const echoDead=!!((s.previousMask??0)&(1<<Math.min(13,Math.floor(film*14))))
+  const echoDead=!!((s.previousMask??0)&(1<<Math.min(14,Math.floor(film*15))))
   const surgery=cutscene?1-smooth(s.progress):0
   const arrest=(intro===1?smooth(film/.18)*(1-smooth((film-.66)/.22))
     :intro===5?1-smooth((film-.57)/.12)
@@ -117,12 +118,12 @@ export function facePose(s:WorldState) {
     grief>.6?3:joy>.66?4:streak>=3?2:joy>.23?1:0
   const breath=act.inhale*clamp(.05+.76*breathe[breathId](t*1.65+rhythm)*micro+.46*(r?.breath??0))
   const twitch=(intro===11?sin(film*89)*sin(film*31)*.39:0)*micro
-  const split=intro===6?sin(PI*film)*.67:intro===3&&prior==='Neutral'?.45*(1-smooth(film/.71)):ending&&s.deaths>0&&s.deaths<14
+  const split=intro===6?sin(PI*film)*.67:intro===3&&prior==='Neutral'?.45*(1-smooth(film/.71)):ending&&s.deaths>0&&s.deaths<15
     ? (.49+.12*sin(end*8*PI))*sin(end*PI*3+.69+memory*6):0
   const lean=intro===10?pulse(film,.06,.65,.27):0
   const invitation=intro===9?smooth(film/.54)*(1-smooth((film-.58)/.27)):0
   const haunted=intro===3?1-smooth((film-.19)/.5):0
-  const eruption=smooth((end-.016)/.288)*Number(s.deaths===14)
+  const eruption=smooth((end-.016)/.288)*Number(s.deaths===15)
   const release=smooth((end-.375)/.344)*Number(s.deaths===0)
   const scar=intro===4?sin(PI*film)**2:intro===13?sin(PI*film)**2*.81:0
   const priorGrief=haunted*Number(prior==='Pacifist')
@@ -153,7 +154,7 @@ export function facePose(s:WorldState) {
   const pitch=act.pitch+.137-.037*inspect+.012*cos(t*1.67)*micro-.205*release+.164*drop+.049*tremor+.092*lean-.098*attack.bite+.043*attack.rattle
   const yaw=act.yaw-.042+.056*inspect+.028*sin(t*.71)*micro+.163*(r?.yaw??0)*headPause+.027*tremor+.018*side+.069*attack.drive
   const roll=act.roll-.081+.023*inspect+.018*sin(t*.97)*micro+.158*(r?.roll??0)+.077*twitch+.019*tremor+.063*attack.drive
-    +(s.deaths>0&&s.deaths<14?.227*smooth(end):0)
+    +(s.deaths>0&&s.deaths<15?.227*smooth(end):0)
   // Eye leads head. Never feed an interpolated target back to the decision engine.
   const glance=(t+v*1.23)%14.79
   const aim=s.hands[0]?.points[9]

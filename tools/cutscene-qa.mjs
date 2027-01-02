@@ -65,7 +65,7 @@ export function probe(){
   window.takeImpactMarks=()=>({marks:marks.slice(),poses:poses.slice()})
 }
 
-export async function verifyCues(page,win,people){
+export async function verifyCues(page,win,people,mask=win==='Genocide'?32767:win==='Neutral'?21845:0){
   const {sounds,labels,frames}=await page.evaluate(()=>window.takeCues())
   assert.ok(frames.length>30,win+' rendering')
   const intervals=frames.slice(1).map((f,i)=>f.time-frames[i].time).sort((a,b)=>a-b)
@@ -73,19 +73,19 @@ export async function verifyCues(page,win,people){
   console.log(win,'rendering del finale',{frames:frames.length,fps:fps.toFixed(2),p95:intervals[Math.floor(.95*intervals.length)].toFixed(1),widths:[...new Set(frames.map(f=>f.width))]})
   const loops=sounds.filter(s=>s.loop),sfx=sounds.filter(s=>!s.loop)
   assert.equal(loops.length,1,win+' musica finale')
-  assert.equal(labels.length,14,win+' nomi')
-  assert.equal(sfx.length,14,win+' richiami '+sfx.map(s=>s.cue).join(' '))
+  assert.equal(labels.length,15,win+' nomi')
+  assert.equal(sfx.length,15,win+' richiami '+sfx.map(s=>s.cue).join(' '))
   const track=16+['Pacifist','Neutral','Genocide'].indexOf(win)
   const {marks,poses}=await page.evaluate(()=>window.takeImpactMarks())
   const hits=marks.filter(m=>m.cue.startsWith('impact:'))
   const route=['palms','double','reverse'][track-16]
-  const count=win==='Genocide'?4:win==='Neutral'?2:0
-  const expectedHits=[...['bite','eye','fall','plate'].slice(0,count),route]
+  const count=Math.floor(people.filter(p=>mask&(1<<p.slot)).length/3)
+  const expectedHits=[...['bite','eye','fall','plate','empty'].slice(0,count),route]
   const actual=hits.slice(hits.length-expectedHits.length)
   assert.deepEqual(actual.map(h=>h.cue),expectedHits.map(k=>'impact:'+k))
   assert.equal(loops[0].at,actual.at(-1).at,'Il campione zero deve coincidere con il contatto finale')
   for(const h of actual){
-    assert.equal(h.asset,'v3/'+recordId(h.cue.slice(7)),'Contatto senza registrazione')
+    assert.equal(h.asset,'v3/'+recordId(h.kind==='empty'?'glass':h.cue.slice(7)),'Contatto senza registrazione')
     const contact=poses.find(p=>p.kind===h.kind&&p.contact===h.kind&&p.time>=h.time)
     assert.ok(contact,'Nessuna posa di contatto '+h.kind)
     assert.ok(h.stop===undefined||h.stop>h.at,'Impatto cancellato '+h.kind)
@@ -102,11 +102,11 @@ export async function verifyCues(page,win,people){
   let maxSkew=0,maxDelay=0,latest
   for(const [i,p] of people.entries()){
     const sound=sfx[i],label=labels[i]
-    const dead=win==='Genocide'||(win==='Neutral'&&i%2===0)
+    const dead=Boolean(mask&(1<<i))
     assert.equal(label.name,(p.yesSaves!==dead?'SÌ':'NO')+' · '+p.name)
     assert.equal(label.dead,dead)
     assert.ok(sound.stop===undefined||sound.stop>sound.at,'Richiamo cancellato '+p.name)
-    assert.equal(sound.asset,'v3/'+recordId('object'+i),'Timbro diverso per '+p.name)
+    assert.equal(sound.asset,'v3/'+recordId('object'+(p.wardId===14?6:p.wardId)),'Timbro diverso per '+p.name)
     assert.equal(sound.cue,'foley:'+(dead?'echo:':'save:')+i)
     if(i>0)assert.ok(sound.at>=sfx[i-1].at+sfx[i-1].duration,'Richiami sovrapposti')
     const skew=label.at-sound.at
@@ -116,6 +116,6 @@ export async function verifyCues(page,win,people){
     }
     maxDelay=Math.max(maxDelay,Math.abs(sound.at-loops[0].at-recallTime(track,i)))
   }
-  console.log(win,'14/14 timbri e nomi, massimo scarto in ms',{label:Math.round(maxSkew*1000),grid:Math.round(maxDelay*1000),latest})
+  console.log(win,'15/15 timbri e nomi, massimo scarto in ms',{label:Math.round(maxSkew*1000),grid:Math.round(maxDelay*1000),latest})
   assert.ok(maxSkew<.12&&maxDelay<.08,'Richiami fuori tempo')
 }

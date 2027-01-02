@@ -28,7 +28,7 @@ jobs:
       - run: node tools/release.mjs
       - run: node tools/qa.mjs chrome ui
       - run: node tools/qa.mjs chrome menu
-      - name: Tre campagne, quattro interruzioni e 42 verdetti
+      - name: Tre campagne e 45 verdetti
         run: node tools/qa.mjs chrome all
         env:
           QA_REALTIME: "1"

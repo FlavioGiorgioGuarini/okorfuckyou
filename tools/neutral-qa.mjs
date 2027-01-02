@@ -9,17 +9,24 @@ import {resolve} from 'node:path'
 import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {testHands} from './paths.mjs'
+import {activeRoster,asFifteen,checkPrompt,roster} from './roster-qa.mjs'
 
-const dir=resolve('test-results/140/neutral')
+const dir=resolve('test-results/200/neutral')
 const viewport={width:832,height:468}
-const people=JSON.parse(await readFile('src/people.json','utf8'))
 const port=4630,base='http://127.0.0.1:'+port+'/okorfuckyou/'
 // The two complementary sevens have equal total cruelty, and their third and
 // sixth thresholds together occupy the same number of 100 ms steps. Start
 // both with a clean isolated context, on take 1, without previous memories.
-const cases={3:7,6:63,9:511,12:4095,1:1,'7A':5403,'7B':10980,13:8191}
+const cases={3:7,6:63,9:511,12:4095,1:1,
+  '7A':asFifteen(5403),'7B':asFifteen(10980),
+  '8A':asFifteen(5403,true),'8B':asFifteen(10980,true),
+  13:8191,14:16383,'14B':32766}
+const canonical={
+  '7A':['Nora','Rami','Elia','Matilde','Mina','Teo','Bruno','Alma'],
+  '7B':['Lea','Dario','Ivo','Ada','Matilde','Vera','Lia','Siro']
+}
 const selected=process.argv.slice(2)
-const ids=selected.length?selected:['3','6','9','12','1','7A','7B','13']
+const ids=selected.length?selected:['3','6','9','12','1','7A','7B','8A','8B','13','14','14B']
 for(const id of ids)assert.ok(Object.hasOwn(cases,id),'Caso non previsto '+id)
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex')
 const html=await readFile('dist/index.html','utf8')
@@ -40,7 +47,10 @@ function inspection(compare){
   let tick=1000,last=-1
   window.requestAnimationFrame=callback=>native(now=>{
     if(now!==last){
-      if(animated.has(document.body?.dataset.phase))tick+=100
+      const livePhase=document.body?.dataset.phase
+      // The earlier assaults differ by 400 ms. Align the open-ended wait before Alma
+      // in regular simulation steps, leaving the game clock running during both scenes.
+      if(animated.has(livePhase)||(compare&&livePhase==='play'&&index===13&&tick<70000))tick+=100
       else if(!compare)tick+=1000/60
       last=now
     }
@@ -127,7 +137,7 @@ function inspection(compare){
     // Capture Alma on the verdict frame, before the choice-dependent
     // dolly (different amplitudes on death and rescue) starts to move.
     const label=phase==='ending'&&[44,97,142,201].includes(frames)?'epilogo-'+frames
-      :phase==='result'&&index===13&&frames===(compare?0:8)?'alma'
+      :phase==='result'&&index===14&&frames===(compare?0:8)?'alma'
       :phase==='scare/double'&&frames===5?'doppio':''
     if(label&&(compare||label==='alma'||label==='doppio'||label==='epilogo-44')){
       const camera=selected?[...selected.projectionMatrix,...selected.viewMatrix]:[]
@@ -142,9 +152,7 @@ function inspection(compare){
 
 async function run(browser,id){
   const mask=cases[id]
-  const lost=people.flatMap((p,j)=>mask&(1<<j)?[j]:[])
-  const cruelty=lost.reduce((sum,j)=>sum+people[j].cruelty,0)
-  const record={id,mask,lost,cruelty,deaths:lost.length,started:new Date().toISOString(),errors:[]}
+  const record={id,mask,started:new Date().toISOString(),errors:[]}
   report.routes.push(record)
   const page=await browser.newPage({viewport,hasTouch:true,deviceScaleFactor:1.5,permissions:[],serviceWorkers:'block'})
   page.setDefaultTimeout(12500)
@@ -167,7 +175,7 @@ async function run(browser,id){
     const {files,...summary}=window.checkNeutral
     return {summary,phase:document.body.dataset.phase,counter:document.querySelector('#counter').textContent,
       hint:document.querySelector('#hint').textContent,workers:window.workers,tracks:window.tracks.map(t=>t.readyState),
-      book:JSON.parse(localStorage.getItem('okorfuckyou.corse.v1')||'null')}
+      book:JSON.parse(localStorage.getItem('okorfuckyou.corse.v2')||'null')}
   })
   async function snapshot(){
     const detail=await state()
@@ -184,7 +192,7 @@ async function run(browser,id){
   }
   try{
     await page.goto(base)
-    await page.locator('#enter:enabled').waitFor()
+    await page.locator('#enter:enabled').waitFor({timeout:75000})
     await page.locator('#mixer summary').click()
     await page.selectOption('#preset','0.5')
     await page.locator('#mixer summary').click()
@@ -199,11 +207,18 @@ async function run(browser,id){
     await phase('intro')
     await show(['open','open'])
     assert.equal(await page.getAttribute('body','data-reel'),'0')
+    const people=await activeRoster(page)
+    const lost=people.flatMap((_,j)=>mask&(1<<j)?[j]:[])
+    const cruelty=lost.reduce((sum,j)=>sum+people[j].cruelty,0)
+    const alive=people.filter(p=>!lost.includes(p.slot)).map(p=>p.name)
+    Object.assign(record,{lost,cruelty,deaths:lost.length,alive,ids:people.map(p=>p.id)})
+    if(canonical[id])assert.deepEqual(alive,canonical[id])
+    if(id.startsWith('8'))assert.deepEqual(alive,canonical['7'+id[1]].filter(n=>n!=='Matilde'))
     let deaths=0
     for(const [index,p] of people.entries()){
       await phase('play')
       await open()
-      assert.ok((await page.textContent('#scene')).includes(p.ask))
+      await checkPrompt(page,p)
       if(id==='13'){
         record.shortScreens??=[]
         for(const height of [260,320]){
@@ -237,9 +252,10 @@ async function run(browser,id){
     assert.equal(book.runs,'1')
     assert.deepEqual(book.ends,['0','1','0'])
     assert.equal(book.lost,mask)
-    assert.equal(s.views.length,14)
+    assert.equal(s.views.length,15)
+    assert.deepEqual(book.previous,record.ids)
     assert.equal(s.trackedGlitch,true,'Nessuna uniform uScar osservata')
-    assert.equal(s.labels.length,14)
+    assert.equal(s.labels.length,15)
     assert.deepEqual(s.panels,['LA CONTA'])
     for(const [index,p] of people.entries()){
       const dead=lost.includes(index)
@@ -252,7 +268,7 @@ async function run(browser,id){
     const events=s.order.filter(item=>item.phase.startsWith('scare/')).map(item=>item.phase.slice(6))
     assert.deepEqual(events,[...wanted,'double'])
     assert.deepEqual(s.hits.map(item=>item.kind),[...wanted,'double'])
-    assert.deepEqual(s.hits.map(item=>item.decision),[...wanted.map((_,j)=>lost[3*j+2]+1),14])
+    assert.deepEqual(s.hits.map(item=>item.decision),[...wanted.map((_,j)=>lost[3*j+2]+1),15])
     assert.equal(s.hits.at(-1).phase,'ending')
     assert.deepEqual(s.order.slice(-4).map(n=>n.phase),['result','scare/double','ending','replay'])
     assert.equal(s.captured.length,id.startsWith('7')?6:3)
@@ -313,11 +329,12 @@ async function compare(browser){
       assert.equal(left.camera.length,32,'Matrice 7A '+left.label)
       assert.equal(right.camera.length,32,'Matrice 7B '+left.label)
       assert.equal(left.frame,right.frame)
+      assert.equal(left.tick,right.tick)
       assert.ok(cameraDelta<.00001,'Camera non coincidente per '+left.label+' Δ '+cameraDelta)
       assert.notEqual(left.sha256,right.sha256,'Immagini identiche per '+left.label)
     }
   }finally{await page.close()}
-  const names=r=>r.lost.map(i=>people[i].name).join(', ')
+  const names=r=>roster(r.ids).filter(p=>r.lost.includes(p.slot)).map(p=>p.name).join(', ')
   let index='<!doctype html><html lang="it"><meta charset="utf-8"><title>La conta · sette vittime</title>'+
     '<style>body{background:#121212;color:#eee;font:16px/1.5 system-ui;max-width:1450px;margin:2em auto}img{width:49.9%}h1,p{margin:1em}</style>'+
     '<h1>La conta · sette vittime</h1><p>Due corse senza memoria precedente, medesimo prologo. Gesti simulati e clock di regia accelerato. Fotogrammi WebGL prima delle scritte.</p>'+

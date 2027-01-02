@@ -17,7 +17,7 @@ export async function makeFace(level:number){
 }
 
 export function frame(phase:WorldState['phase'],i:number,mask:number,t:number):WorldState{
-  const count=phase==='play'?i:phase==='result'?i+1:phase==='ending'||phase==='replay'?14:0
+  const count=phase==='play'?i:phase==='result'?i+1:phase==='ending'||phase==='replay'?15:0
   const history=people.slice(0,count).map((p,j)=>resolve(j,p.yesSaves!==!!(mask&1<<j)?'yes':'no'))
   const reaction=phase!=='result'?undefined:reactionPose(reactionFor(i,history[i].dead,people[i].pair,history),t,false)
   return {...ledger(history),phase,stage:i,shotAge:t,hands:[],time:t+i*17+2.18,dt:1/60,reduced:false,
@@ -75,7 +75,7 @@ export function testSurface(rig:FacialRig){
 
 export const actorViews:readonly [Kind,number,number][]=[
   ['bite',2,7],['eye',5,63],['fall',8,511],['plate',11,4095],
-  ['palms',13,0],['double',13,8199],['reverse',13,16383],
+  ['empty',14,32767],['palms',14,0],['double',14,10779],['double',14,21860],['reverse',14,32767],
 ]
 export function actor(kind:Kind,index:number,mask:number,delta:number,reduced=false){
   const base=frame('result',index,mask,3.5)
@@ -91,20 +91,20 @@ export function actor(kind:Kind,index:number,mask:number,delta:number,reduced=fa
 
 export function poses(){
   const examples:WorldState[]=[]
-  for(let i=0;i<14;i++){
-    for(const mask of [0,16383]){
+  for(let i=0;i<15;i++){
+    for(const mask of [0,32767]){
       for(const t of [.4,.69,.97,1.3,1.89,2.38])
         examples.push(frame('result',i,mask,t))
     }
     for(const t of [1,7,10])examples.push(frame('intro',i,121,t))
-    examples.push(frame('play',i,0,.2),frame('play',i,16383,3),
-      frame('ending',i,i%2?16383:0,i))
+    examples.push(frame('play',i,0,.2),frame('play',i,32767,3),
+      frame('ending',i,i%2?32767:0,i))
   }
   for(const [kind,index,mask] of actorViews)for(const reduced of [false,true]){
     for(const delta of [-.2,-.1,-.033,0,.033,.1,.25,.6])examples.push(actor(kind,index,mask,delta,reduced))
   }
-  for(let i=0;i<14;i++){
-    for(const mask of [0,16383,5461,10922]){
+  for(let i=0;i<15;i++){
+    for(const mask of [0,32767,21845,10922]){
       const marker=reactionTiming(i,!!(mask&1<<i))
       for(const dt of [-.109,0,.141,.49])examples.push(frame('result',i,mask,marker+dt))
     }
@@ -113,9 +113,9 @@ export function poses(){
 }
 if(process.argv[1]?.endsWith('face-scan.ts')){
   const rig=await makeFace(Number(process.argv[2]||0))
-  const examples=process.argv.includes('--all')?poses():[frame('entry',0,0,6.6),frame('result',13,0,1.09),
-    frame('result',13,16383,.97),frame('ending',13,16383,6.8),frame('ending',13,0,13),
-    frame('play',0,0,4),frame('intro',7,0,5),frame('play',13,8191,3)]
+  const examples=process.argv.includes('--all')?poses():[frame('entry',0,0,6.6),frame('result',14,0,1.09),
+    frame('result',14,32767,.97),frame('ending',14,32767,6.8),frame('ending',14,0,13),
+    frame('play',0,0,4),frame('intro',7,0,5),frame('play',14,16383,3)]
   let failures=0
   for(const s of examples){
     animate(rig,s)

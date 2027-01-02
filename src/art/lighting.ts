@@ -1,3 +1,4 @@
+import {roomAt} from './route'
 import {DataTexture,DirectionalLight,EquirectangularReflectionMapping,FloatType,HemisphereLight,LinearFilter,PCFShadowMap,RGBAFormat,Scene,WebGLRenderer} from 'three'
 import {smooth} from './ink'
 import {lampShade,places} from './placePlan'
@@ -65,7 +66,7 @@ export class Lighting{
     const lean=k*(key[6]+.15*(s.variation??0))*Math.sin(key[7]*t*.7)
     const wet=s.reaction?.amount??0
     const motion=s.reduced?.12:1
-    const stage=Math.max(0,Math.min(s.stage,places.length-1))
+    const stage=roomAt(s.stage)
     const b=places[stage]
     const prev=places[Math.max(0,stage-1)]
     const walk=s.phase==='play'?smooth(t/(s.reduced?1.67:1.04)):1

@@ -122,12 +122,15 @@ export class DrownedGrip extends Mesh<BufferGeometry,ShaderMaterial>{
     this.paint.setXY(i,l,1)
     this.charts.setXY(i,u,v)
   }
-  draw(t:number,cuffs:readonly P[],reduced:boolean){
+  draw(t:number,cuffs:readonly P[],reduced:boolean,helping=false){
     this.visible=t>=(reduced?-.61:-.192)&&t<3.76
     if(!this.visible)return
     this.cursor=0
     this.hand(t,cuffs[0],-1,reduced)
-    this.hand(t,cuffs[1],1,reduced)
+    // In the surviving-Alma variant the second arm reaches out on the
+    // delayed rebound, then catches up before either cuff can unlock.
+    const lag=helping?.325*(1-ease(.52,1.58,t)):0
+    this.hand(t-lag,cuffs[1],1,reduced)
     if(this.ready){
       this.softenHand(0)
       this.softenHand(vertices*3)

@@ -12,7 +12,7 @@ await mkdir(output,{recursive:true})
 const online=process.env.QA_BASE
 const server=online?null:await preview({preview:{port:4488,host:'127.0.0.1',strictPort:true}})
 const url=online||'http://127.0.0.1:4488/okorfuckyou/'
-const args=process.env.QA_SOFTWARE==='1'&&engine==='chrome'?['--use-angle=swiftshader']:[]
+const args=process.env.QA_SOFTWARE==='1'&&engine==='chrome'?['--use-angle=swiftshader-webgl','--disable-gpu-compositing','--enable-unsafe-swiftshader']:[]
 const browser=await browserType.launch({headless:true,args,...(engine==='chrome'?{channel:'chrome'}:{executablePath:process.env.QA_ENGINE})})
 const errors=[]
 async function pageFor(opts={}){
@@ -24,14 +24,44 @@ async function pageFor(opts={}){
   if(req.method()!=='GET'||(!req.url().startsWith(url)&&!req.url().startsWith('blob:')&&!req.url().startsWith('data:')))errors.push('Richiesta inattesa '+req.method()+' '+req.url().slice(0,100))
  })
  page.on('response',r=>{if(r.status()>=400)errors.push([r.status(),r.url()])})
+ if(process.env.QA_TRACE==='1'){
+   page.on('console',m=>{if(m.text().startsWith('[boot]'))console.log(m.text())})
+   await page.addInitScript(()=>{
+     const context=HTMLCanvasElement.prototype.getContext
+     HTMLCanvasElement.prototype.getContext=function(mode,...other){
+       const gl=context.call(this,mode,...other)
+       if(mode==='webgl2'&&gl){
+         const info=gl.getExtension('WEBGL_debug_renderer_info')
+         console.log('[boot] WebGL',info&&gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
+       }
+       return gl
+     }
+     let last=-10
+     new MutationObserver(()=>{
+       const el=document.querySelector('#measure')
+       if(!el)return
+       const progress=Number(el.getAttribute('aria-valuenow'))
+       if(progress>=last+10||progress>90&&progress!==last){
+         last=progress
+         console.log('[boot]',Math.round(performance.now()),progress,el.parentElement.textContent.trim().replace(/\s+/g,' ').slice(-95))
+       }
+     }).observe(document,{subtree:true,attributes:true,attributeFilter:['aria-valuenow']})
+   })
+ }
  page.setDefaultTimeout(15000)
  return page
 }
 const load=async page=>{
  const t=performance.now()
  await page.goto(url)
- await page.locator('#enter:enabled').waitFor({state:'attached',timeout:60000})
+ await page.waitForFunction(()=>document.querySelector('#enter:enabled')||document.querySelector('#retry:not([hidden])'),null,{timeout:60000}).catch(cause=>{
+   console.error('Preparazione',errors.slice(0,4))
+   throw cause
+ })
+ if(await page.isVisible('#retry'))throw Error('Avvio interrotto '+await page.textContent('#instruction')+' '+JSON.stringify(errors.slice(0,4)))
  await page.evaluate(()=>document.fonts.ready)
+ assert.equal(await page.locator('#seams i').count(),15)
+ assert.equal(await page.textContent('#counter'),'15 PUNTI')
  console.log('ENTRA e caratteri pronti, ms',Math.round(performance.now()-t))
  await page.waitForTimeout(380)
 }

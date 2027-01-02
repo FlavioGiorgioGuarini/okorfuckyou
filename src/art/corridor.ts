@@ -1,3 +1,4 @@
+import {roomAt} from './route'
 import {
   BufferAttribute, BufferGeometry, DataTexture, Group, InstancedMesh, Matrix4, Mesh,
   PlaneGeometry, Points, ShaderMaterial,
@@ -348,7 +349,7 @@ export class Corridor extends Group {
     this.light.material.uniforms.time.value=time
   }
   draw(s:WorldState,height:number,cut?:Shot) {
-    const k= Math.min(13,Math.max(0,s.stage))
+    const k= roomAt(s.stage)
     if (k!==this.stage) {
       this.stage=k
       carve(this.module,k)
@@ -382,7 +383,20 @@ export class Corridor extends Group {
     a.height.value=height; a.top.value=s.high*calm
     this.light.material.uniforms.time.value=s.time*calm
     this.light.material.uniforms.pulse.value=s.kick*calm
-    this.light.material.uniforms.shade.value=place.shade
+    this.light.material.uniforms.shade.value=place.shade+memoryShadow(s)
   }
   release() {this.row.dispose();this.wards.release()}
+}
+
+// The light behind a repaired ward lags a breath. On a return after the
+// last ending it inhales first. This does not move the camera or the rails.
+function memoryShadow(s:WorldState) {
+  if(s.reduced||!s.lastWin||s.phase!=='play')return 0
+  const t=s.shotAge??0,v=s.variation??0,habit=(s.introId??0)
+  const recovery=smooth(t/1.26)
+  if(s.lastWin==='Pacifist')return -.11+.089*(1-recovery)
+  const delay=habit===11?1.26:.85
+  const pulse=(.5-.5*Math.cos(t*delay+v*.54))**3
+  return s.lastWin==='Genocide'?.24*(1-recovery)+.13*pulse:
+    .054*pulse+.12*Number(!!((s.previousMask??0)&(1<<s.stage)))
 }

@@ -1,5 +1,6 @@
 import {Group,Matrix4,Quaternion,Vector3,Vector4,InstancedMesh} from 'three'
 import {Mask} from '../src/art/mask'
+import {roomAt} from '../src/art/route'
 import {RailTravel} from '../src/art/placePlan'
 import {Chains,shackle} from '../src/art/chains'
 import {attackAt} from '../src/art/attack'
@@ -42,11 +43,11 @@ export function* rigFrames(rate=30){
   if(process.env.RAIL_STRESS==='1'){
     // Extra runs place the thresholds later, vary the tempo and restore a
     // different lane phase. Deliberately cover both sides and peak bass.
-    for(let i=0;i<7;i++){
+    for(let i=0;i<actorViews.length;i++){
       const [kind,,m]=actorViews[i]
-      const mask=i<4?((1<<(3*i+3))-1)<<(11-3*i):i===5?16382:m
+      const mask=i<5?((1<<(3*i+3))-1)<<(12-3*i):kind==='double'&&(m&16384)?32766:m
       for(let j=0;j<320;j++){
-        const s=actor(kind,13,mask,(j%80)/40-1.11,j>=240)
+        const s=actor(kind,14,mask,(j%80)/40-1.11,j>=240)
         s.event={...s.event!,direction:j%2?1:-1}
         s.bass=j%3?1:0
         s.time=j*.613
@@ -54,16 +55,16 @@ export function* rigFrames(rate=30){
         yield s
       }
     }
-    for(let i=0;i<14;i++){
+    for(let i=0;i<15;i++){
       for(let j=0;j<80;j++){
-        const s=frame(j%4===0?'play':'result',i,(j*2389)%16384,3.5*j/80)
+        const s=frame(j%4===0?'play':'result',i,(j*2389)%32768,3.5*j/80)
         s.time+=j*.178
         s.bass=j%3?1:0
         yield s
       }
     }
-    for(const mask of [0,8191,16383])for(let i=0;i<144;i++){
-      const s=frame('ending',13,mask,i/6)
+    for(const mask of [0,16383,32767])for(let i=0;i<144;i++){
+      const s=frame('ending',14,mask,i/6)
       s.bass=1
       s.time+=i*.735
       yield s
@@ -75,26 +76,26 @@ export function* rigFrames(rate=30){
     for(let j=0;j<=Math.ceil((base.final?base.impact:base.duration)*rate);j++)
       yield actor(kind,id,mask,j/rate-base.impact)
   }
-  for(let i=0;i<14;i++){
+  for(let i=0;i<15;i++){
     yield frame('play',i,0,1.21)
-    for(const t of [.6,1.58,2.52])for(const mask of [0,16383])yield frame('result',i,mask,t)
+    for(const t of [.6,1.58,2.52])for(const mask of [0,32767])yield frame('result',i,mask,t)
     for(const t of [0,3.8,7.2,12])yield frame('intro',i,8199,t)
   }
-  for(const mask of [0,3,8199,16383])for(let i=0;i<90;i++)yield frame('ending',13,mask,i/4)
+  for(const mask of [0,3,8199,32767])for(let i=0;i<90;i++)yield frame('ending',14,mask,i/4)
   if(process.env.RAIL_SWEEP==='1'){
     // Small aspect adaptation, every outcome, eight-metre repeats, entry,
     // a held question, paused/reversed footage and the approach to replay.
     for(const phase of ['entry','menu','play','replay'] as const){
       for(let j=0;j<175;j++){
-        const s=frame(phase,j%14,8195,j*.313)
+        const s=frame(phase,j%15,8195,j*.313)
         s.dt=[.1,.2,.012,0,1/30,1/60][j%6]
         yield s
       }
     }
-    for(let i=0;i<14;i++){
+    for(let i=0;i<15;i++){
       for(let j=0;j<48;j++){
         yield frame('intro',i,0,14*j/48)
-        for(const m of [0,16383])yield frame('result',i,m,3.5*j/48)
+        for(const m of [0,32767])yield frame('result',i,m,3.5*j/48)
       }
     }
     for(const [kind,id,mask]of actorViews)for(const reduced of [true,false]){
@@ -127,7 +128,7 @@ if(process.argv[1]?.endsWith('/rail-scan.ts')){
       for(let j=0;j<7;j++){
         for(const v of scan.samples[k*7+j]){
           const ax=Math.abs(v.x-x),ay=up*(v.y-y),az=v.z-(end.z-.76)
-          check('lane', Math.min(5.12-Math.abs(v.x),v.y+2.97,(s.stage<8?3.5:3.85)-v.y,-7.5-v.z),j)
+          check('lane', Math.min(5.12-Math.abs(v.x),v.y+2.97,(roomAt(s.stage)<8?3.5:3.85)-v.y,-7.5-v.z),j)
           check('track',Math.max(ax-.27,.605-ay),j)
           check('wheel',Math.max(ax-.41,.168-ay,az-.451,-.877-az),j)
           check('frame',Math.max(ax-.372,-ay,ay-.12,az-.322,-.748-az),j)

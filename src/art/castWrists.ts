@@ -1,7 +1,8 @@
-import type {BufferGeometry,SkinnedMesh} from 'three'
+import type {BufferGeometry,SkinnedMesh,Vector3} from 'three'
 
 const {PI,sin,cos}=Math
 const done=new WeakSet<BufferGeometry>()
+const hands=new WeakMap<BufferGeometry,number[][]>()
 // Separate the wrist from the twist of the sleeve. The palm is carried by
 // the hand, the turned-in hem by the forearm. Both enclose the same pivot.
 const wrist=[
@@ -18,10 +19,24 @@ const span=[0,.114,.23,.342,.478,.596,.711,.825,.936,1]
 const profile=[.78,.923,1,.964,.913,.887,.922,.841,.724,.314]
 const loose=.51
 
+// Thumb rolls around the bound edge. The lateral axis follows the
+// tangent of each ring, preserving the pad at the bend in the joint.
+const thumbArc=[
+  [.007,.036],[.017,.035],[.027,.035],[.036,.036],[.044,.043],
+  [.046,.055],[.0453,.066],[.045,.076],[.043,.084],[.042,.088]
+].map(([x,y],j,points)=>{
+  const a=points[Math.max(0,j-1)],b=points[Math.min(9,j+1)]
+  const dx=b[0]-a[0],dy=b[1]-a[1],h=Math.hypot(dx,dy)
+  return [x,y,dy/h,-dx/h]
+})
+
 // The open and clenched cross-sections differ by almost half a turn.
 // Interpolate the arc of the centreline and parallel-transport the section
 // rather than shrinking the pad by blending opposite sides of its ellipse.
 // Fade to the exact authored shape before the fingers seat on the rod.
+// The paper runs along the index finger and the folded edge passes the
+// thumb's basal joint before its pad turns in. 1 = pinched, 2 = unsealed.
+// The palm, wrist and all existing handle poses keep their original rig.
 export const fingerVolume=`
       if(finger.x<4.5){
         float handed=sign(position.x);
@@ -42,6 +57,33 @@ export const fingerVolume=`
         revised.xy=mat2(bend.x,bend.y,-bend.y,bend.x)*normal.xy;
         transformedNormal=normalMatrix*mat3(boneMatX)*revised;
       }
+      if(letterGrip>.5&&position.x>0.){
+        float lose=min(1.,letterGrip-1.);
+        vec3 relaxed=transformed;
+        vec3 restingNormal=transformedNormal;
+        float t=uv.y;
+        if(finger.x>4.5){
+          float r=(position.x-.225+.044*t)/cos(.78);
+          vec4 arc=vec4[10](${thumbArc.map(v=>'vec4('+v.map(n=>n.toFixed(7)).join(',')+')').join(',')})[int(finger.y*9.+.5)];
+          float pad=smoothstep(.03,.54,t);
+          transformed.xy=vec2(.232-.021*lose*pad,.848)-arc.xy+arc.zw*r;
+          transformed.z=position.z-.021*sin(t*2.35)+.011*pad;
+          transformedNormal=normalMatrix*mat3(boneMatX)*vec3(arc.zw*normal.x/cos(.78),normal.z);
+        }else{
+          float len=vec4(${lengths.join(',')})[int(finger.x)-1];
+          float oldArc=${loose}*t;
+          float r=(position.x-.225-len*(cos(oldArc)-1.)/${loose})/cos(oldArc);
+          float pad=smoothstep(.08,.72,t);
+          float reach=smoothstep(2.,4.,finger.x);
+          transformed.x=.225-(.009+.004*reach-.014*lose)*pad+r;
+          transformed.y=position.y;
+          transformed.z=position.z;
+          transformedNormal=normalMatrix*mat3(boneMatX)*vec3(normal.x/cos(oldArc),0.,normal.z);
+        }
+        float limp=max(0.,letterGrip-2.);
+        transformed=mix(transformed,relaxed,limp);
+        transformedNormal=mix(transformedNormal,restingNormal,limp);
+      }
 `
 
 /** Call after knuckles(), once for the common body. Keep every authored
@@ -51,6 +93,8 @@ export function fitWrists(mesh:SkinnedMesh){
   if(mesh.name!=='Ward'||done.has(g))return
   const {position:p,skinIndex,skinWeight,normal,uv,finger,_cloth}=g.attributes
   const faces=Array.from(g.index!.array)
+  const pair:number[][]=[]
+  hands.set(g,pair)
   const cap=(ring:number[])=>{
     // First and last columns are the two coincident UV seam vertices.
     for(let i=1;i<ring.length-2;i++)faces.push(ring[0],ring[i],ring[i+1])
@@ -67,6 +111,7 @@ export function fitWrists(mesh:SkinnedMesh){
     }
     if(palm.length!==9*15||digits.length!==500||cuff.length!==3*24+7*17)
       throw Error('Sezioni del polso incompatibili con il costume')
+    pair.push(digits.concat(palm))
     const morph=g.morphAttributes.position![d<0?0:1]
     // Sink each root below the web. Keep a little more flesh under the
     // index and the thenar pad. The metacarpals taper towards the little
@@ -145,4 +190,46 @@ export function fitWrists(mesh:SkinnedMesh){
   g.setIndex(faces)
   for(const attr of [p,skinWeight,normal,uv,_cloth])attr.needsUpdate=true
   done.add(g)
+}
+
+/** Distance to the paper's tangent plane along its local normal. Evaluate
+ * the same opposing thumb and four curved arcs as the skin shader. Only
+ * the active prop holding a rigid face needs this, once per frame. */
+export function gripDepth(mesh:SkinnedMesh,d:number,axis:Vector3){
+  const g=mesh.geometry,which=d<0?0:1
+  const indices=hands.get(g)![which],m=g.morphAttributes.position![which]
+  const p=g.attributes.position
+  const f=mesh.morphTargetInfluences![which]
+  let depth=-Infinity
+  let advance=f,cx=0,cy=0,base=0,dx=0,dy=0,blend=0
+  for(let i=0;i<indices.length;i++){
+    const k=indices[i]
+    if(i===500)advance=f
+    if(i<500&&i%10===0){
+      const digit=Math.floor(i/100),j=(i%100)/10,t=span[j]
+      const offset=digit===4?-.14:.09-.027*(digit+1)
+      advance=Math.min(1,Math.max(0,f+4*f*(1-f)*(.023-offset-.056*j/9)))
+      if(digit<4){
+        const len=lengths[digit]+(.0775-lengths[digit])*advance
+        const arc=loose+(3.1-loose)*advance
+        const web=Math.max(0,1-t/.143)
+        cx=d*(.225-.002*advance+(cos(arc*t)-1)*len/arc)
+        cy=.766-sin(arc*t)*len/arc+.009*web*web*(3-2*web)
+        base=d*(.225+lengths[digit]*(cos(loose*t)-1)/loose)
+        dx=cos(arc*t)/cos(loose*t)
+        dy=-d*sin(arc*t)/cos(loose*t)
+        const a=Math.max(0,(advance-.71)/.29)
+        blend=a*a*(3-2*a)
+      }
+    }
+    let x=p.getX(k)+m.getX(k)*advance,y=p.getY(k)+m.getY(k)*advance
+    if(i<400){
+      const offset=p.getX(k)-base
+      x=blend*x+(1-blend)*(cx+dx*offset)
+      y=blend*y+(1-blend)*(cy+dy*offset)
+    }
+    const z=p.getZ(k)+m.getZ(k)*advance
+    depth=Math.max(depth,(x-d*.232)*axis.x+(y-.848)*axis.y+(z-.015)*axis.z)
+  }
+  return depth
 }

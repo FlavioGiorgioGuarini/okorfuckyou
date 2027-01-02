@@ -1,9 +1,11 @@
 import {CylinderGeometry,Mesh,MeshStandardMaterial,Vector3} from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {people,memoryOf} from '../story'
+import {part,signature} from './castScore'
 import {reactionTiming} from '../reactions'
 import type {WorldState} from '../world'
 import {servicePose} from './places'
-import {ramp,span,wardrobe,type Pose} from './castMotion'
+import {ramp,span,measures,type Pose} from './castMotion'
 import {mix} from './ink'
 
 const {sin,cos}=Math
@@ -54,7 +56,8 @@ const blocking=[
  [-.68,.12,.19,.23,.36,.54],
  [ .53,.201,.41,.22,.29,.71],
  [-.38,.098,.69,.14,.31,.32],
- [ .47,.129,.85,.23,.23,.41]
+ [ .47,.129,.85,.23,.23,.41],
+ [ .36,.124,.74,.19,.3,.38]
 ] as const
 
 // Countermovements through the shoulder and the neck after contact.
@@ -75,33 +78,35 @@ const responses=[
   [[.82,.33,-.36,-.09,.41,.26,.47],[.59,-.76,-.77,.12,.59,.18,.62]],
   [[.8,-.4,.11,-.13,-.31,.04,.05],[.42,.51,-.28,.19,.16,-.32,.08]],
   [[.91,.37,.22,.22,-.48,.27,.56],[.54,-.57,-.3,-.25,.54,-.19,.47]],
-  [[.74,-.14,-.17,-.18,.08,-.32,.63],[.34,.4,-.54,-.02,.57,.18,.86]]
+  [[.74,-.14,-.17,-.18,.08,-.32,.63],[.34,.4,-.54,-.02,.57,.18,.86]],
+  [[.86,-.25,.18,-.07,-.32,.16,.12],[.47,.16,-.33,.15,-.38,.13,.79]]
 ] as const
 
 /** The witness on the outboard side of the footway remains bound to the
  * deck. The appliance slides into place before the hand closes on it. */
 export function wardPose(s:WorldState,deck:number):Pose{
-  const id=s.stage
+  const person=people[s.stage],id=person.wardId
   const socket=servicePose(s)
   const side=Math.sign(socket.sx)
   const [offset,bow,hand,force,drop,attention]=blocking[id]
-  const seed=wardrobe[id][9]
+  const seed=measures(s.stage)[9]
   const t=s.time
   const age=s.shotAge??(s.phase==='result'?s.progress*3.5:t)
-  const result=s.phase==='result',dead=result&&s.torn.includes(id)
-  const u=result?age-reactionTiming(id,dead):-8
+  const result=s.phase==='result',dead=result&&s.torn.includes(s.stage)
+  const u=result?age-reactionTiming(s.stage,dead):-8
   const calm=s.reduced?.32:1
   const alert=span(u,-.19,.06,.24,.81)
   const tremor=calm*span(u,0,.052,.09,.43)*sin(21*u)
   const fall=dead?ramp(u,.094,.92+seed*.41):0
   const relief=result&&!dead?ramp(u,-.034,.84):0
-  const brace=id===1?1:.54+.34*seed
+  const valve=person.id==='V008'
+  const brace=valve?1:.54+.34*seed
   const weight=sin(t*(.67+seed*.13)+seed*13)*.11
   const listen=span((t+seed*3.72)%6.3,1.1,1.73,2.14,3.54)
   const shift=offset+.36*alert*side*calm+weight+.28*side*relief-.26*side*fall
   const gaze=mix(-.43,attention,listen)*(1-relief)
   // Shared world-space target. The wrist releases before the carriage moves.
-  const hold=id===1?(result?1-ramp(u,dead?-.08:.19,dead?.21:.73):ramp(age,.78,1.34)):0
+  const hold=valve?(result?1-ramp(u,dead?-.08:.19,dead?.21:.73):ramp(age,.78,1.34)):0
   const action=mix(hand,.19,fall)+.17*alert-.094*relief
   const pose:Pose={
     t,x:side*(id===1?2.17:id===2?2.534:2.869+.088*seed),floor:deck,z:id===1?-5.29:-5.68-.24*seed,
@@ -109,11 +114,11 @@ export function wardPose(s:WorldState,deck:number):Pose{
     dip:bow-.14*listen-.24*relief+.62*fall-.16*alert*calm+.09*tremor,
     lean:.042+.034*seed+.41*fall+.054*relief-.23*force*alert*calm,
     look:side*(gaze+.42*fall-.43*relief+.27*alert*calm+.11*tremor),
-    hold,target:id===1?filterGrip(s):undefined,focus:.78+.19*alert,
+    hold,target:valve?filterGrip(s):undefined,focus:.78+.19*alert,
     opacity:result?1-ramp(age,dead?2.11:2.49,3.18):ramp(age,.14,.67),
     gesture:action,lateral:side,collapse:drop*fall,flinch:alert*calm,breath:1+.16*cos(t+seed),quiet:calm
   }
-  if(id===1&&dead){
+  if(valve&&dead){
     // The wash throws his upper body inboard as the last finger
     // releases. His goggles must clear both the lip and the bracket.
     const hit=span(u,-.047,.212,.34,1.169)
@@ -124,7 +129,7 @@ export function wardPose(s:WorldState,deck:number):Pose{
     pose.look-=.52*hit
     pose.gesture!+=.47*hit
   }
-  if(id===2){
+  if(person.id==='V015'||person.id==='V019'){
     const lift=1-ramp(u,dead?.027:.31,dead?.56:1.26)
     pose.floor=deck+lift*(.438+.032*sin(t*1.72))
     pose.aerial=lift
@@ -135,7 +140,7 @@ export function wardPose(s:WorldState,deck:number):Pose{
     pose.look=.239-.62*relief
     pose.dip=.109+.32*fall
   }
-  if(id===3||id===11){
+  if(person.id==='V022'||person.id==='V023'||person.id==='V025'||person.id==='V026'||person.id==='V027'||person.id==='V078'){
     const drawer=id===11
     pose.z=drawer?-5.044-.537*fall:-5.11
     pose.x=drawer?-2.314:-2.252
@@ -152,7 +157,7 @@ export function wardPose(s:WorldState,deck:number):Pose{
   }
   if(result){
     const [peak,turn,nod,tilt,lead,spare,extend]=responses[id][dead?1:0]
-    const start=id===1&&!dead?.73:.051
+    const start=valve&&!dead?.73:.051
     const attack=span(u,start,peak,peak+.093,peak+(dead?.66:.87))*calm
     const follow=span(u,start+.061,peak+.156,peak+.26,peak+.92)*calm
     pose.look+=turn*attack*side
@@ -162,5 +167,182 @@ export function wardPose(s:WorldState,deck:number):Pose{
     pose.gesture!+=lead*attack
     pose.extend=extend*attack
   }
-  return pose
+  if(id===11&&person.id!=='V078')pose.x=-2.42
+  if(id===14){pose.x=2.38;pose.z=-5.66;pose.yaw=-.28}
+  return interpret(pose,person.id,calm,u,result,dead,side)
+}
+
+/** The contact and response are two separate beats. Preserve driven
+ * joints (the trolley handle, cable, drawer and face mask) while the
+ * free hand, weight, eye line and breathing perform the human response. */
+function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:boolean,side:number){
+  const [,age,build,,wait,rescue,loss]=part(id)
+  const past=memoryOf(id)
+  const seed=signature(id,17),offset=signature(id,18)
+  const period=2.45+1.9*seed
+  const tm=(p.t+offset*2)%period
+  const beat=span(tm,.07,.29,.43,1.08)
+  const pulse=sin(tm*11.9)*span(tm,.05,.22,.78,1.33)
+  const stop=dead?ramp(u,.36,.91):0
+  const ease=(1-stop)*motion
+  const free=1-(p.hold??0)
+  const prone=p.recline!==undefined
+  if(age){
+    p.breath=(.89+.31*sin(p.t*(1.16+seed)+offset)+.09*pulse)*ease+.19
+    p.shift!+=ease*(build*.16+.17*beat)*(prone?.14:free)
+    p.tilt=(p.tilt??0)+ease*(offset-.5)*.24
+    p.dip+=ease*((age-44)*.002+.046*sin(p.t*1.6+offset))
+    const gesture=motion*(1-ramp(u,-.19,.18))
+    p.spare=p.spare??.42
+    switch(wait){
+      case 'count':p.look-=.4*gesture;p.dip+=.19*gesture;p.gesture!+=.17*pulse*gesture;break
+      case 'guard':p.spare+=.39*gesture;p.lean!+=.064*gesture;p.dip+=.14*gesture;break
+      case 'tap':p.spare+=.12*pulse*gesture;p.extend=.29*beat*gesture;break
+      case 'read':p.dip+=.27*gesture;p.look= mix(p.look,-.15*side+.14*beat,gesture);p.spare+=.18*gesture;break
+      case 'call':p.dip-=.26*gesture;p.gesture!+=.32*gesture;p.look+=.47*beat*gesture;break
+      case 'anchor':p.lean!+=.056*gesture*free;p.shift!-=.14*side*gesture*free;break
+      case 'sing':p.dip-=.24*beat*gesture;p.tilt+=.09*gesture;p.breath+=.21*beat*gesture;break
+      case 'reach':p.gesture!+=.13*gesture;p.extend=(p.extend??0)+.64*gesture;break
+      case 'watch':p.look+=gesture*.49*side*beat;p.spare+=.27*gesture;break
+    }
+    const a=span(u,-.047,.204+.12*seed,.37+.18*seed,.91+.21*seed)*motion
+    const b=ramp(u,.13,.51+.38*offset)*motion
+    const c=span(u,.33,.56+.22*offset,.8+.24*offset,1.51+.23*seed)*motion
+    if(dead){
+      switch(loss){
+        case 'snap':p.look-=.77*a*side;p.dip-=.37*a;p.tilt+=.43*b*side;break
+        case 'flatten':p.collapse!+=.23*b*(prone?.1:1);p.lean!+=.27*a;p.dip+=.16*b;break
+        case 'slam':p.tilt-=.34*a*side;p.lean!-=.5*a;p.spare+=.42*c;break
+        case 'drown':p.dip-=.61*a;p.spare+=.45*a;p.look-=.31*c;p.lean!-=.14*b;break
+        case 'drop':p.gesture!+=.54*b;p.spare+=.45*b;p.collapse!+=.24*b;p.tilt+=.26*b;break
+        case 'choke':p.gesture!+=.48*a;p.spare+=.56*a;p.dip-=.48*a;p.tilt+=.16*c;break
+        case 'burn':p.look+=.67*a*side;p.gesture!+=.64*a;p.spare+=.48*a;break
+        case 'drain':p.lean!+=.173*b;p.look-=.63*b*side;p.spare-=.48*c;break
+        case 'stop':p.spare+=.52*a;p.tilt-=.37*b;p.gesture!-=.44*b;p.breath*=1-b;break
+        case 'freeze':p.flinch!+=.21*sin(u*39)*a;p.shift!+=.06*sin(u*26)*a;p.spare+=.51*b;break
+        case 'hang':p.dip-=.9*b;p.collapse!*=1-b;p.gesture!+=.47*a;break
+        case 'pierce':p.lean!-=.28*a;p.dip-=.42*a;p.spare+=.43*c;p.look+=.31*c;break
+        case 'charge':p.lean!-=.24*a;p.tilt+=.22*sin(u*31)*a;p.flinch!+=.5*a;break
+        case 'wind':p.look+=.78*a*side;p.tilt+=.47*b;p.shift!-=.42*b;break
+        case 'bite':p.dip-=.62*a;p.extend=.8*c;p.look+=.44*c;break
+        case 'echo':p.breath+=.51*a;p.tilt+=.3*c;p.spare-=.35*b;break
+      }
+    }else if(result){
+      switch(rescue){
+        case 'pass':p.extend=.83*c;p.gesture!+=.09*a;p.look-=.24*c;break
+        case 'polish':p.spare+=.33*c;p.gesture!+=.28*a;p.tilt+=.089*sin(17*u)*c;break
+        case 'pull':p.lean!-=.18*a;p.shift!+=.24*c*side;p.gesture!+=.32*a;break
+        case 'climb':p.gesture!+=.53*a;p.spare+=.42*c;p.dip-=.29*a;break
+        case 'knock':p.gesture!+=.17*sin(15*u)*c;p.dip+=.07*sin(15*u)*c;break
+        case 'jump':p.collapse!+=.24*a;p.lean!+=.17*c;p.spare+=.47*c;break
+        case 'breath':p.dip-=.26*a;p.breath+=.68*c;p.lean!-=.071*c;break
+        case 'point':p.extend=.91*c;p.look+=.57*c*side;p.dip+=.22*c;break
+        case 'wipe':p.gesture!+=.44*a;p.spare+=.38*c;p.tilt+=.26*a;break
+        case 'return':p.extend=.58*a;p.gesture!+=.29*c;p.spare+=.31*c;p.dip+=.31*c;break
+        case 'fold':p.spare+=.38*c;p.gesture!+=.19*c;p.look+=.31*a;break
+        case 'sign':p.spare+=.44*a;p.gesture!+=.28*b;p.extend=.64*c;break
+        case 'listen':p.tilt+=.21*a;p.spare+=.33*c;p.look+=.51*c*side;break
+        case 'bow':p.lean!+=.17*a;p.dip+=.32*c;p.spare-=.26*b;break
+        case 'step':p.shift!+=.27*a*side;p.lean!+=.093*c;p.gesture!-=.32*c;break
+        case 'turn':p.tilt+=.17*c;p.look+=.8*a*side;p.gesture!-=.19*a;break
+        case 'play':p.spare+=.087*sin(17*u)*c;p.dip+=.14*a;p.gesture!+=.18*c;break
+        case 'hide':p.gesture!-=.32*c;p.look+=.4*c*side;p.spare+=.15*b;break
+        case 'kiss':p.gesture!+=.51*a;p.extend=.72*c;p.dip+=.24*a;break
+        case 'beat':p.tilt+=.046*sin(10*u)*c;p.spare+=.22*sin(10*u)*c;p.dip+=.14*a;break
+      }
+    }
+  }
+  if(past.last!==null){
+    const surprise=past.streak>=2&&past.last!==dead
+    const recall=(1-ramp(u,.07,surprise?.87:.42))*motion
+    const hand=p.gesture??0
+    if(past.last){
+      // A person who died twice still protects the wound for half a breath.
+      p.spare=mix(p.spare??hand*.64,loss==='choke'||loss==='hang'?.97:.72,recall)
+      p.look-=.37*side*recall
+      p.dip+=.184*recall
+      if(surprise&&result)p.breath!+=.55*span(u,.49,.79,.96,1.18)*motion
+    }else{
+      const greet=dead&&surprise?span(u,-.28,.071,.162,.31)*motion:0
+      p.extend=(p.extend??0)+(.32*recall+.45*greet)*free
+      p.dip-=.11*recall
+      p.spare=(p.spare??hand*.64)+.38*greet
+    }
+  }
+  if(id==='V028'||id==='V098'||id==='V084'){
+    const display=1-ramp(u,.025,.29)*Number(dead)
+    p.gesture=mix(p.gesture??.3,Math.min(.52,p.gesture??.3),display)
+    p.extend=(p.extend??0)+.38*display
+  }
+  // A last attempt at the obstruction precedes the weight transfer.
+  // Time relative to the sound cue, shared by live, replay and seeks.
+  if(dead&&result&&id!=='V022'){
+    const airway=loss==='choke'||loss==='hang'||loss==='drown'
+    const crush=loss==='flatten'||loss==='slam'||loss==='drop'
+    const fast=loss==='snap'||loss==='bite'||loss==='charge'||loss==='pierce'
+    const nerve=loss==='charge'||loss==='freeze'
+    const locked=prone||p.aerial!==undefined
+    const weight=.97+.14*build+.19*seed
+    const recoil=airway?.29:fast?.062:crush?.1:.15
+    const fatigue=(airway?.84:fast?.31:crush?.43:.61)*weight
+    const hit=span(u,-.024,recoil,recoil+.06,recoil+.29)*motion
+    const claw=span(u,-.067,.14+.13*seed,.33+.17*seed,fatigue+.39)*motion
+    const resist=span(u,.133,.27,.39,.79)*motion*motion
+    const slack=ramp(u,fatigue*.74,fatigue+.49)
+    const impact=span(u,fatigue+.12,fatigue+.28,fatigue+.301,fatigue+.53)*motion
+    const pull=side*(seed>.52?1:-1)
+    const strain=(.55+.45*cos((u-.17)*(nerve?52:airway?19:13)))*resist
+    p.exhausted=slack
+    p.look+=pull*((fast?.4:.18)*hit-.29*impact+.17*strain)
+    p.tilt=(p.tilt??0)+pull*((fast?.54:.16)*hit+.077*strain+.31*slack)
+    p.dip+=(crush?.29:airway?-.32:fast?-.35:-.13)*hit+.12*impact-.09*strain
+    if(!prone){
+      p.lean!+=(-.13*hit+.12*impact+.05*strain)*free
+      p.shift!+=pull*(.27*hit-.24*impact+.15*strain)*free
+      if(!locked&&loss!=='hang')p.collapse=Math.min(.57,p.collapse!+.091*slack+.028*impact)
+    }
+    const hang=loss==='hang'
+    p.dip=mix(p.dip,hang?-.43:prone?.21:.51+.14*offset,slack)
+    p.look=mix(p.look,pull*(.14+.27*seed),slack)
+    // Keep the drawer clearances calibrated in castSupport.
+    if(id!=='V078'){
+      p.gesture=mix((p.gesture??0)+free*(.29*claw+.14*strain),prone?.39:.018,slack)
+      p.spare=mix((p.spare??.34)+(airway?.49:.27)*claw-.17*strain,prone?.27:.025,slack)
+      p.extend=mix((p.extend??0)+(airway?-.16:.18)*claw*free,0,slack)
+    }
+    p.flinch=(p.flinch??0)+(.29*hit+.23*strain)*(1-slack)
+    p.breath=(p.breath??1)+.51*claw+.27*strain
+  }
+  // Lea is caught between the jaws. Keep the cervical base square
+  // until the rails retract; only then does her full weight drop away.
+  if(id==='V001'&&dead&&result){
+    const pin=span(u,-.32,-.15,.42,.71)
+    const snap=span(u,0,.058,.094,.21)*motion
+    p.lean=mix(p.lean??0,.061-.02*snap,pin)
+    p.shift=mix(p.shift??0,-.26,pin)
+    p.look=mix(p.look,-.071+.12*snap,pin)
+    p.dip=mix(p.dip,.135-.273*snap,pin)
+    p.tilt=mix(p.tilt??0,.094*snap,pin)
+    p.collapse=mix(p.collapse??0,.038*ramp(u,.18,.39),pin)
+    p.gesture=mix(p.gesture??0,.388+.061*snap,pin)
+    p.spare=mix(p.spare??0,.35,pin)
+  }
+  if(id==='V092'){
+    // To withdraw the envelope she folds her elbow, pinching the flap.
+    // On the other path the heart stops before the arm can pull it back.
+    const recoil=dead?ramp(u,-.064,.049):0
+    const offer=1-(dead?.24*recoil:.91*ramp(u,.04,.89))
+    const beat=sin(p.t*3.67)*motion*(1-recoil)
+    p.letter={offer,beat,open:dead?ramp(u,.045,.138):0,limp:dead?ramp(u,.38,.77):0}
+    p.spare=.23+(dead?.61*span(u,-.13,.052,.245,.66):.21*ramp(u,.12,.87))
+    p.gesture=.22
+    p.dip=mix(p.dip,.11+.16*(1-offer),dead?1-ramp(u,.1,.4):.59)
+    if(dead){
+      const stiff=ramp(u,.31,.52)
+      p.collapse!*=stiff
+      p.lean!*=.13+.87*stiff
+    }
+  }
+  if(dead&&result)p.breath!*=1-stop
+  return p
 }

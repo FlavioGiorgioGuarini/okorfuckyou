@@ -10,7 +10,7 @@ export function threshold(replay:boolean):CuePoint[] {
 
 /** Normalized cue locations. The duration is selected by the actual camera cut. */
 export function introduction(number:number,duration:number,previousTorn:number[]):CuePoint[] {
-  const prior=previousTorn.filter(i=>Number.isInteger(i) && i>=0 && i<14)
+  const prior=previousTorn.filter(i=>Number.isInteger(i) && i>=0 && i<15)
   const memory=(i:number):CuePoint=>{
     const person=prior[i%prior.length] ?? [0,7,13][i%3]
     return [.12+i*.26, prior.length ? 'echo':'save',person,.17,i%2 ? .54 : -.54]
@@ -30,7 +30,8 @@ export function introduction(number:number,duration:number,previousTorn:number[]
     [[.06,'breath',10,.16,-.33],[.27,'jaw',11,.2,.25],[.38,'breath',3,.22,.46],[.73,'thread',11,.17,-.56]],
     [[.78,'jaw',12,.19,.05]],
     [memory(0),memory(1),[.54,'whisper',13,.17,.22],[.79,'jaw',13,.22,-.16]],
+    [[.06,'thread',14,.15,-.12],[.892,'breath',14,.21,.24],[.985,'jaw',14,.13,.04]],
   ]
-  const line=lines[Math.max(0,Math.min(13,Math.floor(number)-1))]
+  const line=lines[Math.max(0,Math.min(14,Math.floor(number)-1))]
   return line.map(([f,name,person,gain,pan])=>[f*duration,name,person,gain,pan])
 }

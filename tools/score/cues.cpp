@@ -6,7 +6,7 @@
 
 int main() {
   constexpr std::array<int,19> bpm{124,128,130,133,136,139,142,145,148,151,154,157,160,163,166,170,134,152,174};
-  std::array<float,14> peaks{};
+  std::array<float,15> peaks{};
   float prev=0;
   for (auto& t:peaks) {
     if (!(std::cin>>t) || !std::isfinite(t) || t<=prev || t>=14) return 1;

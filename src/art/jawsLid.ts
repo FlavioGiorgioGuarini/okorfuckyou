@@ -71,7 +71,7 @@ export class JawsLid extends Mesh<BufferGeometry,ShaderMaterial>{
   }
   draw(ink:Ink,s:WorldState,aspect:number){
     const t=s.progress*24
-    const active=s.phase==='ending'&&s.deaths===14&&t>16.5
+    const active=s.phase==='ending'&&s.deaths===15&&t>16.5
     this.visible=active||(!this.primed&&s.phase==='entry')
     if(!this.visible)return
     this.primed=true

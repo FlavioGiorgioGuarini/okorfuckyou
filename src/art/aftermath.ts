@@ -5,7 +5,7 @@ import type {Gloves} from './gloves'
 import type {Shot} from './cinema'
 const {sin,PI}=Math
 
-/** Only the final stroke belongs to the player. Alma and Lea are posed in 3D. */
+/** Only the final stroke belongs to the player. Alma and the gatekeeper are posed in 3D. */
 export class Aftermath extends Ink {
   constructor(noise:DataTexture, _gloves:Gloves) {
     super(pigment(noise,'INK'),1200)
@@ -23,8 +23,8 @@ export class Aftermath extends Ink {
       this.disc(plus(eye,[0,0,.01]),.004,.008,1.95,7)
       this.line(eye,plus(eye,[.18,.19,0]),.003,.011)
       this.line([-.27,.287,-.043],here,.003,.016)
-      for(let j=0;j<14*u;j++){
-        const x=-.245+j*.035
+      for(let j=0;j<15*u;j++){
+        const x=-.236+j*.0337
         this.line([x-.005,.306,-.023],[x+.009,.267,-.023],.004,.038)
       }
     }

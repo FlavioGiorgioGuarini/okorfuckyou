@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises'
 import {PerspectiveCamera,Ray,Vector3} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {frame} from '../tools/face-scan'
+import {activate,draw} from '../src/campaign'
 import {Cast} from '../src/art/cast'
 import {witnessWindow,witnessLens} from '../src/art/witnessLens'
 import {RailTravel} from '../src/art/placePlan'
@@ -17,12 +18,12 @@ async function build(){
   return cast
 }
 
-test('28 raccordi dopo la sutura, nessun cambio con effetti ridotti o durante la scelta',async t=>{
+test('30 raccordi dopo la sutura, nessun cambio con effetti ridotti o durante la scelta',async t=>{
   const cast=await build(),rail=new RailTravel(),cam=new PerspectiveCamera(65,1.77,.055,41)
   const p=new Vector3()
   let frames=0,worst=0,top=-1,bottom=1
   try{
-    for(let i=0;i<14;i++)for(const history of [0,16383]){
+    for(let i=0;i<15;i++)for(const history of [0,32767]){
       let first=-1,last=-1,span=0
       for(let j=0;j<=420;j++){
         const s=frame('result',i,history,j/120)
@@ -87,7 +88,7 @@ test('Condotta · montatura e naso fuori dalla mensola durante il rilascio del f
 
 test('Obitorio · la manica e le dita di Bruno lasciano visibile lo sguardo al rientro del cassetto',async t=>{
   const cast=await build(),rail=new RailTravel(),cam=new PerspectiveCamera(65,16/9,.055,41)
-  const actor=cast.people[11],body=actor.body,g=body.geometry
+  const actor=cast.people[12],body=actor.body,g=body.geometry
   const indices=g.index!,bones=g.attributes.skinIndex
   const arm=new Set(body.skeleton.bones.flatMap((b,i)=>/^(upper|elbow|wrist)/.test(b.name)?[i]:[]))
   const ids=new Map<number,Vector3>(),faces:Vector3[][]=[]
@@ -102,7 +103,7 @@ test('Obitorio · la manica e le dita di Bruno lasciano visibile lo sguardo al r
     }
     assert.ok(faces.length>1000)
     for(let i=0;i<420;i++){
-      const s=frame('result',11,16383,i/120)
+      const s=frame('result',12,32767,i/120)
       if(!witnessWindow(s))continue
       cast.draw(s,undefined,cam,rail)
       assert.ok(witnessLens(s,cam,actor))
@@ -120,4 +121,36 @@ test('Obitorio · la manica e le dita di Bruno lasciano visibile lo sguardo al r
     assert.ok(count>=177)
     t.diagnostic(JSON.stringify({rays:count,triangles:faces.length}))
   }finally{cast.release()}
+})
+
+test('Obitorio · in piedi oltre il cassetto, visuale libera per gli altri sei testimoni',async t=>{
+  const cast=await build(),rail=new RailTravel(),cam=new PerspectiveCamera(65,16/9,.055,41)
+  const target=new Vector3()
+  let gap=Infinity,rays=0
+  try{
+    for(let n=79;n<=84;n++){
+      const ids=draw(0,0n)
+      ids[12]='V0'+n
+      activate(ids)
+      const actor=cast.people[12]
+      for(const mask of [0,32767])for(let f=0;f<=140;f++){
+        const s=frame('result',12,mask,f/60)
+        if(!witnessWindow(s))continue
+        cast.draw(s,undefined,cam,rail)
+        assert.ok(witnessLens(s,cam,actor))
+        const b=servicePose(s)
+        // The entire bank of drawers, including the moving front,
+        // stays to the left of the sightline at its rearmost edge.
+        for(const x of [-.055,0,.055]){
+          actor.joints.head.bone.localToWorld(target.set(x,.114,.098))
+          const t=Math.min(1,(cam.position.z-b.z+.39)/(cam.position.z-target.z))
+          const pass=cam.position.x+t*(target.x-cam.position.x)
+          gap=Math.min(gap,pass-(b.x+.693*.74))
+          rays++
+        }
+      }
+    }
+    t.diagnostic(JSON.stringify({gap,rays}))
+    assert.ok(rays>1000&&gap>.04)
+  }finally{cast.release();activate(draw(0,0n))}
 })

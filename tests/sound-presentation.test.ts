@@ -24,7 +24,7 @@ test('GPU lenta. Uno stallo da 575 ms non sposta di 375 ms i richiami già in ba
   close(.575-bounded.update(.2,true,.575),.375)
   for(const track of [16,17,18]){
     const {at,sound,ctx,emitted}=joined(track)
-    const lost=Array.from({length:14},(_,n)=>n).filter(i=>track===18||track===17&&i%2===0)
+    const lost=Array.from({length:15},(_,n)=>n).filter(i=>track===18||track===17&&i%2===0)
     // The nearest visual frame can precede sample zero by a few milliseconds.
     close(sound.cinematic(0,lost),0)
     assert.equal(emitted.length,1)
@@ -39,7 +39,7 @@ test('GPU lenta. Uno stallo da 575 ms non sposta di 375 ms i richiami già in ba
       close(sound.cinematic(raw,lost),age)
       close(sound.recallPosition()!,age)
     }
-    assert.equal(emitted.length,14)
+    assert.equal(emitted.length,15)
     for(const [index,cue] of emitted.entries()){
       assert.equal(cue.index,index)
       assert.equal(cue.name,lost.includes(index)?'echo':'save')
@@ -54,10 +54,10 @@ test('Pacifist. Tutti i quattordici campioni pronti sono prenotati prima del pri
   const {sound,ctx,at,emitted}=joined(16)
   Object.assign(sound,{recorded:new Map(Array.from({length:14},(_,i)=>['object'+i,{}]))})
   sound.cinematic(0,[])
-  assert.equal(emitted.length,14)
+  assert.equal(emitted.length,15)
   ctx.currentTime=at+2.6
   close(sound.cinematic(.2,[]),2.6)
-  assert.equal(emitted.length,14)
+  assert.equal(emitted.length,15)
   for(const [index,cue] of emitted.entries())close(cue.onset,at+recallTime(16,index))
   Reflect.get(sound,'cancelRecall').call(sound)
   assert.equal(Reflect.get(sound,'cut').nextCue,2)
@@ -88,7 +88,7 @@ test('Pausa esplicita, sospensione esterna, salto e clock assente non riattivano
   close(sound.cinematic(.42,[0]),.95)
   assert.equal(sound.recallPosition(),undefined)
   sound.skipCut()
-  assert.equal(Reflect.get(sound,'cut').nextCue,14)
+  assert.equal(Reflect.get(sound,'cut').nextCue,15)
   const silent=joined()
   silent.link.omit=true
   close(silent.sound.cinematic(.2,[]),.2)

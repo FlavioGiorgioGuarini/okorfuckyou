@@ -180,7 +180,7 @@ test('Alma segue i polsi disegnati anche quando la mano entra ed esce dal video 
   try {
     const refs=[...gloves.cuffs]
     for(let i=0;i<60;i++){
-      const s={phase:'ending',progress:(9.65+i/60)/24,time:10+i/60,dt:1/60,deaths:0,reduced:false,
+      const s={phase:'ending',progress:(9.65+i/60)/24,time:10+i/60,dt:1/60,deaths:0,torn:[] as number[],reduced:false,
         hands:i<15?[]:i<30?[hands[0]]:i<45?hands:[hands[1]]} as WorldState
       const cut=shot(s)!
       assert.equal(cut.hold,1)
@@ -199,8 +199,8 @@ test('Alma segue i polsi disegnati anche quando la mano entra ed esce dal video 
 
 test('le tre regie preservano ogni falange anche durante le transizioni e separano i pollici nella bocca',()=>{
   const length=(q:P[],i:number)=>Math.hypot(...sub(q[i],q[i-1]))
-  for(const deaths of [0,7,14])for(let f=0;f<1440;f++){
-    const cut=shot({phase:'ending',progress:f/1440,deaths,hands:[],reduced:false,recall:0})!
+  for(const deaths of [0,7,14,15])for(let f=0;f<1440;f++){
+    const cut=shot({phase:'ending',progress:f/1440,deaths,torn:Array.from({length:deaths},(_,i)=>i),hands:[],reduced:false,recall:0})!
     for(const dir of [-1,1]){
       const p=rigGlove(glovePose(undefined,16/9,dir,f/60),16/9)
       const q=directedGlove(p,dir,cut)

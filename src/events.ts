@@ -1,16 +1,18 @@
 import {ledger,type Verdict,type Win} from './story'
 
-export type Threshold='bite'|'eye'|'fall'|'plate'
+export type Threshold='bite'|'eye'|'fall'|'plate'|'empty'
 export type Last='palms'|'double'|'reverse'
 export type Kind=Threshold|Last|'calm'
 export type EventFrame=Readonly<{
   key:string, kind:Kind, age:number, duration:number, impact:number, final:boolean,
-  reduced:boolean, stage:number, deaths:number, seed:number, rush:number, direction:number
+  reduced:boolean, stage:number, deaths:number, seed:number, rush:number, direction:number, almaAlive?:boolean
 }>
 export const routes:Record<Win,Last>={Pacifist:'palms',Neutral:'double',Genocide:'reverse'}
-export const thresholds:Partial<Record<number,Threshold>>={3:'bite',6:'eye',9:'fall',12:'plate'}
+export const thresholds:Partial<Record<number,Threshold>>={3:'bite',6:'eye',9:'fall',12:'plate',15:'empty'}
+export const recoilDuration=1.38
 const timing:Record<Threshold,readonly [number,number,number,number]>={
   bite:[.45,.85,.16,1.06],eye:[.7,1.15,.14,1.26],fall:[.35,.75,.155,1.15],plate:[.9,1.45,.13,1.42],
+  empty:[1.28,1.55,.238,recoilDuration],
 }
 const arrivals:Record<Last,readonly [number,number]>={palms:[2.26,.118],double:[2.42,.145],reverse:[2.28,.138]}
 function variation(key:string){
@@ -21,7 +23,7 @@ function variation(key:string){
 }
 export type Cue=Readonly<{key:string,phase:'result'|'scare'|'ending'|'play'|'replay',duration:number,event?:EventFrame}>
 export function plan(history:readonly Verdict[],run:string,reduced:boolean){
-  if(!history.length||history.length>14||history.some((v,i)=>v.index!==i)) throw Error('Storico non consecutivo')
+  if(!history.length||history.length>15||history.some((v,i)=>v.index!==i)) throw Error('Storico non consecutivo')
   const rows=history.map(v=>Object.freeze({...v}))
   const stage=rows.length-1,here=rows[stage],before=ledger(rows.slice(0,stage))
   const {deaths,win,torn}=ledger(rows)
@@ -30,7 +32,8 @@ export function plan(history:readonly Verdict[],run:string,reduced:boolean){
   const threshold=here.dead&&deaths===before.deaths+1?thresholds[deaths]:undefined
   function add(kind:Kind,key:string,duration:number,impact:number,rush:number,final=false){
     const seed=variation(key+'s'+torn.join(','))
-    const event=Object.freeze({key,kind,duration,age:0,impact,rush,stage,deaths,final,reduced,seed,direction:seed<.5?-1:1})
+    const event=Object.freeze({key,kind,duration,age:0,impact,rush,stage,deaths,final,reduced,seed,direction:seed<.5?-1:1,
+      almaAlive:win?!here.dead:undefined})
     queue.push({key,phase:'scare',event,duration})
   }
   if(threshold){

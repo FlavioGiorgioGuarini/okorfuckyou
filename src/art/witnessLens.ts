@@ -1,4 +1,7 @@
 import {Vector3,type PerspectiveCamera} from 'three'
+import {people} from '../story'
+import {catalogue} from '../campaign'
+import {injury} from './trauma'
 import {reactionTiming} from '../reactions'
 import type {WorldState} from '../world'
 import type {Player} from './castMotion'
@@ -21,7 +24,9 @@ const bearings=[
   [1.14,-.28,1.95,1.97,.2,1.45],
   [1.21,1.19,1.43,1.98,-.23,1.47], // Bruno
   [1.19,.25,2.13,1.55,.14,1.39],
-  [1.16,.22,1.82,2.18,.13,1.55]
+  [1.16,.22,1.82,2.18,.13,1.55],
+  [.38,.13,2.13,1.72,.035,1.55],
+  [1.32,.19,1.76,1.74,.19,1.47] // inboard sightline past the sliding drawers
 ] as const
 
 /** Keep the stitch in view for its entire release. Only the interval
@@ -33,34 +38,45 @@ export function witnessWindow(s:WorldState){
   const i=s.stage,dead=s.torn.includes(i)
   const age=s.shotAge??3.5*s.progress
   const u=age-reactionTiming(i,dead)
-  const start=dead?.135:.514
-  const end=Math.min(bearings[i][5],(dead?2.055:2.41)-reactionTiming(i,dead))
+  // Cut just before the punch so the two pads and the last resistance are visible.
+  const start=dead?(people[i].id==='V001'?-.162:.074):.514
+  const end=Math.min(bearings[people[i].wardId][5],(dead?2.055:2.41)-reactionTiming(i,dead))
   if(u<start||u>end)return
   return {dead,t:smooth((u-start)/(end-start))}
 }
 
 const aim=new Vector3()
+const torso=new Set<string>(catalogue.filter(p=>injury(p.id).joint==='ribcage').map(p=>p.id))
 export function witnessLens(s:WorldState,camera:PerspectiveCamera,actor?:Player){
   const cut=witnessWindow(s)
   if(!cut||!actor?.frame.visible)return false
   const {dead,t}=cut
+  const person=people[s.stage]
+  const ward=person.wardId
+  const angle=ward===3&&person.id==='V024'?5:ward===11&&person.id!=='V078'?15:
+    ward===3&&person.id==='V028'?14:ward
   // Look just past Bruno's raised forearm as the drawer retracts.
-  const [offset,height,reach,focal,seat]=s.stage===11&&dead
+  const [offset,height,reach,focal,seat]=angle===11&&dead
     ?[-1.19,1.51,0.91,2.22,-0.23]
-    :bearings[s.stage]
+    :bearings[angle]
   aim.set(0,.086,.061)
   actor.joints.head.bone.localToWorld(aim)
   const d=Math.sign(aim.x)
-  const turn=dead?-.19*t:.21*t
+  // A chest wound needs room below the chin. In the two high-armed
+  // wards move across the forearm instead of drifting behind the fist.
+  const chest=dead&&torso.has(person.id)&&angle!==11&&angle!==3
+  const sideStep=chest&&(angle===8||angle===6||angle===5)
+  const turn=sideStep?-.46+.22*t:dead?-.19*t:.21*t
   camera.position.set(aim.x-d*(offset+turn),aim.y+height+(dead?.3*t:-.12*t),aim.z+reach+(dead?.25:-.23)*t)
   camera.lookAt(aim)
   camera.rotateZ(d*(dead?.058:-.019)*t)
   camera.updateProjectionMatrix()
   const p=camera.projectionMatrix.elements
-  const framing=focal*(s.stage===3?1.09:s.stage===11?1.12:s.stage===2?1.22:1.32)
-  p[0]*=framing;p[5]*=framing
+  const framing=focal*(angle===3?1.09:angle===11?1.12:angle===2?1.22:1.32)
+  const lens=chest?framing*(sideStep?.78:.88):framing
+  p[0]*=lens;p[5]*=lens
   p[8]=-seat*d*Math.min(1,camera.aspect*.72)
-  p[9]=s.stage===2?-.077+.093*t:-.195+(dead?.19:-.045)*t
+  p[9]=chest?-.323-.069*Math.sin(Math.PI*t):angle===2?-.077+.093*t:-.195+(dead?.19:-.045)*t
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
   return true
 }

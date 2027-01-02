@@ -23,6 +23,26 @@ export function attackLens(s:WorldState,c:PerspectiveCamera){
     p[8]=p[8]*k-(c.aspect>=1.22?.355:0)*reveal
     p[9]=p[9]*k-.027*reveal
   }
+  // After the second wrist is free, turn the same camera toward the
+  // witnesses. The second push follows the very same path into Alma’s
+  // vacant place in the other timeline. Let the performances carry the
+  // difference; the camera and focus remain identical in both branches.
+  if(s.phase==='ending'&&s.deaths>0&&s.deaths<15){
+    const t=24*s.progress
+    const turn=(a:number,b:number,d:number,f:number)=>
+      smooth((t-a)/(b-a))*(1-smooth((t-d)/(f-d)))
+    const iron=turn(4.72,7.19,9.78,12.42)
+    const voice=turn(17.91,20.23,22.64,23.98)
+    const move=iron+voice
+    if(move>0){
+      const pan=s.reduced?.55:1
+      const zoom=1+(iron*.97+voice*3.23)*(s.reduced?.19:1)
+      c.rotation.y+=pan*(.503*iron+.611*voice)
+      c.rotation.x-=pan*(.286*iron+.167*voice)
+      p[9]*=1-.81*move*pan
+      p[0]*=zoom;p[5]*=zoom
+    }
+  }
   if(!e||e.kind==='calm')return
   const {reach,prep,shake}=approach(e)
   const k=e.reduced?.125:1
@@ -56,6 +76,11 @@ export function attackLens(s:WorldState,c:PerspectiveCamera){
       c.rotation.z+=.18*e.direction*a-.29*b
       c.rotation.y-=.406*a
       zoom+=1.19*a+.24*b
+      break
+    case 'empty':
+      c.position.z+=.57*a-.04*b
+      c.rotation.z+=.034*e.direction*a
+      zoom+=.135*b
       break
     case 'palms':
       c.position.z+=.83*pressure

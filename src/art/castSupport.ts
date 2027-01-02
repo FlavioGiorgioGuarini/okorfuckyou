@@ -5,9 +5,11 @@ import {
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import type {WorldState} from '../world'
 import type {Player,Pose} from './castMotion'
-import {ramp,wardrobe} from './castMotion'
+import {people} from '../story'
+import {ramp,measures} from './castMotion'
 import {reactionTiming} from '../reactions'
 import {ventilator,Ventilation} from './castBreather'
+import {Turnstile} from './turnstile'
 
 const up=new Vector3(0,1,0)
 const v=(x=0,y=0,z=0)=>new Vector3(x,y,z)
@@ -121,22 +123,28 @@ export class WardSupports extends Group {
   private readonly yoke=line()
   private readonly rack=[fixture(3,true),fixture(3,false),fixture(11,true),fixture(11,false)]
   private readonly hose=new Ventilation()
+  private readonly turnstile=new Turnstile()
   constructor(){
     super()
     this.visible=false
     // Black braid against the blown-out end of the lift shaft.
     this.cable.material.color.setHex(0x282828)
     this.cable.material.roughness=.87
-    this.add(this.cable,this.yoke,...this.rack,this.hose)
+    this.add(this.cable,this.yoke,...this.rack,this.hose,this.turnstile)
   }
   draw(s:WorldState,p:Pose,actor:Player,deck:number){
-    const id=s.stage
-    this.visible=p.opacity>.01&&(id===2||id===3||id===11)
+    const id=people[s.stage].wardId
+    const gated=people[s.stage].id==='V001'
+    this.visible=p.opacity>.01&&(gated||p.aerial!==undefined||p.recline!==undefined)
     if(!this.visible)return
     for(const piece of this.children)piece.visible=false
+    if(gated){
+      this.turnstile.draw(actor,s,deck,p.opacity)
+      return
+    }
     if(id===2){
-      const offset=s.phase==='result'&&s.torn.includes(id)?
-        ramp((s.shotAge??s.time)-reactionTiming(id,true),.052,.74):0
+      const offset=s.phase==='result'&&s.torn.includes(s.stage)?
+        ramp((s.shotAge??s.time)-reactionTiming(s.stage,true),.052,.74):0
       const eye=p.target!.clone()
       eye.y+=1.46*offset
       const joint=eye.clone().add(v(0,0,-.131))
@@ -151,7 +159,8 @@ export class WardSupports extends Group {
     base.position.set(p.x,deck,id===3?-5.11:-5.044)
     tray.position.copy(actor.frame.position)
     tray.quaternion.copy(actor.frame.quaternion)
-    tray.scale.set(wardrobe[id][0]*wardrobe[id][1],wardrobe[id][0],wardrobe[id][0])
-    if(id===3)this.hose.draw(actor,s,base.position,p.flinch??0)
+    const size=measures(s.stage)
+    tray.scale.set(size[0]*size[1],size[0],size[0])
+    if(['V022','V023'].includes(people[s.stage].id))this.hose.draw(actor,s,base.position,p.flinch??0)
   }
 }

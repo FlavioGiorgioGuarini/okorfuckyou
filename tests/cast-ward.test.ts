@@ -23,8 +23,8 @@ test('Una persona accanto al proprio strumento. Verdetto, appoggio, pausa e camb
   const cast=await fromDisk(),cam=new PerspectiveCamera(),rail=new RailTravel(),texture=new Texture()
   cast.derma(texture)
   try{
-    assert.equal(new Set(portraits.map(p=>p.join('/'))).size,15)
-    for(let i=0;i<14;i++){
+    assert.equal(new Set(portraits.map(p=>p.join('/'))).size,16)
+    for(let i=0;i<15;i++){
       const actor=cast.people[i]
       const mat=actor.body.material as ShaderMaterial
       assert.equal(mat.uniforms.derma.value,texture)
@@ -50,7 +50,7 @@ test('Una persona accanto al proprio strumento. Verdetto, appoggio, pausa e camb
         assert.deepEqual(bone.matrixWorld.toArray(),first)
         const pose=wardPose(s,-3.584)
         if(i===2&&s.phase==='play')assert.ok(pose.aerial!>0)
-        if(i===3||i===11)assert.ok(pose.recline!< -1.14)
+        if(i===3||i===12)assert.ok(pose.recline!< -1.14)
       }
       assert.notEqual(wardPose(saved,-3.584).dip,wardPose(dead,-3.584).dip)
     }
@@ -171,7 +171,7 @@ test('Alma · gli unici bordi aperti delle braccia sono i due innesti alle spall
 test('Maniche · uno strato solidale al gomito al posto dei cilindri rigidi',async()=>{
   const cast=await fromDisk()
   try{
-    for(const [id,material] of [[1,1],[4,2],[11,3],[6,4]]){
+    for(const [id,material] of [[1,1],[4,2],[12,3],[6,4]]){
       const actor=cast.people[id],body=actor.body
       const {finger,skinIndex}=body.geometry.attributes
       const costume=actor.outfit[0].geometry.attributes.skinIndex
@@ -191,7 +191,7 @@ test('Maniche · uno strato solidale al gomito al posto dei cilindri rigidi',asy
 })
 
 test('Obitorio · le due maniche restano fra le sponde e sopra il fondo in entrambe le reazioni',async t=>{
-  const cast=await fromDisk(),actor=cast.people[11],v=new Vector3()
+  const cast=await fromDisk(),actor=cast.people[12],v=new Vector3()
   const body=actor.body,skin=body.geometry.attributes.skinIndex
   const indices=Array.from({length:skin.count},(_,k)=>k)
     .filter(k=>/^(upper|elbow|wrist)/.test(body.skeleton.bones[skin.getX(k)].name))
@@ -200,7 +200,7 @@ test('Obitorio · le due maniche restano fra le sponde e sopra il fondo in entra
   let side=Infinity,bed=Infinity,count=0
   try{
     for(const mode of [0,1,2])for(let f=0;f<=210;f++){
-      const s=frame(mode?'result':'play',11,mode===2?16383:0,f/60)
+      const s=frame(mode?'result':'play',12,mode===2?32767:0,f/60)
       actor.pose(wardPose(s,-3.584))
       actor.frame.updateMatrixWorld(true)
       for(const k of indices){

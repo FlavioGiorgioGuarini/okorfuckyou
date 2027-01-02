@@ -27,12 +27,15 @@ import {Alma} from './art/alma'
 import { Aftermath } from './art/aftermath'
 import type { ReactionPose } from './reactions'
 
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {sceneAsset} from './asset'
+import {reflects} from './art/attack'
 export type WorldState = {
   strike?:Attack
   event?:import('./events').EventFrame
   time:number, dt:number,
   phase:'entry'|'calibration'|'menu'|'intro'|'play'|'result'|'scare'|'ending'|'replay',
-  stage:number, progress:number, deaths:number, saves:number, cruelty:number, torn:number[],
+  previousSize?:number,lastSide?:'left'|'right'|null,stage:number, progress:number, deaths:number, saves:number, cruelty:number, torn:number[],
   hands:Hand[], recall?:number, kick:number, bass:number, high:number, beat:number, quality:number, reduced:boolean
   lastWin?:Win|null,previousMask?:number,eye?:[number,number,number],reaction?:ReactionPose, shotAge?:number,introId?:number,variation?:number
 }
@@ -96,10 +99,12 @@ export class World {
     const gl=this.renderer.getContext()
     const side=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),...gl.getParameter(gl.MAX_VIEWPORT_DIMS))
     const ram=(navigator as Navigator & {deviceMemory?:number}).deviceMemory
-    const compact=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1||(ram!==undefined&&ram<6)
+    const info=gl.getExtension('WEBGL_debug_renderer_info')
+    const software=!!info&&/swiftshader|llvmpipe|softpipe|software rasterizer/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
+    const compact=software||matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1||(ram!==undefined&&ram<6)
     this.supportsCinema=!compact&&navigator.hardwareConcurrency>=4&&side>=4096
     // Conservative 32 bytes per pixel including the HDR pass and compositor.
-    this.limits={side,pixels:(compact?88:256)*1024*1024/32}
+    this.limits={side,pixels:software?640*360:(compact?88:256)*1024*1024/32}
     canvas.addEventListener('webglcontextlost',this.invalidateTarget)
     this.renderer.autoClear=false
     this.renderer.info.autoReset=false
@@ -139,7 +144,10 @@ export class World {
     })
     this.post.add(new Mesh(new PlaneGeometry(2,2),material))
     this.resize()
-    this.ready=Promise.all([this.mask.ready,this.double.ready,this.alma.ready,this.cast.ready,this.assemblies.ready].map(task=>task.then(()=>loaded?.()))).then(()=>{this.cast.derma(this.alma.dermis);this.modelsReady=true})
+    const model=(name:string)=>sceneAsset(new GLTFLoader(),import.meta.env.BASE_URL+'art/v10/'+name+'.glb')
+    const castReady=Promise.all([this.cast.ready,model('lettera'),model('matilde'),model('lea')])
+      .then(([,letter,head,lea])=>this.cast.fitMatilde(letter.scene,head.scene,lea.scene))
+    this.ready=Promise.all([this.mask.ready,this.double.ready,this.alma.ready,castReady,this.assemblies.ready].map(task=>task.then(()=>loaded?.()))).then(()=>{this.cast.derma(this.alma.dermis);this.modelsReady=true})
   }
 
   get motion(){return this.chains.motion}
@@ -259,7 +267,7 @@ export class World {
       lens.focus=0
     }
     if(this.mask.visible)this.mask.look(cam.position)
-    this.double.visible=s.event?.kind==='double'||!!cut?.echo
+    this.double.visible=reflects(s,cut)
     if(this.double.visible){
       this.double.draw({...s,time:s.time+.371})
       this.double.look(cam.position)
@@ -281,7 +289,7 @@ export class World {
     this.uniforms.kick.value=s.kick*calm
     this.uniforms.bass.value=s.bass*calm
     this.uniforms.high.value=s.high*calm
-    this.uniforms.fade.value=(cut?.32:.48*(1-smooth((s.shotAge??0)/3.2)))*final**4*(s.deaths===0?.41:s.deaths===14?-.61:-.24)
+    this.uniforms.fade.value=(cut?.32:.48*(1-smooth((s.shotAge??0)/3.2)))*final**4*(s.deaths===0?.41:s.deaths===15?-.61:-.24)
     const renderer=this.renderer
     // The local water plane requires different shader programs on WebKit.
     // Warm their actual lit pass during calibration (and after a lost
@@ -294,11 +302,13 @@ export class World {
       // Upload the service manifold and its three embedded maps in the same
       // lit pass. Its first visible appearance is otherwise in ward two.
       if(warm)this.assemblies.draw({...s,phase:'play',stage:1,dt:0})
+      this.cast.trauma.visible=true
       this.target.scissorTest=true
       this.target.scissor.set(0,0,1,1)
       renderer.setRenderTarget(this.target)
       renderer.clear()
       renderer.render(this.scene,this.camera)
+      this.cast.trauma.visible=false
       if(warm)this.assemblies.draw(s)
       this.cast.draw(s,cut,cam,this.tunnel.rail)
       this.alma.draw({...s,phase:'ending',deaths:0,progress:.075},cam.aspect,this.gloves.cuffs)
@@ -313,7 +323,7 @@ export class World {
         this.gloves.draw(s,cam.aspect)
       }
       this.target.scissorTest=false
-      this.double.visible=s.event?.kind==='double'||!!cut?.echo
+      this.double.visible=reflects(s,cut)
       if(this.double.visible){
         this.double.draw({...s,time:s.time+.371})
         this.double.look(cam.position)

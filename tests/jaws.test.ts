@@ -67,8 +67,8 @@ test('la frattura interessa un solo incisivo. Persiste attraverso il morso e sco
     for(const reduced of [true,false]){
       solve(actor('bite',2,7,-.003,reduced))
       assert.equal(mesh.morphTargetInfluences![0],0)
-      for(const s of [actor('bite',2,7,0,reduced),actor('reverse',13,16383,0,reduced),
-        ...[7.85,9.42,13.18,16.56].map(t=>({...frame('ending',13,16383,t),reduced}))]){
+      for(const s of [actor('bite',2,7,0,reduced),actor('reverse',14,32767,0,reduced),
+        ...[7.85,9.42,13.18,16.56].map(t=>({...frame('ending',14,32767,t),reduced}))]){
         solve(s)
         assert.equal(mesh.morphTargetInfluences![0],1)
         for(const name of ['Denti','Gengive','Lingua'])assert.equal(rig.root.getObjectByName(name)!.visible,false)
@@ -89,7 +89,7 @@ test('camera solidale al cranio, passaggio libero nell’arcata e raccordo immer
   const ink=new Ink(pigment(noise,'INK'),42500)
   try{
     for(const reduced of [false,true]){
-      const shot=(t:number)=>({...frame('ending',13,16383,t),reduced})
+      const shot=(t:number)=>({...frame('ending',14,32767,t),reduced})
       let prev:Vector3|undefined,rotation:Quaternion|undefined
       for(let j=-12;j<=12;j++){
         const s=shot(7.85+j/60)
@@ -138,9 +138,9 @@ test('camera solidale al cranio, passaggio libero nell’arcata e raccordo immer
 
 test('le arcate e il vestibolo restano dietro la pelle a tutti i LOD',async()=>{
   const samples=[
-    frame('entry',0,0,8.22),frame('play',0,0,1.3),frame('result',13,0,2.1),
+    frame('entry',0,0,8.22),frame('play',0,0,1.3),frame('result',14,0,2.1),
     actor('bite',2,7,.01),actor('bite',2,7,-.14),
-    ...[.15,1.3,6.7,7.85,13.16].map(t=>frame('ending',13,16383,t)),
+    ...[.15,1.3,6.7,7.85,13.16].map(t=>frame('ending',14,32767,t)),
   ]
   if(process.env.JAWS_FULL_SCAN==='1')samples.push(...poses())
   for(const level of [0,1,2]){

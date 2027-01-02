@@ -3,6 +3,7 @@ import {Ink,clamp,smooth,pigment,type P} from './ink'
 import {places,recallItem,type RoomPose} from './placePlan'
 import {fanAngle} from './placeMaterial'
 import {reactionTiming} from '../reactions'
+import {slotOf,roomAt} from './route'
 import {people} from '../story'
 import type {WorldState} from '../world'
 
@@ -23,7 +24,7 @@ export function servicePose(s:WorldState) {
   const visible=memory||s.phase==='play'||s.phase==='result'
   const arrive=memory?hold(age,6,6.98):s.phase==='play'?hold(age,0,.82):1
   const leave=memory?hold(age,10.87,12):s.phase==='result'?hold(age,2.91,3.54):0
-  const side=places[index]?.side??1
+  const side=people[index].wardId===14?1:places[roomAt(index)].side
   // A floor jack takes the load before the side linkage telescopes out
   // of the next bulkhead's path. No frame of the crossing relies on clipping.
   const reach=memory?1:s.phase==='play'?hold(age,.23,.69):
@@ -39,7 +40,14 @@ const letters:Record<string,number[]> = {
  L:[4,4,4,4,7],M:[5,7,7,5,5],N:[5,7,7,7,5],O:[2,5,5,5,2],R:[6,5,6,5,5],
  S:[3,4,2,1,6],T:[7,2,2,2,2],U:[5,5,5,5,7],V:[5,5,5,5,2],
 }
-const tags=people.map(person=>[...person.name.toUpperCase()].map(c=>letters[c]))
+Object.assign(letters,{C:[7,4,4,4,7],F:[7,4,6,4,4],G:[7,4,5,5,7],H:[5,5,7,5,5],J:[1,1,1,5,7],
+ K:[5,5,6,5,5],P:[6,5,6,4,4],Q:[7,5,5,7,1],W:[5,5,7,7,5],X:[5,5,2,5,5],Y:[5,5,2,2,2],Z:[7,1,2,4,7]})
+const names=new Map<string,number[][]>()
+function tagFor(i:number){
+  const name=people[i].name
+  if(!names.has(name))names.set(name,[...name.normalize('NFD').toUpperCase().replace(/[^A-Z]/g,'')].map(c=>letters[c]))
+  return names.get(name)!
+}
 const WHITE=1.98, METAL=.78, BLACK=.064, WET=-.93
 
 /** Side rail. The moving carriage rides the same guide as the service lamps.
@@ -439,7 +447,7 @@ export class Machinery extends Ink{
     }
   }
   private tag(index:number,x:number,y:number,z:number){
-    const mask=tags[index]
+    const mask=tagFor(index)
     for(let i=0;i<mask.length;i++)for(let row=0;row<5;row++)
       for(let bit=0;bit<3;bit++){
         if(!(mask[i][row]&(4>>bit)))continue
@@ -459,7 +467,7 @@ export class Machinery extends Ink{
       this.slab(0,y,f,.597,.192,.019,.23)
       this.slab(.27,y+.016,f+.026,.203,.079,.071,METAL)
       this.panel(-.211,y,f+.028,.295,.141,.88)
-      if(!i)this.tag(11,-.206,y,f+.032)
+      if(!i)this.tag(slotOf(11),-.206,y,f+.032)
     }
     for(const x of [-.52,.52]){
       this.slab(x,-.26,.19,.085,.027,.41,.81)
@@ -513,7 +521,7 @@ export class Machinery extends Ink{
   }
   private reflection(index:number,t:number,side:number){
     const opening=envelope(t,18.75,19.87,23.93,24.38)
-    const tag=tags[index]
+    const tag=tagFor(index)
     const w=2.16/(tag.length*4)
     for(let i=0;i<tag.length;i++)for(let row=0;row<5;row++){
       const offset=.047*this.k*sin(this.time*1.31+row*.87)
@@ -528,7 +536,7 @@ export class Machinery extends Ink{
   }
   draw(s:WorldState,c:RoomPose,scale:number,width:number){
     const t=s.shotAge??s.time
-    const name=s.phase==='ending'&&s.deaths>0&&s.deaths<14&&c.last>=0&&t>=18.75
+    const name=s.phase==='ending'&&s.deaths>0&&s.deaths<15&&c.last>=0&&t>=18.75
     const memory=c.recall>=0
     if(!name&&!memory&&s.phase!=='play'&&s.phase!=='result'){this.visible=false;return}
     const index=memory?c.recall:s.stage
@@ -541,7 +549,7 @@ export class Machinery extends Ink{
     if(name){
       this.position.set(0,0,0)
       this.scale.set(width,scale,1)
-      this.reflection(c.last,t,places[c.last].side)
+      this.reflection(c.last,t,places[roomAt(c.last)].side)
       this.finish()
       return
     }
@@ -550,13 +558,40 @@ export class Machinery extends Ink{
     this.beat=this.age-reactionTiming(index,this.dead)
     this.order=c.deathOrder
     const instrument=servicePose(s)
-    const stowed=index===1?.959:.579
+    const ward=people[index].wardId
+    if(ward===14){
+      // A detached keepsake is the last thing visible on the empty tray.
+      // During the encounter the moving assembly belongs to the actor.
+      if(!memory){this.visible=false;return}
+      this.position.set(instrument.x,instrument.y,instrument.z)
+      this.scale.set(instrument.sx,1,1)
+      this.slab(0,-.24,-.11,.57,.031,.331,.62)
+      const beat=.5+.5*sin(t*4.74)
+      const serial=Number(people[index].id.slice(1))
+      switch(serial){
+        case 92:
+          this.slab(0,.09,-.027,.413,.264,.017,1.52)
+          for(const d of [-1,1])this.line([d*.411,.333,.002],[0,.028,.002],.008,.183)
+          this.disc([0,.041,.016],.061,.061,.16,10)
+          break
+        case 93:this.slab(0,-.116,0,.261,.087,.162,.29);this.slab(0,-.189,.23,.313,.013,.126,.5);break
+        case 94:for(let i=0;i<17;i++)this.panel((i-8)*.047,-.13+.074*sin(i*.27),.15,.019,.052,.65+i%2*.94);break
+        case 95:this.tube([-.21,-.162,0],[.1,.143,0],.053,.67,.06,8);this.disc([.15,.192,.02],.118,.141,.32,10);break
+        case 96:for(const d of [-1,1])this.disc([d*.21,.014,0],.193,.193,.47,12);break
+        case 97:this.tube([0,.286,0],[.04*beat,-.063,0],.028,.45,.04,8);this.disc([.04*beat,-.133,0],.079,.077,.731,8);break
+        case 98:this.slab(0,.031,0,.085,.219,.015,.653);this.slab(.133,.041,.061,.17,.041,.029,1.35);break
+        case 99:this.dial(0,.038,0,.24,-t*.83)
+      }
+      this.finish()
+      return
+    }
+    const stowed=ward===1?.959:.579
     this.socket=(stowed+instrument.reach*(9.09*width-3.21-stowed))/.74
     this.level=3.531*scale+.079
     this.position.set(instrument.x,instrument.y,instrument.z)
     this.scale.set(instrument.sx,1,1)
-    this.carrier(instrument.jack,-3.584*scale-instrument.y,index===1)
-    switch(index){
+    this.carrier(instrument.jack,-3.584*scale-instrument.y,ward===1)
+    switch(ward){
       case 0:this.turnstile();break
       case 1:this.filter();break
       case 2:this.lift();break

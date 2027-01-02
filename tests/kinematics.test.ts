@@ -8,7 +8,7 @@ const distance=(a:P,b:P)=>Math.hypot(...sub(a,b))
 test('Pacifist · 1.440 fotogrammi, gomiti e mani in presa, sblocco del tornello',()=>{
   let grasp=0
   for(let f=0;f<1440;f++){
-    const c=shot({phase:'ending',progress:f/1440,deaths:0,hands:[],reduced:false} as unknown as WorldState)!
+    const c=shot({phase:'ending',progress:f/1440,deaths:0,torn:[],hands:[],reduced:false} as unknown as WorldState)!
     if(c.gate<.005)continue
     const front=smooth((c.t-6.64)/1.31)*(1-smooth((c.t-12.31)/1.09))
     const x=.43+.68*(1-c.gate)

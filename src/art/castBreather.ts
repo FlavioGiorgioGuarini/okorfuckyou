@@ -170,8 +170,8 @@ export class Ventilation extends Mesh<BufferGeometry,MeshStandardMaterial>{
     this.cursor=0
     const head=actor.joints.head
     const {x,y,a,b,c,d,center:p,tangent:t}=this
-    const dead=s.phase==='result'&&s.torn.includes(3)
-    const age=s.phase==='result'?(s.shotAge??s.progress*3.5)-reactionTiming(3,dead):-5
+    const dead=s.phase==='result'&&s.torn.includes(s.stage)
+    const age=s.phase==='result'?(s.shotAge??s.progress*3.5)-reactionTiming(s.stage,dead):-5
     const breath=(1-ramp(age,.1,.79)*Number(dead))*(.48+.38*sin(2.94*s.time)+.14*sin(6.11*s.time))
     // The local origin of the head is (0,1.559,.019). Keep a short internal
     // stem behind the oral slit. Its flange stays outside the vermilion.

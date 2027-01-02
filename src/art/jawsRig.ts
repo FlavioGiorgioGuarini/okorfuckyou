@@ -12,7 +12,7 @@ import {approach} from './attack'
 import {archLoad,wax} from './jawsWet'
 
 const {sin,PI}=Math
-const clock=(s:WorldState)=>s.phase==='ending'&&s.deaths===14?24*s.progress:
+const clock=(s:WorldState)=>s.phase==='ending'&&s.deaths===15?24*s.progress:
   s.event?.kind==='reverse'?s.event.age-s.event.impact:undefined
 
 // The old facial skin terminates in a shallow blind pouch. Keep the lip,
@@ -113,7 +113,7 @@ export class Jaws extends Group{
     u.drag.value.set(...archLoad(p.jaw,impact,s.reduced))
     u.gravity.value.set(0,-1,0)
     if(this.parent)u.gravity.value.applyQuaternion(this.orientation.copy(this.parent.quaternion).invert())
-    u.blood.value=s.deaths===0?0:.24+.76*s.deaths/14
+    u.blood.value=s.deaths===0?0:.24+.76*s.deaths/15
     u.chip.value=mesh.morphTargetInfluences![0]=chip
     u.shard.value=s.reduced?-1:impact
     u.exposure.value=t===undefined?0:smooth((t-4)/3)

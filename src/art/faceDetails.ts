@@ -12,10 +12,10 @@ import { shackle } from './chains'
 const {sin,cos,abs,min,max,PI}=Math
 const wire=0,steel=1,plasma=2,clot=3,clear=4,shine=5,skin=6,saliva=7,lowerFold=8,upperFold=9,meniscus=10,caruncle=11,lowerRoll=12
 const advance=(a:P,d:number):P=>[a[0],a[1],a[2]+d]
-const point=(i:number,top:boolean)=>(i+.5+(top?.081:-.081))/14
-export const personAtStitch=Array.from({length:14},(_,i)=>stitch.indexOf(i))
-export const sewnCount=(s:WorldState)=>s.phase==='intro'?14*clamp(s.progress):
-  ['entry','menu','calibration'].includes(s.phase)?0:14
+const point=(i:number,top:boolean)=>(i+.5+(top?.081:-.081))/15
+export const personAtStitch=Array.from({length:15},(_,i)=>stitch.indexOf(i))
+export const sewnCount=(s:WorldState)=>s.phase==='intro'?15*clamp(s.progress):
+  ['entry','menu','calibration'].includes(s.phase)?0:15
 export function attachment(rig:FacialRig,i:number,top:boolean){
   return advance(rig.at(top?'AnchorTop':'AnchorBottom',point(i,top)),.012)
 }
@@ -197,9 +197,9 @@ export class Tissues {
         brush.tube(bead,plus(bead,this.gravity,.007),.008,.196,.001,6)
       }
     }
-    if(p.scar>0 && old)for(let i=0;i<14;i++){
+    if(p.scar>0 && old)for(let i=0;i<15;i++){
       if(!(old&(1<<i)))continue
-      const x=(i-6.5)*.048
+      const x=(i-7)*.048
       const q=g.onSkin('memory'+i,x,.732,.005)
       brush.stain=wire
       brush.line(q,plus(q,[.012,.084,.013],p.scar),.008*p.scar,.061,.003)
@@ -216,7 +216,7 @@ export class Tissues {
       const a=attachment(g,j,true),b=attachment(g,j,false)
       const cut=(p.ruptured&(1<<j))!==0
       const recall=s.phase==='ending' ? s.recall===undefined
-        ? Math.exp(-(((s.progress*14-index-.5)*2.1)**2)) : Number(index===s.recall) : 0
+        ? Math.exp(-(((s.progress*15-index-.5)*2.1)**2)) : Number(index===s.recall) : 0
       const current=s.phase==='result'&&s.stage===index
       const time=p.cutAge
       const mark=current&&time>=0
@@ -249,7 +249,7 @@ export class Tissues {
         +.012*sin(p.elapsed*19+j*.77)*p.attack.rattle
       const recoil=current&&!cut?.13*snap+.026*p.tremor:0
       const center=plus(lerp(a,end,.49),[sag*.41,-sag*.27,(.109-.029*tension)*k+recoil])
-      const m=advance(center,max(0,g.at('Upper',(j+.5)/14)[2]+.051-center[2]))
+      const m=advance(center,max(0,g.at('Upper',(j+.5)/15)[2]+.051-center[2]))
       if(!cut) {
         let last=a
         brush.stain=wire
@@ -309,7 +309,7 @@ export class Tissues {
         }
         // Gather at the lowest margin. Only selected cuts sustain a hanging
         // droplet. Neighbours merge onto the lip instead of forming a fringe.
-        const pooled=(index===1||index===4||index===10||index===13)
+        const pooled=(index===1||index===4||index===11||index===14)
         const stream=mark?smooth((time-.09)/.382):1
         const length=(pooled?.041+.049*random():.006+.012*random())*stream
         const bend=plus(advance(b,.005),[.009*sin(j),-.012,.001])
@@ -339,9 +339,9 @@ export class Tissues {
         }
       }
     }
-    if(count>0 && count<14){
+    if(count>0 && count<15){
       const j=Math.floor(count),k=count-j
-      const a=attachment(g,j,true), b=attachment(g,j,false), e=attachment(g,min(13,j+1),true)
+      const a=attachment(g,j,true), b=attachment(g,j,false), e=attachment(g,min(14,j+1),true)
       const tip=k<.7 ? lerp(a,b,smooth(k/.7)) : lerp(b,e,smooth((k-.7)/.3))
       tip[2]+=.16*abs(sin(k*PI/.7))
       const head=plus(tip,[.211*sin(k*PI*2),.34+.076*cos(k*2*PI),.314])
@@ -362,7 +362,7 @@ export class Tissues {
     if(p.jaw>.079||s.event?.kind==='bite'){
       const surge=s.event?s.event.age-s.event.impact:-1
       const bite=s.event?.kind==='bite'
-      const swallow=s.phase==='ending'&&s.deaths===14?24*s.progress:
+      const swallow=s.phase==='ending'&&s.deaths===15?24*s.progress:
         s.event?.kind==='reverse'?surge:undefined
       for(const [u,limit,offset,lag] of [[.157,.19,.021,.016],[.554,.324,-.049,.077],[.794,.214,.024,.044]]){
         const a=advance(g.at('Upper',u),.006)

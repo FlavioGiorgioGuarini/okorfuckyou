@@ -11,14 +11,14 @@ import {stitch} from '../src/art/verdict.ts'
 import {ledger,resolve,type Verdict} from '../src/story.ts'
 import type {WorldState} from '../src/world.ts'
 
-test('Tre GLB con pelle, articolazioni, 60 morph attivi e 14 punti sulle labbra',async()=>{
+test('Tre GLB con pelle, articolazioni, 60 morph attivi e 15 punti sulle labbra',async()=>{
   let complexity=Infinity
   const matrices:number[][]=[]
   const states=[
-    frame('entry',0,0,6.6),frame('intro',7,0,5),frame('result',13,0,1.09),
-    frame('result',13,16383,.97),frame('result',3,16383,.69),
-    frame('result',13,16383,.69),frame('play',13,8191,3),
-    frame('ending',13,16383,6.8),frame('ending',13,0,13),
+    frame('entry',0,0,6.6),frame('intro',7,0,5),frame('result',14,0,1.09),
+    frame('result',14,32767,.97),frame('result',3,32767,.69),
+    frame('result',14,32767,.69),frame('play',14,16383,3),
+    frame('ending',14,32767,6.8),frame('ending',14,0,13),
   ]
   for(const lod of [0,1,2]){
     const rig=await makeFace(lod)
@@ -53,7 +53,7 @@ test('Tre GLB con pelle, articolazioni, 60 morph attivi e 14 punti sulle labbra'
           const high=rig.curve(top),low=rig.curve(bottom)
           for(let j=1;j<low.length-1;j++)assert.ok(high[j][1]>=low[j][1])
         }
-        for(let j=0;j<14;j++){
+        for(let j=0;j<15;j++){
           assert.equal(personAtStitch[stitch[j]],j)
           const a=attachment(rig,j,true),b=attachment(rig,j,false)
           assert.ok(a[1]>b[1])
@@ -68,19 +68,19 @@ test('Tre GLB con pelle, articolazioni, 60 morph attivi e 14 punti sulle labbra'
   }
 })
 
-test('28 reazioni guidate dal suono, 14 intro, 20 microespressioni, 6 livelli di ferita',()=>{
+test('30 reazioni guidate dal suono, 15 intro, 20 microespressioni, 6 livelli di ferita',()=>{
   const keys=new Map<string,number>(),poses=new Set<string>()
   assert.equal(new Set(microExpressions.map(m=>m[0])).size,20)
-  assert.deepEqual(Array.from({length:15},(_,i)=>woundStage(i)),[0,1,1,2,2,2,3,3,3,3,4,4,4,4,5])
-  for(let i=0;i<14;i++){
+  assert.deepEqual(Array.from({length:16},(_,i)=>woundStage(i)),[0,1,1,2,2,2,3,3,3,3,4,4,4,4,4,5])
+  for(let i=0;i<15;i++){
     const intro=frame('intro',i,215,5.25)
     assert.equal(facePose(intro).intro,i)
-    assert.equal(sewnCount(intro),5.25)
+    assert.equal(sewnCount(intro),15*5.25/14)
     assert.equal(faceLod(intro),0)
     for(const dead of [false,true]){
       const sequence:number[]=[]
       for(let n=0;n<106;n++){
-        const s=frame('result',i,dead?16383:0,n/30)
+        const s=frame('result',i,dead?32767:0,n/30)
         const p=facePose(s),drives=facialActions(s,p)
         assert.equal(p.voice,s.reaction!.voice)
         assert.equal(p.tearGlitch,s.reaction!.glitch)
@@ -94,21 +94,21 @@ test('28 reazioni guidate dal suono, 14 intro, 20 microespressioni, 6 livelli di
       poses.add(sequence.map(x=>Math.round(x*100)).join(','))
     }
   }
-  assert.equal(poses.size,28)
+  assert.equal(poses.size,30)
   assert.equal(keys.size,60)
   for(const [name,value] of keys)assert.ok(value>.005,name)
 })
 
-test('Controllo della direzione emotiva effettiva su ciascun ramo dei 16.384 percorsi',()=>{
+test('Controllo della direzione emotiva effettiva su ciascun ramo dei 32.768 percorsi',()=>{
   const base=frame('play',0,0,2.4)
   const signal=(history:Verdict[])=>{
-    const p=facePose({...base,...ledger(history),stage:Math.min(13,history.length)})
+    const p=facePose({...base,...ledger(history),stage:Math.min(14,history.length)})
     return p.smile-p.frown
   }
   const history:Verdict[]=[]
   let paths=0
   function visit(score:number){
-    if(history.length===14){paths++;return}
+    if(history.length===15){paths++;return}
     for(const a of ['yes','no'] as const){
       const choice=resolve(history.length,a)
       history.push(choice)
@@ -119,7 +119,7 @@ test('Controllo della direzione emotiva effettiva su ciascun ramo dei 16.384 per
     }
   }
   visit(signal(history))
-  assert.equal(paths,16384)
+  assert.equal(paths,32768)
 })
 
 test('Batch tessuti finito e contenuto anche su strappi, lacrime, ago, metamorfosi e replay',async()=>{
@@ -127,10 +127,10 @@ test('Batch tessuti finito e contenuto anche su strappi, lacrime, ago, metamorfo
   const details=new Tissues(noise,materials)
   const rig=await makeFace(1)
   try{
-    const cases:WorldState[]=[frame('entry',0,0,7),frame('ending',13,16383,6.8),frame('replay',13,8755,0)]
-    for(let i=0;i<14;i++){
-      cases.push(frame('intro',i,5718,i+.49),frame('result',i,0,1.29),
-        frame('result',i,16383,.41),frame('result',i,8571,.65))
+    const cases:WorldState[]=[frame('entry',0,0,7),frame('ending',14,32767,6.8),frame('replay',14,8755,0)]
+    for(let i=0;i<15;i++){
+      cases.push(frame('intro',i,5718,14*(i+.49)/15),frame('result',i,0,1.29),
+        frame('result',i,32767,.41),frame('result',i,8571,.65))
     }
     for(const state of cases){
       const {p}=animate(rig,state)
@@ -209,7 +209,7 @@ test('Sguardo binoculare verso la camera, pausa intenzionale e memoria delle per
     }
     const a=facePose(frame('play',6,7,1.3)),b=facePose(frame('play',6,56,1.3))
     assert.notEqual(a.memory,b.memory)
-    const first=frame('intro',3,16383,3)
+    const first=frame('intro',3,32767,3)
     const pastViolence=facePose({...first,lastWin:'Genocide'})
     const pastCompassion=facePose({...first,lastWin:'Pacifist'})
     assert.ok(pastViolence.smile>pastCompassion.smile)

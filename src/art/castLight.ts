@@ -26,7 +26,7 @@ export const portraits=[
   [-.66,.97,.76,1],[.29,.73,.01,0],[.27,.25,-.28,0],
   [.07,.86,.54,0],[-.47,.34,-.03,0],[-.36,.51,.31,0],
   [.47,.43,.28,0],[-.58,.27,-.23,0],[.64,.81,.72,1],
-  [-.28,.49,-.13,0],[-.45,.29,.04,0],[.07,.2,-.25,0]
+  [-.28,.49,-.13,0],[-.45,.29,.04,0],[.07,.2,-.25,0],[.28,.71,.58,0]
 ] as const
 
 /** In the raised-arm poses the two influences on an upward-facing sleeve
@@ -105,9 +105,12 @@ export function knuckles(mesh:SkinnedMesh){
 
 const shared=`
   uniform vec4 form,expression,effort;
+  uniform float letterGrip;
+  uniform vec4 cutSite;
+  uniform float stainAge;
   uniform vec3 lamp;
   uniform vec4 silhouette;
-  uniform float focus,reveal,flip,identity,deck,grille,gauntlet;
+  uniform float focus,reveal,flip,identity,deck,grille,gauntlet,portrait;
   varying vec2 layer,tex,digit;
   varying vec3 norm,world,rest;
   float falloff(float x){return exp(-x*x);}
@@ -177,12 +180,18 @@ const vertex=`
       float face=smoothstep(.02,.083,z);
       // Vertices on opposite sides of the UV cut can differ by less
       // than a nanometre. A sign jump would tear the bridge of the nose.
+      // The same demarcations are applied to skin, eyelashes, enamel,
+      // spectacles and headwear so changes remain continuous at the UV cuts.
+      float noseWing=falloff((a-.012)/.012)*falloff((y-1.638)/.016);
       float jaw=falloff((y-1.583)/.042);
       float cheek=falloff((y-1.632)/.019)*falloff((a-.049)/.022);
       float bridge=falloff(a/.02)*falloff((y-1.644)/.024);
       float mouth=falloff(a/.033)*falloff((y-1.6)/.016);
       float orbit=falloff((a-.03)/.018)*falloff((y-1.672)/.013);
       // The same analytic profile covers scalp, pinna, brows and jaw.
+      float arch=sin(identity*.91),lengthOfFace=sin(identity*2.33+.31);
+      transformed.x+=side*face*(.0042*arch*noseWing-.0024*lengthOfFace*orbit+.0028*cheek*lengthOfFace);
+      transformed.y+=face*(.0038*lengthOfFace*jaw+.0019*arch*bridge);
       transformed.x*=1.+jaw*form.x*.11+.022*form.y*falloff((y-1.695)/.047)+.117*falloff((y-1.565)/.018);
       transformed.y-=(.006+.009*form.w)*smoothstep(1.698,1.79,y);
       transformed.x-=side*.0041*cheek*form.y;
@@ -282,6 +291,9 @@ const fragment=`
     return 1.-grille*gate*max(bar,rail)*.71;
   }
   void main(){
+    // The fitted Matilde sculpt includes the whole cranium, neck and
+    // shoulder roots. Remove the underlying shared head in bind space.
+    if(portrait>.5&&rest.y>(portrait>1.5?1.544:1.462)&&(material(1.)>.5||material(7.)>.5||layer.x>16.5))discard;
     vec3 N=normalize(norm),V=normalize(cameraPosition-world);
     if(dot(N,V)<0.)N=-N;
     vec3 L=normalize(lamp-world);
@@ -578,6 +590,9 @@ const fragment=`
       lit+=.012+.053*dirt+.149*frost+.45*rim+.118*scratch;
       lit+=neon*(.48-.34*frost)+.128*drop*(.24+frost)+.061*max(0.,ray.y);
     }
+    // Opposite bounce from the ward window, dimmer at ground level.
+    float softbox=dot(N,normalize(vec3(-sign(lamp.x)*.78,.27,flip*.72)));
+    lit+=occlusion*diffuse*(.105+.32*smoothstep(-.2,.92,softbox))*smoothstep(.42,1.54,rest.y)*(.41+.59*focus);
     lit+=.07*grey*rear;
     float tissue=clamp(skin+.56*eye+brows,0.,1.);
     float temple=falloff((rest.y-1.715)/.049)*smoothstep(.032,.09,abs(rest.x));
@@ -594,17 +609,56 @@ const fragment=`
     lit*=1.-.33*shadeNeck;
     lit*=1.-.21*falloff((rest.y-1.542)/.046)*skin;
     if(eye>.5)lit*=.91;
+    if(gauntlet==4.&&rest.y>1.66&&lens+steel>.5)lit*=.32;
     lit+=rim*(.014+.29*exitLight)*(.25+.75*occlusion)*(1.-.86*eye);
     float fog=smoothstep(8.,23.,distance(cameraPosition,world));
     lit=mix(floorShade*lit,.278,fog*.58);
-    gl_FragColor=vec4(vec3(clamp(lit,.004,1.25)),reveal);
+    vec3 surface=vec3(clamp(lit,.004,1.25));
+    if(stainAge>=0.&&rest.y>.71&&rest.z>-.06){
+      // Cross-grain absorption, a fresh central tear, satellite stains and
+      // staggered rivulets. Bind coordinates keep them on the moving coat.
+      float time=stainAge,force=cutSite.w;
+      vec2 uv=rest.xy-cutSite.xy;
+      float wetness=clamp(1.16-time*.43,.21,1.);
+      float fibre=noise(rest.xy*94.+identity),n=noise(uv*34.-identity);
+      float capillary=noise(uv*177.+n);
+      float draw=clamp(time*8.,0.,1.);
+      float radius=(.056+.052*force+.123*(1.-exp(-time*1.94)))*sqrt(draw);
+      float by=max(0.,-uv.y);
+      vec2 displaced=uv+vec2(.014*(n-.5),by*.36);
+      float d=length(displaced*vec2(.93,1.15));
+      float shape=d+(.052*n+.038*fibre+.014*capillary)*draw;
+      float poolMask=1.-smoothstep(radius*.78,radius+.009,shape);
+      float col=uv.x+.009*(n-.5)+.031*by*sin(identity)+.006*sin(uv.y*34.+identity);
+      float width=.027,slot=floor(col/width);
+      float roll=hash(vec2(identity,slot));
+      float barrel=abs(fract(col/width)-.5);
+      float extent=(.096+.44*roll)*smoothstep(.0,.46+.32*(1.-roll),time);
+      float drip=(1.-smoothstep(.02+.14*roll,.22+.19*roll,barrel))*
+        (1.-smoothstep(.72,1.0,abs(uv.x)/(.014+.077*draw)))*
+        smoothstep(.0,.017,by)*(1.-smoothstep(extent,extent+.012,by))*draw;
+      vec2 cell=uv*63.;
+      float scatter=hash(floor(cell)+identity);
+      float spit=1.-smoothstep(.013,.072+.206*scatter,length(fract(cell)-.5));
+      spit*=step(.706,scatter)*(1.-smoothstep(.096,.31,d))*smoothstep(.0,.1,time);
+      float cover=max(poolMask,max(drip,spit));
+      cover*=smoothstep(-.037,.044,rest.z)*(1.-smoothstep(.11,.21,uv.y));
+      float slash=abs(uv.y+.19*uv.x+.016*(n-.5))+.21*abs(uv.x);
+      float deep=1.-smoothstep(.006,.019,slash);
+      float spec=pow(max(0.,dot(normalize(V+L),N)),15.);
+      float fresh=clamp(.077+fibre*.19+.29*lampGlow+lit*.23+.12*rim,.03,.68);
+      vec3 clot=vec3(fresh,.002,.006)*(.37+.63*wetness)*(1.-deep*.89);
+      clot+=vec3(.27*spec+.052*rim+.037*smoothstep(.72,.94,capillary))*wetness;
+      surface=mix(surface,clot,clamp(1.37*cover,0.,1.));
+    }
+    gl_FragColor=vec4(surface,reveal);
   }
 `
 export function robe(id:number){
   const [, ,shirt,trousers,hair]=wardrobe[id]
   return new ShaderMaterial({
     vertexShader:vertex,fragmentShader:fragment,side:DoubleSide,transparent:true,forceSinglePass:true,
-    uniforms:{albedo:{value:new Vector3(shirt,trousers,hair)},focus:{value:0},flip:{value:1},reveal:{value:1},identity:{value:id*.773},
+    uniforms:{letterGrip:{value:0},stainAge:{value:-1},cutSite:{value:new Vector4()},portrait:{value:0},albedo:{value:new Vector3(shirt,trousers,hair)},focus:{value:0},flip:{value:1},reveal:{value:1},identity:{value:id*.773},
       gauntlet:{value:id===1?1:id===4?2:id===11?3:id===6?4:0},
       form:{value:new Vector4(...portraits[id])},expression:{value:new Vector4()},effort:{value:new Vector4()},
       silhouette:{value:new Vector4(role[id][2],Number(longCoat(id)),0,0)},

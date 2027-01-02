@@ -5,9 +5,9 @@ import {expression,gloveMask,stitch} from '../src/art/verdict.ts'
 import {Gloves} from '../src/art/gloves.ts'
 import {grainTexture} from '../src/art/ink.ts'
 
-test('16.384 percorsi · stato della sutura, deformazioni e uniform WebGL dei guanti',()=>{
+test('32.768 percorsi · stato della sutura, deformazioni e uniform WebGL dei guanti',()=>{
   const noise=grainTexture(), gloves=new Gloves(noise)
-  const masks=Array.from({length:15},(_,deaths)=>{
+  const masks=Array.from({length:16},(_,deaths)=>{
     gloves.draw({deaths,phase:'play',time:0,dt:.02,reduced:false,hands:[]},16/9)
     assert.ok(gloves.geometry.drawRange.count>0)
     return Number(gloves.material.uniforms.gore.value)
@@ -16,14 +16,14 @@ test('16.384 percorsi · stato della sutura, deformazioni e uniform WebGL dei gu
   gloves.material.dispose()
   noise.dispose()
   assert.equal(masks[0],0)
-  assert.equal(masks[14],1)
-  for(let i=1;i<=14;i++) assert.ok(masks[i]>masks[i-1])
-  assert.deepEqual([...stitch].sort((a,b)=>a-b),Array.from({length:14},(_,i)=>i))
+  assert.equal(masks[15],1)
+  for(let i=1;i<=15;i++) assert.ok(masks[i]>masks[i-1])
+  assert.deepEqual([...stitch].sort((a,b)=>a-b),Array.from({length:15},(_,i)=>i))
   const seen=new Set<number>()
-  for(let bits=0;bits<16384;bits++){
+  for(let bits=0;bits<32768;bits++){
     const run:Verdict[]=[]
     let last=expression(ledger(run)), lost=0, expected=0
-    for(let i=0;i<14;i++){
+    for(let i=0;i<15;i++){
       const v=resolve(i,(bits & (1<<i))?'yes':'no')
       run.push(v)
       const l=ledger(run)
@@ -41,5 +41,5 @@ test('16.384 percorsi · stato della sutura, deformazioni e uniform WebGL dei gu
     }
     seen.add(last.cuts)
   }
-  assert.equal(seen.size,16384)
+  assert.equal(seen.size,32768)
 })

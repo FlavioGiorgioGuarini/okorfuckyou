@@ -1,4 +1,6 @@
-import { people, type Verdict } from './story'
+import { people, CHOICES, MOBILE, type Verdict } from './story'
+import {part,serial,signature} from './art/castScore'
+import originals from './people.json'
 
 /** One breath group. Times are seconds on the unpitched voice master. */
 export type Syllable = readonly [onset:number, duration:number, stress:number, bend:number, vowel:number]
@@ -61,7 +63,7 @@ const scores:readonly Performance[] = [
 // The double gestures carry a longer phrase. The single gestures recede into
 // the tunnel first. The stamp starts muffled, followed by a full second register.
 export const performances:readonly Performance[] = scores.map((p,key)=>{
-  const pair=people[key>>1].pair
+  const pair=originals[key>>1].pair
   const head=p.syllables[0][0]
   const last=p.syllables[p.syllables.length-1]
   const attack=key===20 ? .63 : key===11 ? .42 : .223+head*.36
@@ -75,6 +77,28 @@ export const performances:readonly Performance[] = scores.map((p,key)=>{
   return {...p,syllables}
 })
 
+/** Keep the recorded stems in room order. Mobile voices use a whisper
+ * stem with the same single-hand duration. A performance is attached to
+ * the stable ID, so a mobile visit never shifts another actor's accent. */
+export function voiceKey(slot:number,dead:boolean){
+  const ward=people[slot].wardId
+  return 2*(ward===MOBILE?8:ward)+Number(dead)
+}
+function inflection(p:Performance,id:string,dead:boolean,title:string){
+  const [,age,build]=part(id)
+  if(!age)return p
+  const side=signature(id,9)>.5?1:-1
+  const timing=signature(id,dead?21:22)-.5
+  const syllables=p.syllables.map(([start,duration,pressure,bend,vowel],j):Syllable=>[
+    start+.076*timing,duration*(1+.092*timing),
+    pressure*(.84+.16*signature(id,23+j)),bend+side*timing*1.6,vowel
+  ])
+  return {...p,title:title+' · '+(dead?'silenzio':'risposta'),syllables,
+    rough:.4*p.rough+.42*age/72,hz:p.hz*(1-.09*build+.09*timing),
+    lateral:side*(.21+.53*signature(id)),recoil:.21+.68*signature(id,11),
+    flutter:4.7+4.5*signature(id,10),lift:p.lift*(.6+.47*signature(id,12))}
+}
+
 export type Reaction = {
   index:number, dead:boolean, pair:boolean, key:number, performance:Performance,
   deaths:number, cruelty:number, streak:number, intensity:number, side:number,
@@ -83,19 +107,21 @@ export type Reaction = {
 
 export function reactionFor(index:number,dead:boolean,pair:boolean,history:readonly Verdict[],campaign=1):Reaction {
   if (!Number.isInteger(index)||!people[index]) throw new RangeError('Persona fuori dal tunnel')
-  const key = 2*index+Number(dead)
+  const {id,name}=people[index]
+  const key=voiceKey(index,dead)
   let deaths=0, cruelty=0, streak=0, seed=(17+Math.imul(Math.trunc(campaign)-1,2654435761))>>>0
   for (const v of history) {
     if(v.dead) { deaths++; cruelty+=people[v.index].cruelty }
     streak=v.dead===dead ? streak+1 : 0
     seed=(Math.imul(seed,31)+v.index*2+Number(v.dead))>>>0
   }
+  seed=(Math.imul(seed,41)+serial(id))>>>0
   const memory=(seed%997)/997
-  const p=performances[key]
-  const weight=dead ? cruelty/32 : (history.length-deaths)/14
+  const p=inflection(performances[key],id,dead,name)
+  const weight=dead ? cruelty/32 : (history.length-deaths)/CHOICES
   const intensity=.68+.13*weight+.045*Math.min(1,streak/4)+.04*memory+(pair? .22:0)
   const side=Math.max(-1,Math.min(1,p.lateral+(memory-.5)*.24))
-  const rate=1.008-.022*weight+.024*(memory-.5)
+  const rate=Math.max(.967,1.008-.022*weight+.024*(memory-.5)+.028*(signature(id,19)-.5))
   const gain=(pair? .87:.67)*(.94+.05*weight+.01*memory)
   return {index,dead,pair,key,performance:p,deaths,cruelty,streak,intensity,side,rate,gain,seed}
 }
@@ -125,12 +151,14 @@ export function pressure(s:Syllable, t:number, dead:boolean) {
 const rescueMarks=[.47,.61,.52,.67,.53,.72,.48,.67,.56,.54,.58,.75,.68,.76]
 const cutMarks=[.89,.87,.69,.76,.87,1.08,.74,1.31,.47,.82,.68,1.41,1.02,1.33]
 export function reactionTiming(index:number,dead:boolean){
-  return (dead?cutMarks:rescueMarks)[index]
+  const {wardId,id}=people[index]
+  const at=wardId===MOBILE?(dead?.86:.586):(dead?cutMarks:rescueMarks)[wardId]
+  return part(id)[1]?at+.084*(signature(id,dead?23:24)-.5):at
 }
 /** A single support interval. First draw taut, then hold the displaced
  * tissue for several rendered frames and progressively close the seam. */
 export function fracture(index:number,pair:boolean,age:number){
-  const u=age-rescueMarks[index],pull=.064+(index%4)*.014
+  const u=age-reactionTiming(index,false),pull=.064+(index%4)*.014
   const hold=.093+(index%3)*.016+(pair?.044:0)
   const release=.188+(index%5)*.021+(pair?.064:0)
   return ramp(1+u/pull)*(1-ramp((u-hold)/release))
@@ -312,7 +340,7 @@ export function reactionPose(r:Reaction,seconds:number,reduced:boolean):Reaction
       break
   }
   if(dead){
-    const onset=.46-.045*Math.min(6,r.streak)+.19*(index+1-r.deaths)/14
+    const onset=.46-.045*Math.min(6,r.streak)+.19*(index+1-r.deaths)/CHOICES
     const release=ramp((3.45-seconds)/.38)
     const holdGrin=ramp((seconds-onset)/.23)*release
     pose.smile=sat((.82*pose.smile+.32*release)*holdGrin)

@@ -45,9 +45,9 @@ test('apertura, nessun colpo arretrato allo sblocco e nessun attacco automatico'
   assert.ok(cues.every(x=>!x.startsWith('impact:')))
 })
 
-test('tre colpi e quattro fermi unici, anche sulla scelta 14',()=>{
-  for(const deaths of [0,3,6,9,12,14])for(const reduced of [true,false]){
-    const path=Array.from({length:14},(_,index)=>({index,answer:'no' as const,dead:index>=14-deaths}))
+test('tre colpi e cinque fermi unici, anche sulla scelta 15',()=>{
+  for(const deaths of [0,3,6,9,12,14,15])for(const reduced of [true,false]){
+    const path=Array.from({length:15},(_,index)=>({index,answer:'no' as const,dead:index>=15-deaths}))
     const events=plan(path,'epilogo',reduced).queue.flatMap(c=>c.event?[c.event]:[])
     const s=new Sound(),ctx={currentTime:2,state:'running',suspend:async()=>{},resume:async()=>{}}
     const cues:{at:number,tag:string}[]=[]
@@ -74,7 +74,7 @@ test('tre colpi e quattro fermi unici, anche sulla scelta 14',()=>{
 })
 
 test('stallo grafico prima del doppio, resta un solo impatto sul clock del mix',()=>{
-  const path=Array.from({length:14},(_,index)=>({index,answer:'no' as const,dead:index===2}))
+  const path=Array.from({length:15},(_,index)=>({index,answer:'no' as const,dead:index===2}))
   const frame=plan(path,'stallo',false).queue[1].event!
   assert.equal(frame.kind,'double')
   const s=new Sound(),ctx={currentTime:7,state:'running'}
@@ -96,7 +96,7 @@ test('stallo grafico prima del doppio, resta un solo impatto sul clock del mix',
 
 type Hit={name:string,tag:string,pan:number}
 test('avvio sospeso, recupera una sola volta i colpi ancora futuri e la musica al contatto',()=>{
-  const end=Array.from({length:14},(_,index)=>({index,answer:'no' as const,dead:false}))
+  const end=Array.from({length:15},(_,index)=>({index,answer:'no' as const,dead:false}))
   const frame=plan(end,'sospeso',false).queue[1].event!
   for(const wake of [.20,.56,1.58,2.31]){
     const sound=new Sound(),ctx={currentTime:7,state:'suspended'}

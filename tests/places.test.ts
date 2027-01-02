@@ -5,7 +5,8 @@ import {lanes,RailTravel} from '../src/art/placePlan'
 import assert from 'node:assert/strict'
 import {Group,InstancedMesh,Matrix4,Vector3,type BufferGeometry} from 'three'
 import {Corridor} from '../src/art/corridor'
-import {Machinery} from '../src/art/places'
+import {atDoor,roomAt,slotOf} from '../src/art/route'
+import {Machinery,servicePose} from '../src/art/places'
 import {lampShade,places,recallItem,roomPose,wardMask} from '../src/art/placePlan'
 import {Chains,mounts} from '../src/art/chains'
 import {attackAt} from '../src/art/attack'
@@ -16,25 +17,25 @@ import {scanRig,rigFrames} from '../tools/rail-scan'
 import {plan} from '../src/events'
 import {people,resolve} from '../src/story'
 
-const count=14
-const all=16383
+const count=15
+const all=32767
 const noise=grainTexture()
 
 test('il conteggio dei cartellini conserva la singola vittima e l’ultimo nome',()=>{
   const ids=new Set<string>()
   for(let mask=0;mask<=all;mask++){
     const torn:number[]=[]
-    for(let i=0;i<14;i++)if(mask&(1<<i))torn.push(i)
+    for(let i=0;i<count;i++)if(mask&(1<<i))torn.push(i)
     assert.equal(wardMask(torn),mask)
     const s={phase:'ending' as const,torn,deaths:torn.length,time:9}
     const expected=mask===0||mask===all?-1:31-Math.clz32(mask)
     assert.equal(recallItem(s),expected)
     assert.equal(recallItem({...s,time:5.99}),-1)
     assert.equal(recallItem({...s,time:12}),-1)
-    if(expected>=0)ids.add(places[expected].prop)
+    if(expected>=0)ids.add(atDoor(expected)?'tunnel':places[roomAt(expected)].prop)
   }
   assert.equal(ids.size,count)
-  assert.equal(new Set(places.map(p=>p.lamp.join(','))).size,count)
+  assert.equal(new Set(places.map(p=>p.lamp.join(','))).size,14)
 })
 const rig=()=>{
   const corridor=new Corridor(noise)
@@ -91,7 +92,7 @@ test('volumi reali delle piastre inclinate, ruote e due profili a T dentro le qu
   for(const [cart,data] of clear.entries()){
     assert.ok(data.gap>.002,JSON.stringify({cart,data}))
     // All four rigid tracks have the same section for all fourteen bays.
-    for(let i=0;i<14;i++)measure(i,cart,'carrello-appoggio',data.time,data.z,data.gap,data.pose,data.id)
+    for(let i=0;i<count;i++)measure(i,cart,'carrello-appoggio',data.time,data.z,data.gap,data.pose,data.id)
   }
   assert.equal(mounts.length,4)
   assert.ok(samples>50000)
@@ -130,7 +131,7 @@ function inspect(g:BufferGeometry,transform:Matrix4,modular:boolean,stats:Inspec
     const blocked=a<=.5*d&&y0<.328*d&&y1> -.239*d
     // Continuous corridor reserved for all 28 links. S9 first becomes
     // reachable in the ninth room. Side instruments stay in front of it.
-    const crown=(stats.stage??0)<8?3.5:3.85
+    const crown=roomAt(stats.stage??0)<8?3.5:3.85
     const chain=modular?a<5.12&&y1> -2.97&&y0<crown:maxDepth>7.5
     if(track||blocked||chain||![x0,x1,y0,y1,maxDepth].every(Number.isFinite)){
       stats.wrong++
@@ -165,6 +166,7 @@ test('28 azioni fisiche a pose campionate, distinte e senza compenetrazione dell
   const stats:Inspect={wrong:0,label:'',triangles:0}
   const signatures=new Set<string>()
   for(let i=0;i<count;i++)for(const mask of [0,all]){
+    if(atDoor(i))continue // The mobile station has its own articulated cart.
     const signature:number[]=[]
     for(let tick=-1;tick<=210;tick++){
       const t=tick<0?-1:tick/60
@@ -191,11 +193,11 @@ test('28 azioni fisiche a pose campionate, distinte e senza compenetrazione dell
   corridor.release()
 })
 
-test('i quattordici oggetti tornano in Neutral, riflesso invertito del nome e nessun oggetto in Pacifist',()=>{
+test('i quindici oggetti tornano in Neutral, riflesso invertito del nome e nessun oggetto in Pacifist',()=>{
   const {corridor,machinery}=rig()
   const stats:Inspect={wrong:0,label:'',triangles:0}
-  for(let i=0;i<14;i++)for(const t of [6.15,7,10.93,11.58,18.86,21,23.7]){
-    const s=frame('ending',13,1<<i,t)
+  for(let i=0;i<count;i++)for(const t of [6.15,7,10.93,11.58,18.86,21,23.7]){
+    const s=frame('ending',14,1<<i,t)
     corridor.draw(s,720,shot(s))
     Object.assign(stats,{stage:i,time:t,position:corridor.travel,part:t<12?'oggetto Neutral':'nome Neutral'})
     machinery.updateMatrixWorld()
@@ -203,7 +205,8 @@ test('i quattordici oggetti tornano in Neutral, riflesso invertito del nome e ne
     assert.equal(stats.wrong,0,stats.label)
     assert.ok(machinery.visible&&machinery.geometry.drawRange.count>0)
     assert.equal(roomPose(s).last,i)
-    corridor.draw(frame('ending',13,0,t),720)
+    if(t<12)assert.equal(servicePose(s).index,i)
+    corridor.draw(frame('ending',14,0,t),720)
     assert.equal(machinery.visible,false)
   }
   corridor.release()
@@ -354,7 +357,7 @@ test('maglie e occhielli nel volume libero e lontani da ogni piedritto anche neg
           y0=Math.min(y0,v.y);y1=Math.max(y1,v.y)
           z=Math.max(z,v.z)
         }
-        const limit=s.stage<8?3.5:3.85
+        const limit=roomAt(s.stage)<8?3.5:3.85
         assert.ok(x0>=-5.12&&x1<=5.12&&y0>=-2.97&&y1<=limit&&z< -7.5)
         for(let i=0;i<4;i++){
           const {x,bearing,up}=lanes[i]
@@ -374,7 +377,7 @@ test('il cartellino di Lia resta immerso nella corrente quando il supporto si ri
   const {corridor,machinery}=rig()
   const p=new Vector3()
   for(const reduced of [true,false])for(const t of [2.4,2.95,3.2,3.48]){
-    const s=frame('result',10,1<<10,t)
+    const s=frame('result',slotOf(10),1<<slotOf(10),t)
     s.reduced=reduced
     corridor.draw(s,720)
     machinery.updateMatrixWorld()

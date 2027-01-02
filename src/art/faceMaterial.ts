@@ -50,11 +50,11 @@ function surfaceMaps(){
         grain[n+3]=Math.round(255*wet)
       }
     }
-    for(let i=0;i<14;i++){
+    for(let i=0;i<15;i++){
       if(!(cuts&(1<<i)))continue
       const rand=rng(3117+i*72)
       const wet=i===fresh?1:.16+.03*level
-      const f=(i-6.5)/7
+      const f=(i-7)/7.5
       const ox=.492*f,oy=-.448+.096*f*f
       for(let j=0;j<20+6*level;j++){
         const theta=rand()*6.283

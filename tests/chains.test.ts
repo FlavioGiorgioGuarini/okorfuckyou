@@ -1,16 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Group,InstancedMesh,Matrix4,Vector3} from 'three'
+import {Euler,Group,InstancedMesh,Matrix4,Vector3} from 'three'
 import {animate,frame,makeFace,testSurface} from '../tools/face-scan.ts'
-import {attackAt} from '../src/art/attack.ts'
-import {Chains,hang,travelLimit} from '../src/art/chains.ts'
-import type {P} from '../src/art/ink.ts'
+import {attackAt,reflectionAt} from '../src/art/attack.ts'
+import {Chains,hang,travelLimit,shackle} from '../src/art/chains.ts'
+import {ReflectedChain} from '../src/art/reflectedChain.ts'
+import type {P,Ink} from '../src/art/ink.ts'
 
 const menu=(t:number)=>frame('entry',0,0,t)
 test('menu, attesa e verdetti non generano mai un impatto a 30 o 60 fps',()=>{
   for(const fps of [30,60]){
     for(const phase of ['entry','play','result'] as const){
-      const s=frame(phase,3,16383,0)
+      const s=frame(phase,3,32767,0)
       for(let i=0;i<60*fps;i++){
         const pose=attackAt({...s,shotAge:i/fps})
         assert.equal(pose.strength,0)
@@ -72,8 +73,56 @@ test('occhi e denti rimangono dietro la pelle a ogni livello di dettaglio durant
 import {lanes,RailTravel} from '../src/art/placePlan.ts'
 import {trolley,latch,railEvents,offsets,radius,gauge,jointOrigin,jointSpacing} from '../src/art/rail.ts'
 import {actor,actorViews} from '../tools/face-scan.ts'
-import {inspectRods} from '../tools/rail-contact.ts'
+import {inspectRods,segment} from '../tools/rail-contact.ts'
 import {scanRig} from '../tools/rail-scan.ts'
+
+test('Il posto vuoto · quattro catene riflesse saldate agli occhielli, passo e piano vicino',async t=>{
+  const links=new ReflectedChain(),rig=await makeFace(1)
+  const noop=()=>{}
+  const pins=[0,1,2,3].map(i=>shackle(rig,i,{tube:noop,disc:noop,line:noop} as unknown as Ink))
+  const profile=Array.from({length:20},(_,i)=>{
+    const a=Math.PI*((i%10)/9+(i<10?-.5:.5))
+    return new Vector3((i<10?.322:-.322)+.41*Math.cos(a),.41*Math.sin(a),0)
+  })
+  const rods=Array.from({length:links.count},()=>profile.map(v=>v.clone()))
+  const centres=rods.map(()=>new Vector3())
+  const local=new Matrix4(),world=new Matrix4(),rotation=new Euler()
+  const point=new Vector3(),scale=new Vector3()
+  let gap=Infinity,air=Infinity
+  const e=actor('empty',14,32767,0).event!
+  for(const reduced of [true,false])for(const direction of [-1,1])for(let n=0;n<=124;n++){
+    const age=e.duration*n/124
+    const pose=reflectionAt({...e,age,reduced,direction})
+    links.draw(pins,pose.load)
+    world.makeRotationFromEuler(rotation.set(pose.pitch,pose.yaw,pose.roll,'YXZ'))
+      .scale(scale.set(-.904*pose.radius,pose.radius,pose.radius)).setPosition(pose.x,pose.y,pose.z)
+    for(let i=0;i<links.count;i++){
+      links.getMatrixAt(i,local)
+      const centre=centres[i].setFromMatrixPosition(local)
+      if(i%18===0)assert.ok(centre.distanceTo(point.fromArray(pins[i/18]))<1e-6)
+      else assert.ok(Math.abs(centre.distanceTo(centres[i-1])-.145)<1e-6)
+      const c=point.copy(centre).applyMatrix4(world)
+      const bound=.83*.145*pose.radius
+      air=Math.min(air,-c.z-bound)
+      if(!n||n===124)assert.ok(c.y+bound< -3.72)
+      if(!reduced&&direction>0&&n%4===0){
+        profile.forEach((v,j)=>rods[i][j].copy(v).applyMatrix4(local))
+        for(let j=0;j<i;j++){
+          if(centre.distanceTo(centres[j])>.25)continue
+          const a=rods[i],b=rods[j]
+          for(let k=0;k<20;k++)for(let l=0;l<20;l++)gap=Math.min(gap,
+            Math.sqrt(segment(a[k],a[(k+1)%20],b[l],b[(l+1)%20]))-.186*.145)
+        }
+      }
+    }
+  }
+  links.dispose()
+  links.geometry.dispose()
+  if(!Array.isArray(links.material))links.material.dispose()
+  rig.release()
+  t.diagnostic(JSON.stringify({gap,air}))
+  assert.ok(gap>0&&air>.055)
+})
 
 test('Ascensore, a modulo zero il vecchio cavo era dentro la piastra. Oggi è fuori',()=>{
   const cable=new Vector3(-5.1,-2.52,-12)
@@ -97,7 +146,7 @@ test('16 ruote in presa, sosta, rotazione inversa e istanti di attraversamento a
     const spin0=lanes.map((_,k)=>trolley(k,0).spin)
     const crossed=new Array(8).fill(0)
     for(const direction of [1,-1]){
-      for(let i=0;i<14;i++){
+      for(let i=0;i<15;i++){
         const s=frame('play',i,i%2?7:0,time)
         let remaining=8
         while(remaining>1e-8){
@@ -135,7 +184,7 @@ test('16 ruote in presa, sosta, rotazione inversa e istanti di attraversamento a
         assert.ok(!rest.speed&&!rest.hits.length)
       }
     }
-    assert.deepEqual(crossed,new Array(8).fill(28))
+    assert.deepEqual(crossed,new Array(8).fill(30))
     assert.ok(spin0.every((n,i)=>Math.abs(n-trolley(i,rail.distance).spin)<1e-8))
     train.release()
   }
@@ -147,8 +196,8 @@ test('la reazione alla dodicesima morte non sgancia la piastra, poi fermo unico 
   assert.equal(latch(actor('plate',11,4095,-.001)).stop,false)
   assert.equal(latch(actor('plate',11,4095,0)).give,1)
   assert.equal(latch(frame('play',12,4095,1)).give,1)
-  assert.equal(latch(frame('ending',13,4095,23)).give,1)
-  assert.equal(latch(frame('replay',13,4095,4)).give,0)
+  assert.equal(latch(frame('ending',14,4095,23)).give,1)
+  assert.equal(latch(frame('replay',14,4095,4)).give,0)
   const sim=new Chains(),head=new Group()
   const pins:P[]=[[-2.8,1,1],[2.8,1,1],[-2.8,-1,1],[2.8,-1,1]]
   const cues:string[]=[]
@@ -222,7 +271,7 @@ test('in apertura la ruota scuote il bullone e poi recupera il gioco, senza avan
   sim.release()
 })
 
-test('sette contatti, centro degli occhielli vincolato e sei passi costanti anche durante la corsa obliqua',async()=>{
+test('nove contatti, centro degli occhielli vincolato e sei passi costanti anche durante la corsa obliqua',async()=>{
   const sim=await scanRig()
   for(const [kind,id,mask]of actorViews)for(const reduced of [true,false]){
     // Subdivision of the 200 ms interval at the steepest part of the attack.
@@ -253,7 +302,7 @@ test('bassi al limite, catena sinistra di Bruno e caduta alla scelta di Alma sen
   try{
     for(let i=0;i<120;i++){
       const delta=i/120
-      for(const s of [frame('result',11,(29*2389)%16384,1+delta),actor('fall',13,511<<5,delta-.48)]){
+      for(const s of [frame('result',11,(29*2389)%32768,1+delta),actor('fall',14,511<<6,delta-.48)]){
         s.bass=1
         s.dt=[.1,.2,1/30,1/60][i%4]
         if(s.event)s.event={...s.event,direction:i%2?1:-1}

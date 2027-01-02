@@ -5,7 +5,7 @@ import { reactionFor } from '../src/reactions.ts'
 import { introduction, threshold } from '../src/sound/direction.ts'
 import { foley } from '../src/sound/foley.ts'
 
-test('ingresso, replay e 14 introduzioni hanno partiture proprie e memoria verificabile',()=>{
+test('ingresso, replay e 15 introduzioni hanno partiture proprie e memoria verificabile',()=>{
   const unique=new Set<string>()
   for(const replay of [false,true]) {
     const points=threshold(replay)
@@ -13,12 +13,12 @@ test('ingresso, replay e 14 introduzioni hanno partiture proprie e memoria verif
       assert.ok(at+foley(name,index,24000).length/24000 <= (replay?4:6))
     unique.add(JSON.stringify(points))
   }
-  for(let n=1;n<=14;n++){
+  for(let n=1;n<=15;n++){
     const points=introduction(n,14,[3,7,10])
     assert.ok(points.every(([t],i)=>t>0&&t<14&&(!i||t>=points[i-1][0])))
     unique.add(JSON.stringify(points))
   }
-  assert.equal(unique.size,16)
+  assert.equal(unique.size,17)
   assert.deepEqual(introduction(9,14,[3,7,10]).map(x=>[x[1],x[2]]),[['echo',3],['echo',7],['echo',10]])
   assert.ok(introduction(9,14,[]).every(x=>x[1]==='save'))
   assert.equal(introduction(13,14,[]).length,1)
@@ -43,8 +43,8 @@ test('salto, pausa e ripresa non ripetono gli eventi dell’introduzione',()=>{
   sound.cinematic(5.28,[])
   assert.deepEqual(events,['echo0'])
   sound.intro(13)
-  for(let i=0;i<14;i++) sound.effect('stitch',i)
-  assert.deepEqual(events,['echo0','stitch13'])
+  for(let i=0;i<15;i++) sound.effect('stitch',i)
+  assert.deepEqual(events,['echo0','stitch14'])
 })
 
 test('la reazione grafica continua senza uscita sonora e riparte pulita',()=>{

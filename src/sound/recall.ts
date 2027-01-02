@@ -1,10 +1,10 @@
 import { secondsPerBeat } from './timing'
 
-const boundaries = [0,4,7,11,14]
+const boundaries = [0,4,8,12,15]
 
-/** The 4 / 3 / 4 / 3 names each get a separate sixteenth-note onset. */
+/** The 4 / 4 / 4 / 3 names each get a separate sixteenth-note onset. */
 export function recallTime(track: number, index: number) {
-  if (![16,17,18].includes(track) || !Number.isInteger(index) || index<0 || index>=14)
+  if (![16,17,18].includes(track) || !Number.isInteger(index) || index<0 || index>=15)
     throw new RangeError('Richiamo fuori dal finale')
   const card = boundaries.findIndex(end=>end>index)-1
   const size = boundaries[card+1]-boundaries[card]

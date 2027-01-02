@@ -3,6 +3,7 @@ import {
   Matrix4, Quaternion, ShaderMaterial,Vector3
 } from 'three'
 import {mix} from './ink'
+import {SiroMask} from './siroMask'
 import {ramp,span} from './castMotion'
 import type {Shot} from './cinema'
 const {cos,sin,PI}=Math
@@ -49,6 +50,7 @@ export function spindle(t:number,deck:number){
 /** The hand locks to a rotating crank. Its pin and the barrier share their
  * bearing. A short amount of free travel precedes the turn of the barrier. */
 export class Threshold extends Group{
+  private readonly porcelain=new SiroMask()
   private readonly board=new InstancedMesh(new BoxGeometry(1,1,1),light,112)
   private readonly tubes=new InstancedMesh(new CylinderGeometry(1,1,1,15),light,96)
   private readonly m=new Matrix4()
@@ -57,7 +59,8 @@ export class Threshold extends Group{
   private readonly size=new Vector3()
   constructor(){
     super()
-    this.add(this.board,this.tubes)
+    this.add(this.board,this.tubes,this.porcelain)
+    this.porcelain.visible=false
     for(const mesh of [this.board,this.tubes]){
       mesh.frustumCulled=false
       mesh.setColorAt(0,this.hue.setRGB(0,0,0))
@@ -203,6 +206,7 @@ export class Threshold extends Group{
     this.visible=!c.lost||c.reverse
     if(!this.visible)return
     this.board.count=this.tubes.count=0
+    this.porcelain.visible=false
     const t=c.t
     if(c.live){
       // Low light until the recognition beat has passed. Avoid hard cuts in an
@@ -214,6 +218,7 @@ export class Threshold extends Group{
       this.exit(deck,true,t)
     }else{
       this.grate(deck)
+      if(c.siroMask)this.porcelain.drop(t,deck,fenceX+.049,guideZ)
       this.passage(t,deck,2.808,1,span(t,9.24,10.43,14.4,17.4))
     }
     for(const mesh of [this.board,this.tubes]){

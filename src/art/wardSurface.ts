@@ -1,3 +1,4 @@
+import {roomAt} from './route'
 import {DoubleSide, ShaderMaterial,Vector3,Vector4,type DataTexture} from 'three'
 import {places,gallery,type RoomPose} from './placePlan'
 import type {WorldState} from '../world'
@@ -147,7 +148,7 @@ export class WardSurface {
     transparent:true,depthWrite:false,forceSinglePass:true,side:DoubleSide})
   constructor(noise:DataTexture){this.uniforms.noiseMap.value=noise}
   update(s:WorldState,c:RoomPose,deck:number,age:number,origin:readonly number[]){
-    const u=this.uniforms,ward=places[s.stage],[x,y,z]=ward.lamp
+    const u=this.uniforms,ward=places[roomAt(s.stage)],[x,y,z]=ward.lamp
     u.lamp.value.set(x+Math.sign(x)*gallery,y+.716*s.kick*c.motion,z-4.9)
     u.climate.value.set(deck-.136,ward.water,ward.mist,c.pressure)
     u.cue.value.set(s.time*c.motion,c.age,s.high,c.shade)

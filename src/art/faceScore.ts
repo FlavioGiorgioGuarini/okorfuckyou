@@ -1,6 +1,7 @@
 import type {WorldState} from '../world'
 import {reactionTiming} from '../reactions'
 import {clamp,smooth} from './ink'
+import {people,memoryOf} from '../story'
 import {stitch} from './verdict'
 
 const {sin,PI,max,min,exp}=Math
@@ -18,13 +19,15 @@ export type ScarFocus={region:number[],style:number,heal:number,traction:number,
 const both=():Pair=>[0,0]
 export function performance(s:WorldState,age:number){
   const r=s.reaction
-  const i=r?.index??s.stage
+  const slot=r?.index??s.stage
+  const person=people[slot]
+  const i=person.wardId===14?6:person.wardId
   const e=s.event
   const u=e?e.age-e.impact:0
   const reduced=s.reduced
   const dead=r?.dead??false
   const t=r?.seconds??age
-  const timing=reactionTiming(i,dead)
+  const timing=reactionTiming(slot,dead)
   const ramp=(a:number,b:number)=>smooth((t-a)/(b-a))
   const span=(a:number,b:number,c:number,d:number)=>ramp(a,b)*(1-ramp(c,d))
   const beat=(a:number,w:number)=>exp(-(((t-a)/w)**2))
@@ -76,7 +79,7 @@ export function performance(s:WorldState,age:number){
       act.pitch=.086*span(timing+.078,timing+.294,1.06,2.46)
       act.inhale=1-.81*tug
     }else{
-      const k=stitch[i]<7?0:1
+      const k=stitch[slot]<7?0:1
       act.corners[k]=weight*span(.23,.44,2.62,3.13)
       act.lift[k]=.62*span(.33,.56,2.61,3.15)
       act.cheeks[k]=.46*span(.432,.68,2.7,3.32)
@@ -365,7 +368,7 @@ export function performance(s:WorldState,age:number){
       act.lids=[.42*follow,.59*follow]
       act.jaw=.45*span(12,13.55,14.4,16.9)
       act.chin=.62*span(12,13.86,14.6,17.1)
-    }else if(s.deaths===14){
+    }else if(s.deaths===15){
       act.jaw=.69*follow
       act.smile=1-.87*follow
       act.tongue=.87*span(6.81,8.7,10.06,11.38)
@@ -391,6 +394,43 @@ export function performance(s:WorldState,age:number){
     }
     act.yaw+=.037*direction*beat(tick+.029,.168)
     act.lip+=.073*after+.026*Math.sin(age*5.36+i)
+  }
+  if(r&&person.wardId===14){
+    const read=span(.023,.285,.62,.94)
+    act.y-=.22*read
+    act.pitch+=.073*read
+    act.pin[0]+=(dead?.91:.38)*beat(timing+.077,.156)
+    act.lip+=(dead?-.311:.414)*span(timing,timing+.14,1.63,2.52)
+  }
+  if(s.phase==='intro'&&s.introId===14){
+    const offer=span(12.49,13.04,13.67,13.99)
+    act.press=.94*offer
+    act.purse=.63*offer
+    act.lip+=.71*offer
+    act.pitch-=.064*offer
+  }
+  if(s.phase==='intro'&&s.introId===1){
+    const fix=s.lastSide==='left'?-1:s.lastSide==='right'?1:0
+    const hold=span(1.7,2.1,3.8,4.52)
+    act.look[0]=act.look[1]=.48*fix*hold
+  }
+  if((s.phase==='play'||r)&&s.lastWin){
+    const m=memoryOf(person.id)
+    const prior=m.last
+    const expectation=prior===null?0:(prior?1:-1)*Math.min(1,.32*m.streak)
+    const suspense=r?1-ramp(timing,timing+.4):ramp(.44,1.9)
+    act.corners[0]+=.39*expectation*suspense
+    act.lift[1]+=.2*expectation*suspense
+    if(r&&prior!==null&&prior!==dead){
+      const surprise=beat(timing+.145,.146)*still
+      act.yaw-=.118*surprise
+      act.open[1]+=.83*surprise
+      act.jaw+=.34*surprise
+      act.pupil[0]-=.31*surprise
+    }
+    const recognition=Math.min(1,(s.introId??0)/10)
+    act.look[0]+=.11*recognition*still*suspense
+    act.pin[1]+=.23*recognition*suspense
   }
   return act
 }

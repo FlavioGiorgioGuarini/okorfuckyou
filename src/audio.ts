@@ -5,7 +5,8 @@ import { chainRate, restraintImpact } from './sound/restraint'
 import { CutClock, recallTime } from './sound/recall'
 import { rescueRate, rescueVoice } from './sound/rescue'
 import { introduction, threshold, type CuePoint } from './sound/direction'
-import { reactionTiming, type Reaction } from './reactions'
+import {people} from './story'
+import { voiceKey,reactionTiming, type Reaction } from './reactions'
 import { materialPcm, prelude, scoreImpact, mixes, thirdTracks, resonanceRate, type Material, type Emission } from './sound/impact'
 import type { EventFrame, Kind } from './events'
 import { recordings, recordId } from './sound/impact'
@@ -20,6 +21,7 @@ type Transport = {
   track: number
 }
 
+const keepsake=(slot:number)=>'object'+(people[slot]?.wardId===14?6:people[slot]?.wardId??0)
 const levelsOff = {kick:0, bass:0, high:0, beat:0}
 const file = (track: number, version: 1|2|3) => (import.meta.env?.BASE_URL ?? './') + 'sound/v'+version+'/' + String(track).padStart(2,'0') + '.flac'
 
@@ -101,7 +103,7 @@ export class Sound {
   private reduced=false
   private inEntry=false
   private prologue?: {number:number,points:CuePoint[],cursor:number}
-  private reaction?: {clock:CutClock,start:number,key:number}
+  private reaction?: {clock:CutClock,start:number,key:number,index:number}
   private vocalPair = -1
   private vocals = new Map<number,AudioBuffer>()
   private vocalRequests = new Map<number,AbortController>()
@@ -265,7 +267,7 @@ export class Sound {
 
   intro(number:number,duration=14,previousTorn:number[]=[]) {
     this.prologue={number,points:introduction(number,duration,previousTorn),cursor:0}
-    for(const [,cue,i] of this.prologue.points)if(cue==='echo'||cue==='save')this.prime('object'+i)
+    for(const [,cue,i] of this.prologue.points)if(cue==='echo'||cue==='save')this.prime(keepsake(i))
     // The penultimate introduction withdraws all music until the next scene.
     if (number===13 && this.music && this.ctx) {
       this.music.gain.cancelScheduledValues(this.ctx.currentTime)
@@ -484,6 +486,14 @@ export class Sound {
     }
   }
 
+  encounter(slot:number,torn:readonly number[]){
+    for(const i of torn)this.lost.add(i)
+    const ward=people[slot].wardId
+    this.play(2+(ward===14?people[slot-1].wardId:ward))
+    this.prepareVoices(voiceKey(slot,false)/2)
+    if(ward===14)this.prime('object6')
+  }
+
   play(track: number) {
     if (!score[track]) throw new RangeError('Brano sconosciuto')
     if(track===this.seam?.track){
@@ -619,7 +629,7 @@ export class Sound {
     // drawing the approach. Reserve already decoded objects with the loop,
     // before waiting for a visual acknowledgement of the impact.
     if(join?.torn&&ctx.state==='running'&&!this.paused){
-      while(this.cut.nextCue<14&&this.recorded.has('object'+this.cut.nextCue)){
+      while(this.cut.nextCue<15&&this.recorded.has(keepsake(this.cut.nextCue))){
         const index=this.cut.nextCue++
         this.recallObject(index,join.torn,start+recallTime(track,index))
       }
@@ -677,7 +687,7 @@ export class Sound {
   private oneShot(name: Cue, index: number, at: number, volume: number, pan: number, tag?:string, rate=1) {
     const ctx=this.ctx!
     const target=name==='breath'||name==='whisper'?'air'+'ABCD'[this.breathTake++%4]:
-      name==='echo'||name==='rescue'||name==='save'?'object'+index:
+      name==='echo'||name==='rescue'||name==='save'?keepsake(index):
       name==='death'?'crack':name==='stitch'?'needle':name
     const take=this.recorded.get(target)
     const buffer=take??this.foleyBuffer(ctx,name,index)
@@ -716,11 +726,11 @@ export class Sound {
 
   /** The face samples the same timeline as the unpitched master. */
   react(r: Reaction) {
-    if(this.reaction?.key===r.key) return
+    if(this.reaction?.key===r.key&&this.reaction.index===r.index) return
     this.cancelWake?.()
     const ctx=this.ctx
     const clock=new CutClock()
-    this.reaction={clock,start:0,key:r.key}
+    this.reaction={clock,start:0,key:r.key,index:r.index}
     if (!ctx || this.paused || ctx.state!=='running') {
       if (r.dead) this.lost.add(r.index)
       clock.update(0,false)
@@ -767,7 +777,7 @@ export class Sound {
       this.lost.add(r.index)
       // The material starts the action, the break waits for the actual suture.
       this.oneShot('echo',r.index,start,.256,r.performance.lateral*.54,'object:'+r.index)
-      this.oneShot('death',r.index,origin+contact,.31+.063*r.deaths/14,
+      this.oneShot('death',r.index,origin+contact,.31+.063*r.deaths/15,
         r.side*.29,'tear:'+r.index,inflection)
     }else{
       this.oneShot('rescue',r.index,start,.29,r.performance.lateral*.49,'repair:'+r.index,inflection)
@@ -792,7 +802,7 @@ export class Sound {
     this.starts.set(source,start)
     this.voices.set(source,gain)
     source.onended=()=>this.voices.delete(source)
-    this.prepareVoices(r.index+1)
+    if(r.index+1<people.length)this.prepareVoices(voiceKey(r.index+1,false)/2)
   }
 
   resultTime(rawAge:number) {
@@ -808,7 +818,7 @@ export class Sound {
     this.cancelWake?.()
     this.abandonBooking()
     this.shot=this.seam=this.waiting=undefined
-    this.cut.nextCue=14
+    this.cut.nextCue=15
     this.pendingRecall.length=0
     this.prologue=undefined
     this.inEntry=false
@@ -836,6 +846,8 @@ export class Sound {
   private recallObject(index:number,torn:readonly number[],at:number){
     const lost=torn.includes(index)
     this.oneShot(lost?'echo':'save',index,at,lost ? .19 : .24,index%2 ? .38 : -.38)
+    if(index===4&&this.wanted===17&&people[13].id==='V085'&&torn.includes(13)&&!torn.includes(14))
+      this.soundAt({at:7.65-recallTime(17,index),name:'washer',gain:.18,pan:-.47,tag:'Siro',rate:.79},at,this.reduced)
     this.pendingRecall[index]=at
   }
 
@@ -893,13 +905,13 @@ export class Sound {
       // enough lead to survive a slow frame. Never replay a queue of stale calls.
       const fixed=origin!==undefined&&this.cut.onMaster
       const start=fixed?origin:now-seconds
-      while (this.cut.nextCue<14) {
+      while (this.cut.nextCue<15) {
         const index = this.cut.nextCue
         const at=start+recallTime(this.wanted,index)
         const delta=at-now
         // Already decoded samples cost only a source node. Book the entire
         // score when available. Keep synthesis out of the contact frame.
-        if(delta>(fixed?.92:.15)&&!(fixed&&this.recorded.has('object'+index)))break
+        if(delta>(fixed?.92:.15)&&!(fixed&&this.recorded.has(keepsake(index))))break
         this.cut.nextCue++
         if (delta<-.065) continue
         this.recallObject(index,torn,Math.max(now,at))
@@ -909,12 +921,12 @@ export class Sound {
   }
 
   effect(name: 'stitch'|'save'|'death'|'confirm', index: number) {
-    if (name==='stitch' && this.prologue?.number===13 && index!==13) return
-    index = Math.max(0,Math.min(13,index|0))
+    if (name==='stitch' && this.prologue?.number===13 && index!==14) return
+    index = Math.max(0,Math.min(14,index|0))
     if (name==='death') this.lost.add(index)
     if (!this.ctx || this.paused || this.ctx.state!=='running') return
     const volume = {stitch:.21, save:.29, death:.39, confirm:.13}[name]
-    this.oneShot(name,index,this.ctx.currentTime,volume,name==='stitch' ? (index-6.5)/12 : 0)
+    this.oneShot(name,index,this.ctx.currentTime,volume,name==='stitch' ? (index-7)/13 : 0)
     if (name==='death') this.oneShot('echo',index,this.ctx.currentTime+.34,.23,index%2 ? .52 : -.52)
   }
 

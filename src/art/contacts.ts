@@ -4,6 +4,7 @@ import type {WorldState} from '../world'
 import type {Gloves} from './gloves'
 import {DrownedGrip} from './drownedGrip'
 import {approach} from './attack'
+import {LastPane,SunkenHand} from './lastPane'
 import {JawsLid} from './jawsLid'
 
 const {PI,sin,cos,min,max,exp,abs}=Math
@@ -11,12 +12,16 @@ const {PI,sin,cos,min,max,exp,abs}=Math
  * All movements use the same local clock as the scored contact. */
 export class Contacts extends Ink{
   private readonly aperture:JawsLid
+  private readonly pane:LastPane
+  private readonly opposite:SunkenHand
   private readonly grasp:DrownedGrip
   constructor(noise:DataTexture){
     super(pigment(noise,'INK'),42500)
     this.aperture=new JawsLid(noise)
     this.grasp=new DrownedGrip(noise)
-    this.add(this.aperture,this.grasp)
+    this.pane=new LastPane(noise)
+    this.opposite=new SunkenHand(noise)
+    this.add(this.aperture,this.grasp,this.pane,this.opposite)
   }
   private ring(x:number,y:number,z:number,r:number,h:number,w:number,col:number,tilt=0){
     const sample=(a:number):P=>[x+r*cos(a),y+h*sin(a)+tilt*cos(a),z+.009*sin(a)]
@@ -112,8 +117,8 @@ export class Contacts extends Ink{
       this.tube(p,plus(p,[r,.004+min(t*.085,i<8?.065:.011),.004]),r,i<8?.91:rand()*.51+.22,.0012,4)
     }
   }
-  private claws(t:number,gloves:Gloves,reduced:boolean){
-    this.grasp.draw(t,gloves.cuffs,reduced)
+  private claws(t:number,gloves:Gloves,reduced:boolean,helping:boolean){
+    this.grasp.draw(t,gloves.cuffs,reduced,helping)
     const rand=rng(1134)
     for(let i=0;i<(reduced?37:147);i++){
       const age=t+.063-rand()*.23
@@ -135,10 +140,12 @@ export class Contacts extends Ink{
       const {u,reach}=approach(e)
       if(e.kind==='eye')this.grille(u,reach,s.reduced)
       if(e.kind==='fall')this.beam(u,reach)
-      if(e.kind==='double')this.claws(u,gloves,s.reduced)
+      if(e.kind==='double')this.claws(u,gloves,s.reduced,e.almaAlive===true)
     }
     this.aperture.draw(this,s,aspect)
+    this.opposite.draw(s)
+    this.pane.draw(s,aspect)
     this.finish()
-    this.visible=this.aperture.visible||this.grasp.visible||this.geometry.drawRange.count>0
+    this.visible=this.pane.visible||this.opposite.visible||this.aperture.visible||this.grasp.visible||this.geometry.drawRange.count>0
   }
 }

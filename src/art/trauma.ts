@@ -1,0 +1,145 @@
+import {
+  Color, DynamicDrawUsage, InstancedMesh, Matrix4, Quaternion,
+  ShaderMaterial, SphereGeometry, Vector3, type Vector4
+} from 'three'
+import {part,signature} from './castScore'
+import type {Player} from './castMotion'
+
+const {sin,cos,min,max,sqrt}=Math
+const fall=9.81
+const up=new Vector3(0,1,0)
+const bursts=14, count=18
+const clamp=(x:number)=>max(0,min(1,x))
+const unit=(i:number)=>{const a=sin(i*137.174+9.32)*7314.372;return a-Math.floor(a)}
+const drops=Array.from({length:bursts*count},(_,i)=>[unit(i),unit(i+316),unit(i+22),unit(i+63),unit(i+108)])
+// Each group is ejected during the contraction that follows the blow.
+// Secondary pulses are weaker and break into beads closer to the body.
+const times=[0,.014,.026,.043,.061,.084,.114,.163,.246,.274,.32,.412,.631,.847]
+
+export function injury(id:string){
+  const kind=part(id)[6],direction=signature(id,2)>.5?1:-1
+  const neck=kind==='hang'||kind==='snap'||['V007','V026','V044','V066','V087','V100'].includes(id)
+  const breath=!neck&&['choke','drown','freeze','wind','echo','burn'].includes(kind)
+  const crush=kind==='slam'||kind==='flatten'||kind==='drop'||kind==='bite'
+  const joint=neck?'cervical':breath?'head':'ribcage'
+  const y=neck?1.515:breath?1.607:crush?1.375:1.324
+  const x=breath?.012*direction:neck?.042*direction:crush?.082*direction:.057
+  const z=neck?.056:breath?.118:.157
+  const pressure=neck?1.13:crush?1:breath?.61:.82
+  const spread=kind==='drown'?.27:crush?.71:.43
+  return {x,y,z,joint,pressure,direction,spread,breath,neck}
+}
+
+/** World space from the instant each pulse detaches. The point on the skin
+ * follows the articulated joint, the detached blood no longer follows it.
+ * A single instanced draw handles filaments, ballistic beads and wet spots. */
+export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
+  private actorId=''
+  private clock=-1
+  private active=0
+  private spec=injury('V001')
+  private roots=times.map(()=>new Vector3())
+  private point=new Vector3()
+  private previous=new Vector3()
+  private pos=new Vector3()
+  private axis=new Vector3()
+  private q=new Quaternion()
+  private size=new Vector3()
+  private transform=new Matrix4()
+  private tint=new Color()
+  constructor(){
+    super(new SphereGeometry(1,8,6),new ShaderMaterial({
+      vertexShader:`
+        varying vec3 normalV,eye,ink;
+        void main(){
+          mat3 m=mat3(instanceMatrix);
+          vec3 n=normal/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
+          normalV=normalize(m*n);
+          vec4 p=modelMatrix*instanceMatrix*vec4(position,1.);
+          eye=cameraPosition-p.xyz;
+          ink=instanceColor;
+          gl_Position=projectionMatrix*viewMatrix*p;
+        }`,
+      fragmentShader:`
+        varying vec3 normalV,eye,ink;
+        void main(){
+          vec3 n=normalize(normalV),v=normalize(eye);
+          vec3 l=normalize(vec3(.48,.72,.44));
+          float gloss=pow(max(0.,dot(n,normalize(v+l))),32.);
+          float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
+          gl_FragColor=vec4(ink*(.44+.66*max(0.,dot(n,l)))+vec3(.44*gloss+.057*rim),1.);
+        }`
+    }),bursts*count)
+    this.name='Impatto_ematico'
+    // One representative bead for the hidden warm pass. Never draw
+    // the full uninitialised pool over the camera at the origin.
+    this.count=1
+    this.setMatrixAt(0,new Matrix4().makeTranslation(0,0,-18))
+    this.setColorAt(0,this.tint)
+    this.instanceMatrix.setUsage(DynamicDrawUsage)
+    this.instanceColor!.setUsage(DynamicDrawUsage)
+    this.frustumCulled=false
+    this.visible=false
+  }
+  reset(){
+    this.visible=false
+    this.clock=-1
+    this.active=0
+  }
+  draw(actor:Player,id:string,age:number,deck:number,reduced:boolean,site:Vector4){
+    if(id!==this.actorId||age<this.clock){
+      this.reset()
+      this.actorId=id
+      this.spec=injury(id)
+    }
+    const {x,y,z,joint,pressure,direction,spread,breath,neck}=this.spec
+    site.set(x,y,z,pressure)
+    if(age<0||reduced){this.reset();return}
+    const origin=actor.joints[joint]
+    this.point.set(x,y-(neck?1.466:breath?1.559:1.14),z-(neck?-.006:breath?.019:0))
+      .applyQuaternion(origin.q).add(origin.p).multiply(actor.frame.scale)
+      .applyQuaternion(actor.frame.quaternion).add(actor.frame.position)
+    while(this.active<times.length&&times[this.active]<=age){
+      const k=this.active++
+      const f=this.clock<0||age===this.clock?1:clamp((times[k]-this.clock)/(age-this.clock))
+      this.roots[k].lerpVectors(this.previous,this.point,f)
+    }
+    this.clock=age
+    this.previous.copy(this.point)
+    this.visible=true
+    let at=0
+    const yaw=actor.frame.rotation.y
+    const side=direction*(breath?.57:neck?.81:.91)
+    for(let k=0;k<this.active;k++){
+      const dt=age-times[k],p=this.roots[k]
+      const power=pressure*(k<7?1-.07*k:k<9?.36:k<12?.57:.25)
+      for(let j=0;j<count;j++){
+        const [a,b,c,e,h]=drops[k*count+j]
+        const speed=(1.34+2.35*a)*power
+        const theta=yaw+side+(b-.5)*spread*(j<7?.38:2.9)+.16*sin(1.7*k)
+        const vx=sin(theta)*speed,vz=cos(theta)*speed
+        const vy=power*((breath?-.21:neck?.67:.35)+(c-.5)*(j<7?.93:3.64))
+        const land=(vy+sqrt(vy*vy+2*fall*max(0,p.y-deck)))/fall
+        const t=min(dt,land),r=(.0033+.009*e*e)*(j<7?1.22:.75)
+        this.pos.set(p.x+t*vx,p.y+t*(vy-.5*fall*t),p.z+t*vz)
+        const fade=1-clamp((age-1.42-h*.36)*1.6)
+        if(fade<.003)continue
+        if(dt>=land){
+          const stain=r*(1+clamp((dt-land)*9)*(1.23+a*3.3))*fade
+          this.pos.y=deck+.006+h*.004
+          this.size.set(stain,.0024,stain*(1+.58*b))
+          this.q.identity()
+        }else{
+          const stretch=1+min(t*55,1)*(j<7?7.2:1.75)*max(0,1-1.9*t)*power
+          this.axis.set(vx,vy-fall*t,vz).normalize()
+          this.q.setFromUnitVectors(up,this.axis)
+          this.size.set(r*fade,r*stretch*fade,r*fade)
+        }
+        this.setMatrixAt(at,this.transform.compose(this.pos,this.q,this.size))
+        this.setColorAt(at++,this.tint.setRGB((dt<land?.23:.086)+.32*h/(1+dt*6),.0014,.0033))
+      }
+    }
+    this.count=at
+    this.instanceMatrix.needsUpdate=this.instanceColor!.needsUpdate=true
+  }
+}

@@ -6,10 +6,10 @@ import { people,resolve,type Verdict } from '../src/story.ts'
 import { performances,reactionFor,reactionPose } from '../src/reactions.ts'
 import { rescueVoice } from '../src/sound/rescue.ts'
 
-test('16.384 percorsi · 229.376 transizioni derivate dal verdetto',()=>{
+test('32.768 percorsi · 491.520 transizioni derivate dal verdetto',()=>{
   let count=0
   const states=new Set<number>()
-  for(let mask=0;mask<16384;mask++) {
+  for(let mask=0;mask<32768;mask++) {
     const history:Verdict[]=[]
     let deaths=0,cruelty=0,streak=0
     for(const [index,p] of people.entries()) {
@@ -30,11 +30,11 @@ test('16.384 percorsi · 229.376 transizioni derivate dal verdetto',()=>{
       count++
     }
   }
-  assert.equal(count,229376)
+  assert.equal(count,491520)
   assert.equal(states.size,28)
 })
 
-test('28 prestazioni, vincoli cinematici, doppio gesto, modalità ridotta e durata',()=>{
+test('30 prestazioni per formazione, 28 basi, vincoli cinematici, doppio gesto, modalità ridotta e durata',()=>{
   const keys=new Set<string>(), envelopes=new Set<string>(), fallback=new Set<string>()
   const signed=['asymmetry','pitch','roll','yaw','tremor']
   for(const [index,p] of people.entries()) for(const dead of [false,true]) {
@@ -75,8 +75,8 @@ test('28 prestazioni, vincoli cinematici, doppio gesto, modalità ridotta e dura
     assert.equal(reactionPose(r,3.5,false).amount,0)
   }
   assert.equal(keys.size,28)
-  assert.equal(envelopes.size,28)
-  assert.equal(fallback.size,28)
+  assert.equal(envelopes.size,30)
+  assert.equal(fallback.size,30)
   assert.equal(new Set(performances.map(x=>x.title)).size,28)
 })
 
@@ -89,5 +89,5 @@ test('ordine e memoria cambiano la recitazione, lasciando intatto il verdetto',(
   assert.equal(first.key,later.key)
   assert.notEqual(first.side,second.side)
   assert.notEqual(first.rate,later.rate)
-  assert.deepEqual(people.flatMap((p,i)=>p.pair?[i]:[]),[3,6,9,12,13])
+  assert.deepEqual(people.flatMap((p,i)=>p.pair?[i]:[]),[3,6,10,13,14])
 })

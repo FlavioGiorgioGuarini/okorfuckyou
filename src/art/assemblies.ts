@@ -93,7 +93,7 @@ export class Assemblies {
       this.throat.rotation.z+=blend*(roll-this.throat.rotation.z)
     }
     const age=s.shotAge??s.time
-    const swallow=s.phase==='ending'&&s.deaths===14?Math.max(0,1-Math.abs(age-13.35)*.91):0
+    const swallow=s.phase==='ending'&&s.deaths===15?Math.max(0,1-Math.abs(age-13.35)*.91):0
     const pull=s.reaction?.amount??0
     this.pulse.value.set(swallow,s.reduced?0:Math.sin(s.time*2.39)*.62+s.bass*.4,pull)
   }

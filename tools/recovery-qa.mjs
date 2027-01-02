@@ -3,10 +3,11 @@
 // modules, animation clock, renderer, WebGL loss and Web Audio remain real.
 import {createServer} from 'vite'
 import {chromium} from 'playwright'
-import {mkdir,readFile,writeFile} from 'node:fs/promises'
+import {mkdir,writeFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import assert from 'node:assert/strict'
 import {testHands} from './paths.mjs'
+import {activeRoster,checkPrompt,memory as readMemory} from './roster-qa.mjs'
 import {probe} from './cutscene-qa.mjs'
 
 // Optional, independent runs. Keep the existing pre-impact WebGL recovery
@@ -14,13 +15,12 @@ import {probe} from './cutscene-qa.mjs'
 const edge=process.argv.find(arg=>arg.startsWith('--s3='))?.slice(5)
 if(edge!==undefined)assert.ok(['contatto','uscita'].includes(edge),'Usa --s3=contatto o --s3=uscita')
 const quick=Boolean(edge)||process.argv.includes('--solo-assalto')
-const dir=resolve('test-results/140/'+(edge?'recovery-s3-'+edge:quick?'recovery-assalto':'recovery'))
+const dir=resolve('test-results/200/'+(edge?'recovery-s3-'+edge:quick?'recovery-assalto':'recovery'))
 const port=4629,base='http://127.0.0.1:'+port+'/okorfuckyou/'
 const viewport={width:704,height:396}
 // Boot now waits for all assets, their integrity checks, decode and shader
 // warm-up. Keep the much shorter interaction deadlines once ENTRA is ready.
 const bootTimeout=150000
-const people=JSON.parse(await readFile('src/people.json','utf8'))
 const report={begin:new Date().toISOString(),base,viewport,quick,preset:'Leggera',targetFPS:30,
   edge,
   webgl:'WebGL 2, loss via WEBGL_lose_context',platform:process.platform,
@@ -234,7 +234,7 @@ const snap=page=>page.evaluate(()=>({
   state:window.testClock?.state,audio:window.testClock?.currentTime,
   dimensions:[document.querySelector('#world').width,document.querySelector('#world').height],
   frames:window.recovery?.frames,permits:window.permits,events:window.recovery?.events,phases:window.recovery?.phases,
-  memory:localStorage.getItem('okorfuckyou.corse.v1')
+  memory:localStorage.getItem('okorfuckyou.corse.v2')
 }))
 const show=(page,hands)=>page.evaluate(list=>window.mode=list,hands)
 const phase=(page,expected,timeout=14000)=>page.waitForFunction(value=>document.body.dataset.phase===value,expected,{timeout})
@@ -439,8 +439,10 @@ async function pausePartial(page){
 }
 
 async function interruptedAttack(page){
+  const people=await activeRoster(page)
   for(const [index,p] of people.slice(0,3).entries()){
     await phase(page,'play')
+    await checkPrompt(page,p)
     await release(page)
     if(index===2)await page.evaluate(()=>window.recovery.pending=true)
     const vote=p.yesSaves?'no':'yes'
@@ -501,7 +503,7 @@ async function interruptedAttack(page){
   assert.equal(restored.memory,frozen.memory)
   assert.deepEqual(attacks.map(a=>a.cue),['impact:bite'])
   assert.match(restored.counter,/03 MORTI/)
-  assert.match(restored.chapter,/04 \/ 14/)
+  assert.match(restored.chapter,/04 \/ 15/)
   assert.equal(restored.workers,1)
   assert.equal(restored.tracks.filter(t=>t==='live').length,1)
   const post=restored.events.find(e=>e.name==='post-restore')
@@ -532,8 +534,10 @@ async function interruptedAttack(page){
 
 async function interruptedEdge(page){
   const inspect=()=>page.evaluate(()=>window.recovery.edge)
+  const people=await activeRoster(page)
   for(const [index,p] of people.slice(0,3).entries()){
     await phase(page,'play')
+    await checkPrompt(page,p)
     await release(page)
     const vote=p.yesSaves?'no':'yes'
     await show(page,p.pair?[vote,vote]:[vote,'open'])
@@ -542,6 +546,9 @@ async function interruptedEdge(page){
     assert.match(await page.textContent('#counter'),new RegExp('0'+(index+1)+' MORTI'))
   }
   const third=await snap(page)
+  const {draft}=await readMemory(page)
+  assert.equal(draft.answers.length,3)
+  assert.deepEqual(draft.ids,people.map(p=>p.id))
   await page.getByText('RIPROVA',{exact:true}).waitFor()
   await page.waitForFunction(()=>window.testClock.state==='suspended')
   const frozen=await snap(page),initial=await inspect()
@@ -583,7 +590,7 @@ async function interruptedEdge(page){
   assert.equal(locked.tracks.filter(t=>t==='live').length,1)
   assert.equal(locked.permits.length,frozen.permits.length+1)
   assert.equal(locked.memory,third.memory)
-  assert.match(locked.chapter,/04 \/ 14/)
+  assert.match(locked.chapter,/04 \/ 15/)
   assert.match(locked.counter,/03 MORTI/)
   await capture(page,'voto-trattenuto')
   await release(page)
@@ -645,7 +652,8 @@ async function actual(browser){
       await release(page)
       await hold(page,'menu')
       await show(page,['yes','no'])
-      await page.getByText('Gesti discordanti',{exact:true}).waitFor()
+      await page.locator('#hint').filter({hasText:/Gesti discordanti|Gesto incerto|Mani sovrapposte|separa le mani/}).waitFor()
+      console.log('Discordanza bloccata',await page.textContent('#hint'))
       await page.waitForTimeout(815)
       await show(page,[])
       await page.getByText('Mani fuori campo',{exact:true}).waitFor()

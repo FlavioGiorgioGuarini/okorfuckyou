@@ -1,6 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {DataTexture,Matrix4,type InstancedMesh} from 'three'
+import {roomAt,slotOf,atDoor} from '../src/art/route'
+import {activate,draw} from '../src/campaign'
 import {people,ledger,resolve} from '../src/story'
 import type {WorldState} from '../src/world'
 import {hospital,WardArchitecture,wardAction,wardCamera} from '../src/art/wards'
@@ -26,8 +28,8 @@ test('quattordici reparti, 15 soglie condivise e 12 impianti continui da un lato
   for(const [i,w] of wards.entries()){
     assert.equal(w.id,i)
     assert.equal(w.yaw,0)
-    assert.equal(w.person,people[i].name)
-    assert.equal(w.name,people[i].place)
+    assert.equal(w.person,people[slotOf(i)].name)
+    assert.equal(w.name,people[slotOf(i)].place)
     assert.ok(w.connection&&w.live&&w.dead&&w.live!==w.dead)
     assert.equal(w.entry,i)
     assert.equal(w.exit,i+1)
@@ -66,24 +68,36 @@ test('quattordici reparti, 15 soglie condivise e 12 impianti continui da un lato
 })
 
 test('camera continua al passaggio, conseguenze conservate oltre le porte, nessun esito anticipato',()=>{
-  for(let i=0;i<13;i++)for(const dead of [true,false]){
-    assert.equal(wardAction(scene(i,'play',4),i).known,false)
-    const before=scene(i,'result',3.5,dead)
-    const after={...before,stage:i+1,phase:'play' as const,shotAge:0}
-    const a=wardCamera(before),b=wardCamera(after)
-    near(a.y,b.y)
-    near(a.z,b.z)
-    assert.equal(wardAction(after,i).changed,dead?1:-1)
-    assert.equal(wardAction(after,i+1).known,false)
-    near(wardCamera({...after,shotAge:1}).z,wards[i+1].origin[2])
-  }
+  const positions=new Set<number>()
+  try{
+    for(let n=0n;n<100n&&positions.size<9;n++){
+      activate(draw(541,n))
+      positions.add(slotOf(14))
+      for(let i=0;i<14;i++)for(const dead of [true,false]){
+        const ward=people[i].wardId,next=people[i+1].wardId
+        assert.equal(wardAction(scene(i,'play',4),ward).known,false)
+        const before=scene(i,'result',3.5,dead)
+        const after={...before,stage:i+1,phase:'play' as const,shotAge:0}
+        const a=wardCamera(before),b=wardCamera(after)
+        near(a.y,b.y)
+        near(a.z,b.z)
+        assert.equal(wardAction(after,ward).changed,dead?1:-1)
+        assert.equal(wardAction(after,next).known,false)
+        assert.equal(servicePose(after).index,i+1)
+        const k=roomAt(i+1)
+        const z=atDoor(i+1)?(wards[k].origin[2]+wards[k+1].origin[2])*.5:wards[k].origin[2]
+        near(wardCamera({...after,shotAge:1}).z,z)
+      }
+    }
+    assert.equal(positions.size,9)
+  }finally{activate(draw(0,0n))}
 })
 
 test('i 28 esiti modificano volumi o materiali 3D del mondo anche senza scritte',()=>{
   const g=new WardArchitecture(new DataTexture()),rail=new RailTravel()
   const shots=new Set<string>()
   for(const w of wards)for(const dead of [true,false]){
-    const s=scene(w.id,'result',1.9,dead)
+    const s=scene(slotOf(w.id),'result',1.9,dead)
     g.draw(s,roomPose(s),rail,servicePose(s))
     const shape=(g.children as InstancedMesh[]).map(mesh=>[
       mesh.instanceMatrix.array.slice(0,mesh.count*16),
@@ -98,10 +112,11 @@ test('volumi istanziati liberi lungo le quattro corsie e la corsa trasversale de
   const peak=[0,0,0]
   let poses=0,parts=0,track=Infinity,arm=Infinity
   const {abs,min,max,hypot}=Math
-  for(const w of wards)for(const dead of [false,true])for(const quality of [1,.62,.5]){
-    const s=scene(w.id,'play',0,false,quality)
+  for(const person of people)for(const dead of [false,true])for(const quality of [1,.62,.5]){
+    const w=wards[roomAt(person.slot)]
+    const s=scene(person.slot,'play',0,false,quality)
     for(let i=-26;i<=105;i++){
-      if(i===0)Object.assign(s,scene(w.id,'result',0,dead,quality))
+      if(i===0)Object.assign(s,scene(person.slot,'result',0,dead,quality))
       s.shotAge=(i<0?i+26:i)/30
       s.time=w.id+s.shotAge
       const pose=roomPose(s),p=servicePose(s)
@@ -133,7 +148,7 @@ test('volumi istanziati liberi lungo le quattro corsie e la corsa trasversale de
               if(gap<.012)assert.fail(JSON.stringify({w:w.name,i,j,index,vertical,axle:l.x,gap,x,y,z}))
               track=min(track,gap)
             }
-            if(Math.sign(x)!==Math.sign(p.x))continue
+            if(atDoor(person.slot)||Math.sign(x)!==Math.sign(p.x))continue
             const beam=max(abs(z-p.z+.265)-.142-dz,abs(y-.145)-.158-dy,abs(x)-dx-right,3.469-abs(x)-dx)
             const shoe=max(abs(z-p.z+.24)-.31-dz,abs(y-.145)-.23-dy,max(left-abs(x),abs(x)-right)-.1406-dx)
             arm=min(arm,beam,shoe)
@@ -145,7 +160,7 @@ test('volumi istanziati liberi lungo le quattro corsie e la corsa trasversale de
   }
   g.release()
   t.diagnostic(JSON.stringify({poses,parts,peak,track,arm}))
-  assert.equal(poses,22176)
+  assert.equal(poses,23760)
 })
 test('D02 poggia sulla piastra. Innesto circolare del filtro e lume libero fino al gomito',()=>{
   const noise=new DataTexture(),g=new WardArchitecture(noise),rail=new RailTravel()

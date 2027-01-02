@@ -6,10 +6,10 @@ import {recallFrame,recallTime} from '../src/sound/recall.ts'
 
 function rehearsal(mask:number,available=14){
   const sound=new Sound()
-  const history=Array.from({length:14},(_,index)=>({index,answer:'no' as const,dead:!!(mask&(1<<index))}))
+  const history=Array.from({length:15},(_,index)=>({index,answer:'no' as const,dead:!!(mask&(1<<index))}))
   const lost=history.filter(p=>p.dead).map(p=>p.index)
   const frame=plan(history,'freeze',false).queue.find(c=>c.event?.final)!.event!
-  const track=mask===0?16:mask===16383?18:17
+  const track=mask===0?16:mask===32767?18:17
   const onsets:{name:string,i:number,at:number}[]=[]
   const cancelled:string[]=[]
   const ctx={
@@ -39,16 +39,16 @@ function rehearsal(mask:number,available=14){
 }
 
 test('Primo disegno oltre la prima sillaba · tutti i ricordi restano sul campione del finale',()=>{
-  for(const mask of [5461,0,16383,8195]){
+  for(const mask of [5461,0,16383,32767,8195]){
     const {ctx,start,sound,frame,track,lost,onsets}=rehearsal(mask)
     // The slow compositor returns only 240 ms AFTER contact.
     ctx.currentTime=start+.24
     sound.eventTime(frame.kind,frame.impact+.24)
     sound.play(track)
     sound.cinematic(0,lost)
-    assert.equal(onsets.length,14)
+    assert.equal(onsets.length,15)
     sound.cinematic(.24,lost)
-    assert.equal(onsets.length,14)
+    assert.equal(onsets.length,15)
     for(const [i,row] of onsets.entries()){
       assert.equal(row.name,lost.includes(i)?'echo':'save')
       assert.equal(row.i,i)
@@ -69,22 +69,22 @@ test('Un caricamento parziale rinvia solo i campioni mancanti. Pausa e ripresa n
     ctx.currentTime=start+i/30
     sound.cinematic(i/30,lost)
   }
-  assert.equal(onsets.length,14)
+  assert.equal(onsets.length,15)
   for(const [i,row] of onsets.entries())assert.equal(row.at,start+recallTime(track,i))
 })
 
 test('Un salto durante la rincorsa ferma ogni oggetto prenotato e la musica finale',()=>{
   const {sound,track,lost,onsets,cancelled}=rehearsal(5461)
-  assert.equal(onsets.length,14)
+  assert.equal(onsets.length,15)
   sound.skipCut()
   assert.deepEqual(cancelled,['loop:'+track,...onsets.map(row=>'foley:'+row.name+':'+row.i)])
   sound.cinematic(1,lost)
-  assert.equal(onsets.length,14)
+  assert.equal(onsets.length,15)
 })
 
 test('Un fotogramma lento può attraversare la scheda e il suo primo nome insieme',()=>{
   const ready=recallFrame(16,5.988,.073,0,3)
-  assert.deepEqual(ready,{card:1,from:4,to:7,next:4})
+  assert.deepEqual(ready,{card:1,from:4,to:8,next:4})
   // A shorter estimate on the timer callback cannot undo the prediction.
   assert.deepEqual(recallFrame(16,5.99,.001,ready.card,ready.next),ready)
   assert.equal(recallFrame(18,.045,.066,0,-1).next,0)
@@ -103,6 +103,6 @@ test('Nomi in ordine anche con tempi di presentazione irregolari a cavallo dei s
       card=frame.card
       shown=frame.next
     }
-    assert.deepEqual(names,Array.from({length:14},(_,i)=>i))
+    assert.deepEqual(names,Array.from({length:15},(_,i)=>i))
   }
 })
