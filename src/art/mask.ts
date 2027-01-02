@@ -1,3 +1,4 @@
+import {sceneAsset} from '../asset'
 import { Plane, Group, Quaternion, Vector3, type DataTexture } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { WorldState } from '../world'
@@ -49,7 +50,7 @@ export class Mask extends Group {
     const loader=new GLTFLoader()
     const levels=await Promise.allSettled([0,1,2].map(async lod=>{
       const [asset]=await Promise.all([
-        loader.loadAsync(import.meta.env.BASE_URL+'art/v3/volto-'+lod+'.glb'),this.jaws.ready
+        sceneAsset(loader,import.meta.env.BASE_URL+'art/v3/volto-'+lod+'.glb'),this.jaws.ready
       ])
       const rig=new FacialRig(asset.scene,this.closed?null:this.materials)
       if(this.closed){rig.release();return}
@@ -59,7 +60,7 @@ export class Mask extends Group {
     }))
     await this.materials.ready
     if(!this.closed&&!this.rigs.length)throw Error('Modello del volto non disponibile')
-    for(const level of levels)if(level.status==='rejected')console.warn('Livello del volto non disponibile',level.reason)
+    for(const level of levels)if(level.status==='rejected'&&!this.closed)throw level.reason
   }
 
   draw(s:WorldState){

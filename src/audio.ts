@@ -1,3 +1,4 @@
+import {assetBytes} from './asset'
 import { downbeat, LOOP_BEATS, markerPulse, score, secondsPerBeat } from './sound/timing'
 import { foley, type Cue } from './sound/foley'
 import { chainRate, restraintImpact } from './sound/restraint'
@@ -5,9 +6,9 @@ import { CutClock, recallTime } from './sound/recall'
 import { rescueRate, rescueVoice } from './sound/rescue'
 import { introduction, threshold, type CuePoint } from './sound/direction'
 import { reactionTiming, type Reaction } from './reactions'
-import { materials, materialPcm, prelude, scoreImpact, mixes, thirdTracks, resonanceRate, type Material, type Emission } from './sound/impact'
+import { materialPcm, prelude, scoreImpact, mixes, thirdTracks, resonanceRate, type Material, type Emission } from './sound/impact'
 import type { EventFrame, Kind } from './events'
-import { recordId } from './sound/impact'
+import { recordings, recordId } from './sound/impact'
 import { Carriage } from './sound/carriage'
 import type { RailMotion } from './art/rail'
 
@@ -22,11 +23,46 @@ type Transport = {
 const levelsOff = {kick:0, bass:0, high:0, beat:0}
 const file = (track: number, version: 1|2|3) => (import.meta.env?.BASE_URL ?? './') + 'sound/v'+version+'/' + String(track).padStart(2,'0') + '.flac'
 
+const bank=new Map<string,ArrayBuffer>()
+export async function preloadAudio(done:(count:number,total:number)=>void){
+  // v2 contains superseded performances. v3 begins with the active
+  // dialogue pairs, followed by the mixes (including all 14 keepsakes).
+  const unused=new Set(['draw','wheel','bearing','brake','linkA','linkB','linkC','bond','pin'])
+  const files=[
+    ...score.map((_,track)=>({version:1 as const,track})),
+    ...Array.from({length:28},(_,track)=>({version:3 as const,track})),
+    ...recordings.filter(name=>!unused.has(name)).map(name=>({version:3 as const,track:recordId(name)}))
+  ]
+  let next=0,loaded=0
+  async function lane(){
+    while(next<files.length){
+      const {track,version}=files[next++]
+      const path=file(track,version)
+      for(let attempt=0;!bank.has(path);attempt++){
+        try{
+          const bytes=await download(track,new AbortController(),version)
+          if(bytes.byteLength<42||new DataView(bytes).getUint32(0)!==0x664c6143)throw Error('FLAC')
+          bank.set(path,bytes)
+        }catch(e){
+          if(attempt>=retryAfter.length)throw Error('Audio non disponibile · '+path.split('/').slice(-2).join('/'),{cause:e})
+          await new Promise(resolve=>setTimeout(resolve,retryAfter[attempt]))
+        }
+      }
+      done(++loaded,files.length)
+    }
+  }
+  await Promise.all(Array.from({length:5},lane))
+}
+
 const retryAfter = [800, 2200]
 
 // Measure network inactivity, not total time. A slow stream that makes progress
 // keeps its original request and does not compete with its own retry.
 async function download(track: number, request: AbortController, version:1|2|3=1) {
+  // decodeAudioData detaches its input. Keep the compressed bank intact for retries and replay.
+  const source=bank.get(file(track,version))
+  if(source)return source.slice(0)
+  if(import.meta.env?.BASE_URL)return assetBytes(file(track,version),request.signal)
   let timeout: ReturnType<typeof setTimeout>
   const renew = () => {
     clearTimeout(timeout)
@@ -57,7 +93,6 @@ export class Sound {
   private scoreVolume?: GainNode
   private effects?: GainNode
   private notch?: BiquadFilterNode
-  private heating?: ReturnType<typeof setTimeout>
   private waiting?: {phase:'entry'|'play',cursor:number,cycle:number}
   private shot?: {key:string,kind:Kind,clock:CutClock,origin:number,sounding:boolean,booked:boolean}
   private seam?: {track:number,at:number,joined:boolean,omit:boolean,torn?:readonly number[]}
@@ -101,6 +136,50 @@ export class Sound {
   private nextVoice = 0
   private clock?: ReturnType<typeof setInterval>
 
+  private prepared?:Promise<void>
+
+  /** Decode into the same pools used by read() and prime(). This context
+   * has no hardware output and never starts rendering. A serial decode keeps
+   * only one disposable copy of a compressed file alive at a time. */
+  prepare():Promise<void>{
+    return this.prepared??=this.decodeEntry().catch(error=>{
+      this.prepared=undefined
+      throw error
+    })
+  }
+  private async decodeEntry(){
+    const decoder=new OfflineAudioContext(1,1,44100)
+    const revision=this.revision
+    const decode=async(track:number,version:1|3)=>{
+      const path=file(track,version)
+      try{
+        const bytes=bank.get(path)
+        if(!bytes)throw Error('FLAC assente')
+        // STREAMINFO. A partial response can still decode a short prefix.
+        const header=new DataView(bytes)
+        const format=header.getUint32(18)
+        const duration=header.getUint32(22)/(format>>>12)
+        const channels=1+((format>>>9)&7)
+        const clip=await decoder.decodeAudioData(bytes.slice(0))
+        if(revision!==this.revision)throw Error('Avvio interrotto')
+        if(!Number.isFinite(duration)||duration<=0||clip.numberOfChannels!==channels||
+          !clip.length||Math.abs(clip.duration-duration)>.005)throw Error('FLAC incompleto')
+        return clip
+      }catch(error){
+        throw Error('Audio non disponibile · '+path.split('/').slice(-2).join('/'),{cause:error})
+      }
+    }
+    for(const track of [0,1]){
+      if(!this.buffers.has(track))this.buffers.set(track,Promise.resolve(await decode(track,1)))
+    }
+    // A replay's prologue may call back any previous victim, including 14.
+    for(const name of ['needle','thread','jaw','airA','airB','airC','airD',
+      ...recordings.filter(name=>name.startsWith('object'))]){
+      if(!this.recorded.has(name))this.recorded.set(name,await decode(recordId(name),3))
+    }
+    this.foleyBuffer(decoder,'confirm',0)
+  }
+
   /** Safe for an autoplay attempt. Call again synchronously in the ENTRA handler. */
   async unlock() {
     if (!this.ctx) {
@@ -138,7 +217,8 @@ export class Sound {
       })
       this.bus.connect(ceiling).connect(this.trim).connect(this.fft).connect(ctx.destination)
       this.clock = setInterval(() => this.remember(), 66)
-      this.preheat(ctx)
+      // Give the camera and scene priority over attack-only samples.
+      this.prime('needle','thread','jaw','airA')
       ctx.addEventListener('statechange',()=>{
         // A system interruption may suspend only Web Audio. Explicit pauses
         // freeze the whole timeline and therefore keep the booked sources.
@@ -188,23 +268,6 @@ export class Sound {
     }
   }
 
-  /** Cache one short piece at a time between frames. The score, not this
-   * housekeeping timer, controls every audible start. */
-  private preheat(ctx:AudioContext){
-    if(typeof window==='undefined')return
-    this.prime('steam','glass','wheel','jointA','jointB','jointC','slip','washer','draw','bearing',
-      'linkA','linkB','linkC','pullA','pullB','bond','pin','brake','airA','airB','airC','airD')
-    // Warm up the emergency transients only while their recordings are
-    // unavailable. Do not generate the old 70 synthetic Foley buffers.
-    const jobs=materials.map(name=>()=>this.recorded.has(name)||this.material(ctx,name))
-    const tick=()=>{
-      if(this.ctx!==ctx||!jobs.length)return
-      if(!this.paused)jobs.shift()!()
-      this.heating=setTimeout(tick,this.paused?260:85)
-    }
-    this.heating=setTimeout(tick,42)
-  }
-
   private material(ctx:AudioContext,name:Material){
     let b=this.sfx.get(name)
     if(!b){
@@ -241,7 +304,8 @@ export class Sound {
   rail(motion:RailMotion){
     const ctx=this.ctx
     if(!ctx||ctx.state!=='running'||this.paused||!this.effects)return
-    this.carriage.update(motion,ctx,this.effects,this.recorded,c=>this.soundAt(c,ctx.currentTime,false),this.reduced)
+    const now=ctx.currentTime
+    this.carriage.update(motion,now,c=>this.soundAt(c,now,false),this.reduced)
   }
 
   private soundAt(c:Omit<Emission,'name'>&{name:string},origin:number,reduced:boolean){
@@ -459,15 +523,15 @@ export class Sound {
     this.deferred = undefined
     const revision = ++this.revision
     if (!this.ctx) return
-    if(track===1)this.prime('needle','thread','jaw','object0','crack','splice')
+    if(track===1)this.prime('needle','thread','jaw','object0','crack','splice','airB','airC','airD','breath')
     if(track>=2&&track<=15){
       this.prime('object'+(track-2),'crack','splice','thread')
       if(track<15)this.prime('object'+(track-1))
-      if(this.lost.size===2)this.prime('bite','breath')
+      if(this.lost.size===2)this.prime('bite','breath','jointA','jointB','jointC','slip','pullA','pullB')
       if(this.lost.size===5)this.prime('eye','blind')
       if(this.lost.size===8)this.prime('fall','drip')
       if(this.lost.size===11)this.prime('plate','washer','squeal')
-      if(track===15)this.prime('palms','double','reverse','steam','dive','suck','glass')
+      if(track===15)this.prime('palms','double','reverse','steam','dive','suck','glass','jointA','jointB','jointC','slip','pullA','pullB')
     }
     this.advance(this.ctx.currentTime)
     // Cancel a queued switch immediately, even if the new choice is slow to load.
@@ -592,7 +656,7 @@ export class Sound {
     source.start(at)
   }
 
-  private foleyBuffer(ctx:AudioContext,name:Cue,index:number){
+  private foleyBuffer(ctx:BaseAudioContext,name:Cue,index:number){
     const key = name+index
     let buffer = this.sfx.get(key)
     if (!buffer) {
@@ -922,11 +986,11 @@ export class Sound {
   }
 
   dispose() {
+    this.prepared=undefined
     for(const request of this.loading.values())request.abort()
     this.loading.clear()
     this.pendingMixes.clear()
     this.recorded.clear()
-    clearTimeout(this.heating)
     clearInterval(this.clock)
     clearTimeout(this.retry)
     this.deferred = undefined

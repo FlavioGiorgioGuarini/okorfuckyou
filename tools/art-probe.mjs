@@ -70,7 +70,7 @@ try {
       window.world.aftermath.visible=window.world.prologue.visible=false
       const pixels = target.texture.type===1016 ? new Uint16Array(target.width*target.height*4) : new Uint8Array(target.width*target.height*4)
       return Array.from({length:15},(_,deaths)=>{
-        gloves.draw({phase:'play',hands,reduced:true,time:0,dt:5,deaths},near.right*2)
+        gloves.draw({phase:gesture?'play':'replay',hands,reduced:true,time:0,dt:5,deaths},near.right*2)
         renderer.setRenderTarget(target)
         renderer.clear()
         renderer.render(foreground,near)

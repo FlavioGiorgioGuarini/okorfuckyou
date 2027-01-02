@@ -3,15 +3,136 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="application-name" content="OK OR FUCK YOU · NIGHTMARE EDITION 1.3.0">
+  <meta name="application-name" content="OK OR FUCK YOU · NIGHTMARE EDITION 1.6.7">
   <meta name="theme-color" content="#070707">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; worker-src 'self'; script-src 'self' 'wasm-unsafe-eval'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>OK OR FUCK YOU — Nightmare Edition</title>
   <meta name="description" content="Corri sotto un ospedale allagato. Quattordici vite e due gesti. Un horror in prima persona giocabile con la webcam.">
+  <link rel="stylesheet" href="/src/admission.css">
   <link rel="icon" href="/mark.svg">
 </head>
 <body data-phase="entry">
+  <section id="admission" aria-label="Caricamento">
+    <div class="tile" aria-hidden="true"></div>
+    <div class="filmDust" aria-hidden="true"></div>
+    <div class="runningHead"><span>OK OR FUCK YOU</span><span>NIGHTMARE EDITION</span></div>
+    <div class="vialrig" aria-hidden="true">
+      <svg viewBox="0 0 360 820" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <linearGradient id="glassWall">
+            <stop stop-color="#000" stop-opacity=".9"/><stop offset=".045" stop-color="#191919" stop-opacity=".6"/>
+            <stop offset=".08" stop-color="#fff" stop-opacity=".63"/><stop offset=".12" stop-color="#272727" stop-opacity=".45"/>
+            <stop offset=".19" stop-color="#fff" stop-opacity=".2"/><stop offset=".4" stop-color="#aaa" stop-opacity=".09"/>
+            <stop offset=".76" stop-color="#333" stop-opacity=".17"/><stop offset=".83" stop-color="#fff" stop-opacity=".38"/>
+            <stop offset=".855" stop-color="#fff" stop-opacity=".08"/><stop offset=".92" stop-color="#000" stop-opacity=".7"/>
+            <stop offset=".96" stop-color="#fff" stop-opacity=".73"/><stop offset="1" stop-color="#000" stop-opacity=".9"/>
+          </linearGradient>
+          <linearGradient id="steel">
+            <stop stop-color="#050505"/><stop offset=".08" stop-color="#737373"/><stop offset=".13" stop-color="#151515"/>
+            <stop offset=".24" stop-color="#939393"/><stop offset=".3" stop-color="#fbfbfb"/><stop offset=".37" stop-color="#969696"/>
+            <stop offset=".67" stop-color="#292929"/><stop offset=".78" stop-color="#050505"/><stop offset=".87" stop-color="#686868"/>
+            <stop offset=".93" stop-color="#e1e1e1"/><stop offset="1" stop-color="#111"/>
+          </linearGradient>
+          <linearGradient id="venous">
+            <stop stop-color="#100000"/><stop offset=".09" stop-color="#510000"/><stop offset=".27" stop-color="#9f0003"/>
+            <stop offset=".55" stop-color="#840003"/><stop offset=".76" stop-color="#470000"/><stop offset=".92" stop-color="#260000"/>
+            <stop offset="1" stop-color="#850000"/>
+          </linearGradient>
+          <linearGradient id="clot" x2="0" y2="1">
+            <stop stop-color="#ff0800" stop-opacity=".62"/><stop offset=".08" stop-color="#b50005" stop-opacity=".1"/>
+            <stop offset=".36" stop-color="#240000" stop-opacity=".35"/><stop offset=".90" stop-color="#0a0000" stop-opacity=".8"/>
+            <stop offset="1" stop-color="#800000" stop-opacity=".67"/>
+          </linearGradient>
+          <radialGradient id="pool"><stop stop-color="#070707"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+          <clipPath id="ampoule"><path d="M126 379H234V665Q234 721 180 721T126 665Z"/></clipPath>
+          <clipPath id="barrel"><rect x="142" y="-2" width="76" height="186"/></clipPath>
+          <path id="cylinder" d="M120 374H240V665C240 752 120 752 120 665Z"/>
+          <pattern id="graduations" width="36" height="40" patternUnits="userSpaceOnUse">
+            <path d="M0 1H32 M0 11H13 M0 21H21 M0 31H13" stroke="currentColor" stroke-width="1.5"/>
+          </pattern>
+          <pattern id="ribs" width="4" height="12" patternUnits="userSpaceOnUse">
+            <path stroke="#000" stroke-opacity=".6" stroke-width="2.2" d="M0 0V12"/>
+          </pattern>
+        </defs>
+        <ellipse cx="187" cy="742" rx="162" ry="16" fill="url(#pool)" opacity=".8"/>
+        <ellipse cx="180" cy="734" rx="61" ry="4" fill="url(#pool)"/>
+        <g transform="rotate(-8 180 334)">
+          <path d="M177 222H183V339H177Z" fill="url(#steel)"/>
+          <path d="M180 248V332" stroke="#800300" stroke-width="1.4"/>
+          <path d="M158 184H202L197 230L188 246H172L163 230Z" fill="url(#steel)" stroke="#151515"/>
+          <rect x="159" y="188" width="42" height="33" fill="url(#ribs)" opacity=".56"/>
+          <path fill="#290000" stroke="#852528" d="M170 181H190L184 230H177Z"/>
+          <rect x="137" y="-10" width="86" height="194" rx="5" fill="#262626" opacity=".74"/>
+          <g clip-path="url(#barrel)">
+            <g id="piston">
+              <rect x="142" y="29" width="76" height="182" fill="url(#venous)"/>
+              <rect x="153" y="-176" width="54" height="182" fill="url(#steel)"/>
+              <rect x="141" y="-7" width="78" height="36" rx="5" fill="#171717"/>
+              <path d="M141 3H219M141 20H219" stroke="#020202" stroke-width="8"/>
+              <path d="M141 0H219M141 17H219" stroke="#888" stroke-width="1.3"/>
+            </g>
+          </g>
+          <rect x="138" y="-12" width="84" height="194" fill="url(#glassWall)" stroke="#333"/>
+          <path d="M154 0V178M158 0V178" stroke="#fff" opacity=".6" stroke-width="2"/>
+          <rect x="180" y="0" width="32" height="170" fill="url(#graduations)" color="#f0f0f0" transform="translate(-2)"/>
+          <rect x="136" y="178" width="88" height="9" rx="3" fill="url(#steel)" stroke="#111"/>
+        </g>
+        <g id="glassFallback">
+        <use href="#cylinder" fill="#c6c6c6" fill-opacity=".29" stroke="#202020" stroke-width="2"/>
+        <g clip-path="url(#ampoule)">
+          <rect x="125" y="383" width="110" height="347" fill="url(#glassWall)" opacity=".4"/>
+          <path fill="#100000" opacity=".84" d="M127 383H233V410Q217 401 212 424Q205 484 202 415Q184 396 169 429Q166 454 164 422Q150 399 127 438Z"/>
+          <path d="M180 376Q177 423 179 466T180 571L181 720" stroke="#780006" stroke-width="3" opacity=".9" fill="none"/>
+          <path d="M215 424Q208 467 218 510L218 596" stroke="#630009" stroke-width="1.4" fill="none" opacity=".65"/>
+          <g id="level" transform="translate(0 321)">
+            <path d="M122 391Q143 404 180 400T238 391V728H122Z" fill="url(#venous)"/>
+            <rect x="123" y="400" width="114" height="333" fill="url(#clot)"/>
+            <ellipse cx="180" cy="398" rx="54" ry="6.8" fill="#5a0000" stroke="#b10b0f" stroke-width="1.6"/>
+            <path d="M130 398Q137 404 174 404" stroke="#ff6254" stroke-width="1.5" fill="none"/>
+            <g fill="#480000" stroke="#ce2525">
+              <circle cx="191" cy="397" r="2"/><circle cx="197" cy="396" r="3.5"/>
+              <circle cx="211" cy="396" r="1.5"/><circle cx="161" cy="398" r="2.2"/>
+            </g>
+          </g>
+          <path d="M130 673Q143 745 225 692Q180 743 129 704Z" fill="#040404" opacity=".58"/>
+        </g>
+        <use href="#cylinder" fill="url(#glassWall)"/>
+        <path d="M129 385V663Q130 706 161 714M228 391V662Q227 701 206 709" fill="none" stroke="#fff" stroke-width="2" opacity=".68"/>
+        <path d="M141 401V653Q141 692 152 698" fill="none" stroke="#fff" stroke-width="6" opacity=".37"/>
+        <path d="M148 405V651M215 440V679" fill="none" stroke="#fff" stroke-width="1.5" opacity=".5"/>
+        <path d="M157 721Q183 732 209 718" fill="none" stroke="#eee" stroke-width="2.2"/>
+        <rect x="179" y="431" width="32" height="216" color="#f2f2ef" fill="url(#graduations)" opacity=".87"/>
+        <g font-size="12" font-family="monospace" fill="#fbfbfb" text-anchor="end">
+          <text x="174" y="445">5</text><text x="174" y="485">4</text><text x="174" y="525">3</text>
+          <text x="174" y="565">2</text><text x="174" y="605">1</text><text x="174" y="645">ml</text>
+        </g>
+        </g>
+        <ellipse cx="180" cy="381" rx="61" ry="12" fill="#090909" opacity=".84"/>
+        <rect x="111" y="325" rx="7" width="138" height="58" fill="url(#steel)" stroke="#111" stroke-width="2"/>
+        <rect x="111" y="333" width="138" height="40" fill="#000" opacity=".36"/>
+        <rect x="111" y="333" width="138" height="40" fill="url(#ribs)"/>
+        <ellipse cx="180" cy="325" rx="67" ry="7" fill="#242424" stroke="#aaa"/>
+        <ellipse cx="180" cy="325" rx="42" ry="4" fill="#090909"/>
+        <path d="M113 376H247M112 334H248" stroke="#040404" stroke-width="3"/>
+        <path d="M174 295L178.4 325H181.9L177.4 295Z" fill="url(#steel)"/>
+      </svg>
+    </div>
+    <div class="imprint" aria-hidden="true">
+      <svg viewBox="0 0 430 175"><use href="./mark.svg#emblem"/></svg>
+      <span>OK OR FUCK YOU</span>
+    </div>
+    <div class="record">
+      <div id="measure" role="progressbar" aria-label="Preparazione del gioco" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
+        <span id="units">0</span><span class="perCent">%</span>
+      </div>
+      <span id="procedure" role="status">Avvio del motore</span>
+      <p id="instruction">Preparazione dei file locali</p>
+      <button id="retry" type="button" hidden>Riprova</button>
+    </div>
+    <div class="runningFoot"><span>18+ &nbsp; Gore estremo, lampi e suoni intensi</span><span>Video locale · nessun invio</span></div>
+  </section>
+  <button type="button" id="expand" hidden>↗ Attiva schermo intero</button>
   <canvas id="world" aria-hidden="true"></canvas>
   <div id="grain"></div>
   <div id="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -45,7 +166,7 @@
   <div id="skip" hidden>Salta · apri i palmi, poi alza entrambi i medi<i></i></div>
   <aside id="graphics" role="status" hidden><strong>Grafica in pausa</strong><p>Attendi il ritorno dell’immagine. Poi riapri i palmi per continuare.</p></aside>
   <aside id="rotate" hidden><div class="phone"></div><strong>Ruota lo schermo</strong><p>Appoggia il dispositivo in orizzontale su un supporto. Tieni libere entrambe le mani.</p></aside>
-  <noscript>Per entrare devi attivare JavaScript.</noscript>
+  <noscript><style>#admission{display:none}</style>Per entrare devi attivare JavaScript.</noscript>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

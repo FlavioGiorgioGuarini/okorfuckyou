@@ -42,15 +42,19 @@ export function glovePose(hand:Hand|undefined,aspect:number,sign:number,t:number
   return rel.map(q=>plus([x,y,0],q,scale))
 }
 
-// Smooth render-space joints only. All joints share one coefficient so that
-// fingertips and knuckles move together and a fast gesture stays responsive.
+// Adaptive low-pass in render space only. The palm follows translation and
+// rotation as a unit. Relative movement can open the cutoff for one digit
+// without releasing sensor noise on four stationary fingertips.
 export function followGlove(previous:P[],target:P[],dt:number,tracked:boolean):P[] {
   if(previous.length!==target.length || !Number.isFinite(dt) || dt<=0 || dt>=.2) return target
   // A tracked palm and the idle pose can have opposite handedness in
   // projection. Align their finger order before blending, otherwise all
   // four fingers cross the centre of the palm during reacquisition.
-  const facing=(v:P[])=>cross(sub(v[5],v[17]),sub(v[9],v[0]))[2]
-  if(facing(previous)*facing(target)<0) {
+  const facing=(v:P[])=>cross(sub(v[5],v[17]),sub(v[9],v[0]))
+  const a=facing(previous),b=facing(target)
+  // When turning naturally through edge-on the palm retains its depth.
+  // Reflect only on a sudden reversal, never at the zero of the projection.
+  if(a[2]*b[2]<0 && a[0]*b[0]+a[1]*b[1]+a[2]*b[2]<0) {
     const source=tracked?previous:target
     const vertical=unit(sub(source[9],source[0]))
     const lateral=unit(cross(vertical,[0,0,1]))
@@ -61,22 +65,73 @@ export function followGlove(previous:P[],target:P[],dt:number,tracked:boolean):P
     if(tracked)previous=aligned
     else target=aligned
   }
-  let rate=15
-  if(tracked) {
-    let peak=0
-    for(let i=0;i<target.length;i++){
-      const a=previous[i], b=target[i]
-      const dx=a[0]-b[0], dy=a[1]-b[1], dz=a[2]-b[2]
-      peak=Math.max(peak,dx*dx+dy*dy+dz*dz)
-    }
-    const motion=clamp((Math.sqrt(peak)-.003)/.065)
-    // Recover a sudden pose change within one camera sample even on
-    // high-refresh displays. Small adjustments keep the same time constant.
-    const catchUp=72*Math.max(1,1/(60*dt))
-    rate=14+(catchUp-14)*motion*motion*(3-2*motion)
+  if(!tracked){
+    const weight=-Math.expm1(-dt*15)
+    return target.map((p,i)=>lerp(previous[i],p,weight))
   }
-  const weight=-Math.expm1(-dt*rate)
-  return target.map((p,i)=>lerp(previous[i],p,weight))
+  const error=(i:number)=>{
+    const a=previous[i], b=target[i]
+    const dx=a[0]-b[0], dy=a[1]-b[1], dz=a[2]-b[2]
+    return dx*dx+dy*dy+dz*dz
+  }
+  const fast=125*Math.max(1,1/(60*dt))
+  const weight=(peak:number)=>-Math.expm1(-dt*(14+(fast-14)*smooth((Math.sqrt(peak)-.0025)/.019)))
+  const palm=Math.max(error(0),error(1),error(5),error(9),error(13),error(17))
+  const base=weight(palm)
+  const result=[lerp(previous[0],target[0],base)]
+  for(let i=1;i<21;i+=4){
+    const flex=weight(Math.max(palm,error(i+1),error(i+2),error(i+3)))
+    for(let j=i;j<i+4;j++)result.push(lerp(previous[j],target[j],j===i?base:flex))
+  }
+  return result
+}
+
+type Slots=[Hand|undefined,Hand|undefined]
+function trackedPose(hand:Hand){
+  if(!validLandmarks(hand.points,hand.aspect))return false
+  for(let i=1;i<=20;i++){
+    const a=hand.points[i],b=hand.points[i%4===1?0:i-1]
+    // A duplicated joint has no direction. Don't feed a fallback bone
+    // vector to the live renderer as though it had been seen.
+    if((a.x-b.x)**2+(a.y-b.y)**2+(a.z-b.z)**2<1e-8)return false
+  }
+  return true
+}
+// The gesture gate owns screen order. The two meshes instead follow an
+// anatomical hand across the midline, even if the detector reorders input.
+export function gloveSlots(hands:Hand[],prior:Slots):Slots{
+  const [a,b]=hands.filter(trackedPose)
+  if(!a)return [undefined,undefined]
+  const distance=(h:Hand,k:Hand)=>{
+    let d=0
+    for(const i of [0,5,9,17]){
+      const p=h.points[i],q=k.points[i]
+      d+=(p.x-q.x)**2+((p.y-q.y)/(h.aspect??1))**2
+    }
+    return d*.25
+  }
+  const slot=(h:Hand)=>h.anatomy==='Left'?0:h.anatomy==='Right'?1:undefined
+  const x=slot(a),y=b?slot(b):undefined
+  if(!b||distance(a,b)<.00001){
+    const cost=(i:number)=>prior[i]?distance(a,prior[i]!):.04
+    const left=cost(0),right=cost(1)
+    const selected=x??(Math.abs(left-right)<.0005||Math.min(left,right)>.09?Number(a.side==='right'):Number(left>right))
+    return selected?[undefined,a]:[a,undefined]
+  }
+  if(x!==y)return (x===0||y===1)?[a,b]:[b,a]
+  const diff=(i:number)=>prior[i]?distance(a,prior[i]!)-distance(b,prior[i]!):0
+  const shift=diff(0)-diff(1)
+  return (Math.abs(shift)<.0005?a.side==='left':shift<0)?[a,b]:[b,a]
+}
+
+// Relative projected size from two rigid palm spans, independent of finger
+// extension. This is a visual scale estimate, not a metric depth reading.
+export function gloveScale(hand:Hand){
+  const d=(i:number,j:number)=>{
+    const a=hand.points[i],b=hand.points[j]
+    return Math.hypot(a.x-b.x,(a.y-b.y)/(hand.aspect??1),a.z-b.z)
+  }
+  return clamp(.65+1.5*(d(0,9)+d(5,17)),.81,1.21)
 }
 
 // Canonical glove lengths in viewport-height units, from thumb to little finger.
@@ -105,15 +160,17 @@ function pinch(chain:P[],root:number,goal:P) {
   }
 }
 
-export function rigGlove(p:P[],aspect:number):P[] {
+export function rigGlove(p:P[],aspect:number,palmSide?:number,mode:'free'|'fist'|'hook'='free'):P[] {
   const up=axisOf(sub(p[9],p[0]),[0,1,0])
   const normal=axisOf(cross(sub(p[5],p[17]),up),[0,0,1])
   const across=axisOf(cross(up,normal),[1,0,0])
-  const curl:P=normal[2]<0 ? [-normal[0],-normal[1],-normal[2]] : normal
+  const curl:P=(palmSide??normal[2])<0 ? [-normal[0],-normal[1],-normal[2]] : normal
   const q:P[]=[]
   q[9]=[...p[9]]
   q[0]=plus(q[9],up,-.147)
-  q[1]=plus(plus(q[0],across,.066),up,.046)
+  // Opposition moves the thumb base out of the flat metacarpal plane.
+  q[1]=mode==='fist'?plus(plus(plus(q[0],across,.073),up,.055),curl,.023)
+    :plus(plus(q[0],across,.066),up,.046)
   q[5]=plus(plus(q[9],across,.040),up,-.006)
   q[13]=plus(plus(q[9],across,-.039),up,-.012)
   q[17]=plus(plus(q[9],across,-.073),up,-.032)
@@ -141,16 +198,29 @@ export function rigGlove(p:P[],aspect:number):P[] {
     const d=sub(p[i+3],p[i])
     return d[0]*up[0]+d[1]*up[1]+d[2]*up[2]
   }
-  const flex=smooth((.075-Math.max(projected(5),projected(13),projected(17)))/.076)
+  const flex=mode==='fist'?1:smooth((.075-Math.max(projected(5),projected(13),projected(17)))/.076)
   if(flex>0){
-    for(const f of [1,3,4,0]){
+    // Let the middle finger fold with a fist. An outstretched middle
+    // finger keeps its live landmarks, even while the others are hidden.
+    const middle=mode==='hook'?0:mode==='fist'?1:flex*smooth((.075-projected(9))/.076)
+    const thumb=mode==='free'&&palmSide!==undefined?flex*smooth((.149-magnitude(sub(p[4],p[9])))/.048):flex
+    for(const f of [1,2,3,4,0]){
+      const amount=f===2?middle:f===0?thumb:flex
+      if(!amount)continue
       const root=1+4*f
+      const grip=mode==='fist'
+      // Each digit keeps its own measured flexion. The short fifth ray
+      // meets its web earlier than the index, middle and ring fingers.
+      const bend=grip?clamp((-.024-projected(root))*2.5,-.038,.038):0
+      const lift=grip?clamp((projected(1)-.1)*1.6,-.03,.024):0
+      const angles=!grip?[.64,2.35,3.68]:f===4?[.68,2.55,3.59]:[1.04,2.71,3.76]
       for(let j=0;j<3;j++){
         const i=root+j
-        const a=f ? [.64,2.35,3.68][j]+(f-1)*.012 : 0
+        const a=f ? angles[j]+bend+(f-1)*.012 : 0
         const aim=f ? plus(plus(plus([0,0,0],up,Math.cos(a)),curl,Math.sin(a)),across,(f-2)*.034)
+          :grip ? plus(plus(plus([0,0,0],across,[.37,-.5,-.94][j]),up,[.65,.68,.34][j]+lift),curl,[.82,.67,.39][j])
           : plus(plus(plus([0,0,0],across,[.31,-.26,-.88][j]),up,[.12,.51,.28][j]),curl,[1,1.05,.51][j])
-        const d=axisOf(lerp(unit(sub(q[i+1],q[i])),unit(aim),flex),unit(aim))
+        const d=axisOf(lerp(unit(sub(q[i+1],q[i])),unit(aim),amount),unit(aim))
         const offset=sub(plus(q[i],d,bones[f][j]),q[i+1])
         for(let k=i+1;k<=root+3;k++)q[k]=plus(q[k],offset)
       }
@@ -272,7 +342,8 @@ export function directedGlove(points:P[],dir:number,c:Shot):P[] {
   })
   // Solve the blended directions once more, then pin to the scripted wrist.
   // The return stroke can take the whole rig beyond the edge of the frame.
-  const solved=rigGlove(blended,2)
+  // The hooked middle finger has a prescribed contact with the lip.
+  const solved=rigGlove(blended,2,undefined,'hook')
   const shift=sub(blended[0],solved[0])
   return moveHand(points,solved.map(joint=>plus(joint,shift)),stage)
 }
@@ -377,8 +448,15 @@ export class Gloves extends Mesh<GloveSkin,ShaderMaterial> {
   private left:P[]=[]
   private right:P[]=[]
   private tracked=[false,false]
+  private slots:Slots=[undefined,undefined]
+  private built:P[][]=[[],[]]
+  private live=false
+  private aspect=0
+  private palmSides=[1,-1]
+  private fists=[false,false]
   constructor(noise:DataTexture){
     super(new GloveSkin(),pigment(noise,'GLOVE'))
+    this.material.uniforms.palmSides={value:this.palmSides}
     this.frustumCulled=false
     for(const dir of [-1,1])this.geometry.hand(glovePose(undefined,1.77,dir,0),dir)
     this.geometry.end()
@@ -387,25 +465,73 @@ export class Gloves extends Mesh<GloveSkin,ShaderMaterial> {
     this.visible=s.phase!=='entry' && (s.phase!=='intro' || s.introId===10)
     if(!this.visible) {
       // Re-enter without the previous run's pose.
-      this.left.length=this.right.length=0
+      this.left=[];this.right=[]
+      this.live=false
       this.tracked.fill(false)
+      this.slots=[undefined,undefined]
       this.cuffs[0].fill(0);this.cuffs[1].fill(0)
       return
     }
     this.material.uniforms.gore.value=gloveMask(s.deaths)
+    const live=s.phase==='calibration'||s.phase==='menu'||s.phase==='play'
+    if(live!==this.live||this.aspect!==aspect||s.dt<=0||s.dt>=.2){
+      this.tracked.fill(false)
+      this.built=[[],[]]
+      this.slots=[undefined,undefined]
+      this.left=[];this.right=[]
+    }
+    this.live=live
+    this.aspect=aspect
+    if(live)this.slots=gloveSlots(s.hands,this.slots)
+    let visible=0
     this.geometry.begin()
     for(const dir of [-1,1]) {
       const first=dir<0
-      const hand=s.hands.find(h=>h.side===(first?'left':'right'))
-      const target=glovePose(hand,aspect,dir,s.reduced ? 0 : s.time)
-      const previous=first?this.left:this.right
       const i=first ? 0 : 1
+      const hand=live?this.slots[i]:s.hands.find(h=>h.side===(first?'left':'right')&&validLandmarks(h.points,h.aspect))
+      const previous=first?this.left:this.right
+      // Only a current detection may draw a live glove. Reacquire directly
+      // at the measured pose, without travelling from the last known wrist.
+      if(live&&!hand){
+        this.tracked[i]=false
+        this.cuffs[i].fill(0)
+        this.built[i]=[]
+        if(first)this.left=[]
+        else this.right=[]
+        this.geometry.skipHand()
+        continue
+      }
+      visible|=1<<i
+      const target=glovePose(hand,aspect,dir,s.reduced||s.phase==='replay' ? 0 : s.time)
+      if(live&&hand){
+        const depth=(gloveScale(hand)-1)*.65
+        for(const p of target)p[2]+=depth
+      }
       const from=!hand&&this.tracked[i] ? rigGlove(previous,aspect) : previous
+      const points=live&&!this.tracked[i]?target:followGlove(from,target,s.dt,!!hand)
+      // Camera landmarks are mirrored, but MediaPipe handedness is from
+      // the unmirrored frame. Keep the anatomical side during a wrist roll.
+      const facing=Math.sign(cross(sub(target[5],target[17]),sub(target[9],target[0]))[2])||-dir
+      const side=hand?.face==='back'?-facing:hand?.face==='palm'?facing:
+        hand?.anatomy==='Right'?-1:hand?.anatomy==='Left'?1:
+        hand?.face==='edge'&&this.tracked[i]?this.palmSides[i]:-dir
+      const fist=live&&!!hand?.fist
+      const changedPose=this.palmSides[i]!==side||this.fists[i]!==fist
+      this.palmSides[i]=side
+      this.fists[i]=fist
       this.tracked[i]=!!hand
-      const points=followGlove(from,target,s.dt,!!hand)
       if(first) this.left=points
       else this.right=points
-      const displayed=rigGlove(points,aspect)
+      // Compare against the last *uploaded* pose. Slow movements accumulate
+      // and become visible even if each individual sample is subpixel.
+      const built=this.built[i]
+      if(live&&!changedPose&&built.length&&points.every((p,k)=>
+        Math.abs(built[k][0]-p[0])<.0005&&Math.abs(built[k][1]-p[1])<.0005&&Math.abs(built[k][2]-p[2])<.0005)){
+        this.geometry.skipHand()
+        continue
+      }
+      this.built[i]=points
+      const displayed=rigGlove(points,aspect,live?side:undefined,fist?'fist':'free')
       let rendered=cut ? directedGlove(displayed,dir,cut) : displayed
       if(cut?.live){
         const t=cut.t,lower=(1-smooth((t-1.11)/1.21))+smooth((t-4)/.87)*(1-smooth((t-8.28)/1.18))
@@ -447,10 +573,25 @@ export class Gloves extends Mesh<GloveSkin,ShaderMaterial> {
           }
         }
       }
+      // The foreground camera is orthographic. Size the whole glove about
+      // the palm after IK so wrist, skin thickness and bones scale together.
+      const pivot=rendered[9],scale=live?1+pivot[2]/.65:1
+      if(scale>1){
+        let dx=0,dy=0
+        const edge=aspect*.5-.045
+        for(const joint of rendered){
+          const x=pivot[0]+(joint[0]-pivot[0])*scale
+          const y=pivot[1]+(joint[1]-pivot[1])*scale
+          dx=clamp(x+dx,-edge,edge)-x
+          dy=clamp(y+dy,-.455,.455)-y
+        }
+        if(dx||dy)for(const joint of rendered){joint[0]+=dx;joint[1]+=dy}
+      }
       const wrist=this.cuffs[i]
-      wrist[0]=rendered[0][0];wrist[1]=rendered[0][1];wrist[2]=rendered[0][2]
-      this.geometry.hand(rendered,dir)
+      for(let j=0;j<3;j++)wrist[j]=pivot[j]+(rendered[0][j]-pivot[j])*scale
+      this.geometry.hand(rendered,dir,side,scale)
     }
-    this.geometry.end()
+    this.visible=visible!==0
+    this.geometry.end(visible)
   }
 }

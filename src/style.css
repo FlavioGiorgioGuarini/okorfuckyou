@@ -195,3 +195,6 @@ li{padding-left:.65em}
 [data-phase=scare] header,[data-phase=scare] #scene,[data-arrival=contact] :is(#scene,header,#skip){visibility:hidden}
 [data-arrival=memory] #scene{animation:recap .42s ease-out both}
 @keyframes recap {from{opacity:0}to{opacity:1}}
+
+.instrument{position:fixed;left:1vw;top:10vh;z-index:5;pointer-events:none;color:white;background:#060606dc;
+  padding:.8em;margin:0;font:clamp(9px,1.3vh,14px)/1.45 'IBM Plex Mono',monospace;text-transform:none;text-align:left}

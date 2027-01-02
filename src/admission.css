@@ -1,0 +1,43 @@
+/* Present before the WebGL bundle or fonts are available. */
+html{background:#070707;color:#f3f3ef}
+#admission{position:fixed;inset:0;z-index:6;overflow:hidden;background:#080808;
+  font:400 clamp(10px,1.58vmin,17px)/1.35 'IBM Plex Mono',monospace;color:#e3e1de}
+#admission[hidden],#expand[hidden]{display:none}
+.tile,.filmDust{position:absolute;inset:0;pointer-events:none}
+.tile{
+  background:
+  linear-gradient(90deg,transparent 98%,#0007 99%,#ccc4),
+  linear-gradient(transparent 98%,#0007 99%,#ccc4),
+  radial-gradient(ellipse at 50% 40%,#d1d1cb,#7b7b78 25%,#20201f 55%,#090909 72%);
+  background-position:center;background-size:14vh 14vh,14vh 14vh,100% 100%}
+.tile:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#050505 0%,#080808ed 16%,#080808c7 32%,#0a0a0a18 46%,#0a0a0a14 54%,#080808cf 65%,#060606f5 85%,#050505),
+  linear-gradient(0deg,#080808 0%,#0707072b 30%,transparent 71%,#000b)}
+.filmDust{background:repeating-linear-gradient(#0000 0 2px,#0002 2px 3px);opacity:.69}
+.runningHead,.runningFoot{position:absolute;left:4.7vw;right:4.7vw;display:flex;justify-content:space-between;align-items:center;font-size:.86em;gap:3vw}
+.runningHead{top:5.5vh;letter-spacing:.17em}
+.runningFoot{bottom:5vh;color:#c5c4bf;letter-spacing:.014em}
+.vialrig{position:absolute;inset:0;display:grid;place-items:start center;pointer-events:none}
+.vialrig svg{display:block;height:100%;position:absolute;top:0;width:100%;filter:drop-shadow(9px 5px 9px #0007)}
+.imprint,.record{position:absolute;top:50%;transform:translateY(-50%)}
+.imprint{left:5.7vw;width:31vw;text-align:center;font:400 5.41vw/1.1 Anton,Impact,'Arial Narrow',sans-serif;white-space:nowrap;letter-spacing:-.03em}
+.imprint svg{display:block;width:87%;margin:0 auto 1.38vw;filter:drop-shadow(0 3px 4px #000)}
+.imprint span{display:block}
+.record{left:65%;right:4%;display:flex;flex-direction:column;align-items:flex-start;gap:.77em}
+#measure{display:flex;align-items:baseline;line-height:1;font-family:Anton,Impact,sans-serif;font-size:min(11.9vw,22vh);letter-spacing:.01em;font-variant-numeric:tabular-nums}
+.perCent{font-size:.46em;padding-left:.085em}
+#procedure{font-size:1.04em;text-transform:uppercase;letter-spacing:.062em}
+#instruction{font-size:.92em;line-height:1.42;color:#b5b4b1;margin:0}
+#retry,#expand{font:inherit;background:#f3f3ef;color:#111;border:1px solid #000;padding:.67em .87em;cursor:pointer;min-height:44px}
+#expand{position:fixed;z-index:8;top:max(10vh,38px);right:max(4vw,16px)}
+#admission[data-camera=on] #measure{display:none}
+#admission[data-camera=on] #procedure{font:400 min(3.9vw,7.4vh)/1.1 Anton,Impact,sans-serif;letter-spacing:-.01em}
+@media (max-aspect-ratio:1/1){
+  .imprint{top:29%;left:3%;width:29vw;font-size:4.83vw}.imprint svg{width:98%}.runningFoot span+span{display:none}.record{left:7%;right:7%;top:auto;bottom:10vh;transform:none;align-items:center;text-align:center}
+  .vialrig{bottom:28%}.runningFoot{justify-content:center;text-align:center}
+  .runningHead{font-size:.79em;letter-spacing:.09em}#measure{font-size:10vh}
+  #admission[data-camera=on] #procedure{font-size:6.8vw}
+}
+@media(max-height:400px) and (orientation:landscape){
+ .runningHead,.runningFoot{font-size:8px}.record{left:64%;gap:.54em}
+ #procedure{font-size:.95em}#instruction{font-size:.84em}
+}

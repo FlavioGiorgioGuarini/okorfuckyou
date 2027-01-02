@@ -1,3 +1,4 @@
+import {assetBytes} from '../asset'
 import {
   BufferAttribute, DataTexture, DoubleSide, FrontSide, LinearFilter, LinearMipmapLinearFilter, type SkinnedMesh,
   MeshPhysicalMaterial, MeshStandardMaterial, RGBAFormat, Vector2, Vector4, Texture, NoColorSpace,
@@ -96,16 +97,30 @@ function skinResolution(){
   if(typeof window==='undefined')return 512
   return Math.min(window.innerWidth,window.innerHeight)<470||navigator.hardwareConcurrency<=4?512:navigator.maxTouchPoints>1?1024:2048
 }
+// The reflection has independent facial animation but identical immutable skin.
+// Decode one bitmap, upload it once, and retain it until both rigs release it.
+const skins=new Map<number,{texture:ReturnType<typeof loadSkin>,users:number}>()
 function dermis(size:number){
+  let entry=skins.get(size)
+  if(!entry)skins.set(size,entry={texture:loadSkin(size),users:0})
+  const shared=entry
+  shared.users++
+  let released=false
+  return {...shared.texture,dispose(){
+    if(released)return
+    released=true
+    if(!--shared.users){skins.delete(size);shared.texture.dispose()}
+  }}
+}
+function loadSkin(size:number){
   const legacy=new DataTexture(new Uint8Array([128,193,128,128]),1,1,RGBAFormat)
   legacy.needsUpdate=true
   const uniform:{value:Texture}={value:legacy}
   let closed=false
   const ready=(async()=>{
     if(typeof window==='undefined')return
-    const response=await fetch(import.meta.env.BASE_URL+(size===2048?'art/v5/':'art/v4/')+'derma-'+size+'.png')
-    if(!response.ok)throw Error('Mappa del volto non disponibile')
-    const image=await createImageBitmap(await response.blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'})
+    const bytes=await assetBytes(import.meta.env.BASE_URL+(size===2048?'art/v5/':'art/v4/')+'derma-'+size+'.png')
+    const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}),{premultiplyAlpha:'none',colorSpaceConversion:'none'})
     if(closed){image.close();return}
     const tex=new Texture(image)
     tex.flipY=false
@@ -115,7 +130,7 @@ function dermis(size:number){
     tex.minFilter=LinearMipmapLinearFilter
     tex.needsUpdate=true
     uniform.value=tex
-  })().catch(err=>console.warn('Volto con superficie di riserva',err))
+  })()
   return {uniform,ready,dispose(){
     closed=true
     if(uniform.value!==legacy){

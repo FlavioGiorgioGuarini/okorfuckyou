@@ -1,6 +1,8 @@
+import {articulation,type Anatomy,type Identity} from './articulation'
+
 export type Point = { x: number, y: number, z: number }
 export type Choice = 'yes' | 'no'
-export type Hand = {
+export type Hand = Anatomy & {
   points: Point[]
   /** Width / height of the actual inference frame. Unit-square for synthetic poses. */
   aspect?: number
@@ -32,14 +34,15 @@ function usable(hand: Hand) {
 }
 
 /** Raw, mirrored landmarks. No filtering, interpolation or cutscene data in this path. */
-export function cameraHands(landmarks: Point[][], width: number, height: number): Hand[] {
+export function cameraHands(landmarks: Point[][], width: number, height: number, labels?:Identity[][]): Hand[] {
   const aspect = width / height
   // Do not turn a malformed second detection into an apparent single-hand vote.
   if (!Number.isFinite(aspect) || width <= 0 || height <= 0 || landmarks.length > 2 ||
       !landmarks.every(points => validLandmarks(points, aspect))) return []
-  const hands = landmarks.map<Hand>(hand => {
+  const hands = landmarks.map<Hand>((hand,i) => {
     const points = hand.map(({x,y,z}) => ({ x: 1 - x, y, z }))
-    return { points, aspect, side: points[9].x < .5 ? 'left' : 'right', gesture: recognize(points, aspect) }
+    const detail=articulation(points,aspect,labels?.[i]?.[0])
+    return { ...detail, points, aspect, side: points[9].x < .5 ? 'left' : 'right', gesture: detail.fist?'none':recognize(points, aspect) }
   })
   // Screen side drives the mirrored gloves. Reject coincident or crossing detections.
   if (hands.length === 2) {
@@ -76,7 +79,8 @@ export function recognize(points: Point[], aspect = 1): Hand['gesture'] {
     // Pinch must leave an aperture between both proximal joints.
     if (d(4,8,0) < .29*scale && d(4,8) < .43*scale &&
         d(3,6,0) > .27*scale && d(6,8) > .17*scale && !index) return 'yes'
-    if (index && d(4,8,0) > .48*scale) return 'open'
+    if (index && (d(4,8,0) > .48*scale || d(4,8,0) > .37*scale && d(4,8)>.46*scale &&
+      d(5,8)>.91*(d(5,6)+d(6,7)+d(7,8)))) return 'open'
   }
   const folded = (tip: number) => d(0,tip) < d(0,tip-2) + .045*scale
     && p[tip].y > p[tip-2].y - .12*scale
@@ -165,6 +169,7 @@ export class Gate {
       if (this.hold('release'+signature,time,130) === 1) this.reset(false)
       return idle(this.locked ? cue : 'Pronto')
     }
+    if (hands.some(h=>h.fist)) return invalid('Pugno chiuso · riapri la mano')
     if (hands.some(h => h.gesture === 'none')) return invalid('Gesto incerto')
     const votes = hands.filter(h => h.gesture === 'yes' || h.gesture === 'no')
     if (votes.length === 2 && votes[0].gesture !== votes[1].gesture) return invalid('Gesti discordanti')

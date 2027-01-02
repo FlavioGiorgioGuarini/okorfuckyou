@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Gate, recognize, type Hand, type Point } from '../src/gesture'
+import { cameraHands, Gate, recognize, type Hand, type Point } from '../src/gesture'
 import { cameraError } from '../src/tracking'
 
 const pose = (gesture: Hand['gesture'], side: Hand['side'] = 'left'): Hand => {
@@ -223,4 +223,29 @@ test('un altro palmo non sblocca la scelta interrotta da una pausa',()=>{
   assert.equal(until(gate,[yes],1400,450).choice,undefined)
   until(gate,[left],1900,150)
   assert.equal(until(gate,[yes],2100,450).choice,'yes')
+})
+
+test('Palmo, dorso e pugno a entrambi i lati. Il pugno non vota e non sblocca un verdetto',()=>{
+  const front=pose('open'),closed=pose('no')
+  const base=closed.points[9]
+  closed.points[11]={...base}
+  closed.points[12]={...base,y:base.y+.08}
+  for(const name of ['Left','Right']){
+    const labels=[[{categoryName:name,score:.96}]]
+    const [open]=cameraHands([front.points],1,1,labels)
+    const [back]=cameraHands([front.points.map(p=>({...p,x:.52-p.x}))],1,1,labels)
+    assert.equal(open.gesture,'open')
+    assert.equal(back.gesture,'open')
+    assert.equal(open.face,name==='Left'?'palm':'back')
+    assert.notEqual(open.face,back.face)
+    const [fist]=cameraHands([closed.points],1,1,labels)
+    assert.equal(fist.fist,true)
+    assert.equal(fist.gesture,'none')
+    const gate=new Gate()
+    assert.equal(until(gate,[fist],0,900).choice,undefined)
+    assert.equal(until(gate,[open],1000,900).choice,undefined)
+    assert.equal(until(gate,[no],2000,450).choice,'no')
+    assert.equal(until(gate,[fist],2600,900).choice,undefined)
+    assert.equal(until(gate,[no],3600,900).choice,undefined)
+  }
 })

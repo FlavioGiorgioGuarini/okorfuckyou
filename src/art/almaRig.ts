@@ -1,3 +1,4 @@
+import {sceneAsset,textureAsset} from '../asset'
 import {
  AmbientLight,DirectionalLight,Group,Mesh,MeshStandardMaterial,
  ShaderMaterial,TextureLoader,Texture,Vector3,Vector4,Matrix3,BufferAttribute,SphereGeometry,type Object3D,type SkinnedMesh
@@ -256,8 +257,8 @@ export class AlmaRig extends Group{
   private async load(){
     const base=import.meta.env.BASE_URL+'art/alma/'
     const [gltf,tex]=await Promise.all([
-      new GLTFLoader().loadAsync(import.meta.env.BASE_URL+'art/v7/alma.glb'),
-      new TextureLoader().loadAsync(base+'alma-derma.webp')
+      sceneAsset(new GLTFLoader(),import.meta.env.BASE_URL+'art/v7/alma.glb'),
+      textureAsset(new TextureLoader(),base+'alma-derma.webp')
     ])
     if(this.disposed){
       tex.dispose()

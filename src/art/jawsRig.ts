@@ -1,3 +1,4 @@
+import {sceneAsset} from '../asset'
 import {
   Euler, Group, Plane, Quaternion, SkinnedMesh, Vector3, type PerspectiveCamera,
 } from 'three'
@@ -61,7 +62,7 @@ export class Jaws extends Group{
     this.visible=false
     if(reflected)this.wet.clippingPlanes=[new Plane(new Vector3(0,1,0),3.72)]
     users++
-    source??=asset??new GLTFLoader().loadAsync(import.meta.env.BASE_URL+'art/v5/jaws.glb').then(a=>a.scene)
+    source??=asset??sceneAsset(new GLTFLoader(),import.meta.env.BASE_URL+'art/v5/jaws.glb').then(a=>a.scene)
     this.ready=source.then(original=>{
       if(this.closed)return
       const root=clone(original) as Group

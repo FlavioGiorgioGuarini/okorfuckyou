@@ -64,6 +64,8 @@ export class World {
   private lighting:Lighting
   private limits:Limits
   private cinema=false
+  private automatic=false
+  private idleKey=''
   readonly supportsCinema:boolean
   private width = 0
   private height = 0
@@ -76,6 +78,7 @@ export class World {
   private modelsReady=false
   private invalidateTarget=()=>{
     this.primed=false
+    this.idleKey=''
     this.target.dispose()
   }
   private uniforms={
@@ -85,7 +88,7 @@ export class World {
     kick:{value:0},bass:{value:0},high:{value:0},time:{value:0},fade:{value:0},
   }
 
-  constructor(canvas:HTMLCanvasElement) {
+  constructor(canvas:HTMLCanvasElement,loaded?:()=>void) {
     this.canvas=canvas
     this.renderer = new WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'})
     const gl=this.renderer.getContext()
@@ -97,6 +100,7 @@ export class World {
     this.limits={side,pixels:(compact?88:256)*1024*1024/32}
     canvas.addEventListener('webglcontextlost',this.invalidateTarget)
     this.renderer.autoClear=false
+    this.renderer.info.autoReset=false
     this.renderer.localClippingEnabled=true
     this.renderer.setClearColor(0x000000,1)
     if(this.renderer.extensions.has('EXT_color_buffer_float'))this.target.texture.type=HalfFloatType
@@ -133,12 +137,13 @@ export class World {
     })
     this.post.add(new Mesh(new PlaneGeometry(2,2),material))
     this.resize()
-    this.ready=Promise.all([this.mask.ready,this.double.ready,this.alma.ready,this.cast.ready,this.assemblies.ready]).then(()=>{this.cast.derma(this.alma.dermis);this.modelsReady=true})
+    this.ready=Promise.all([this.mask.ready,this.double.ready,this.alma.ready,this.cast.ready,this.assemblies.ready].map(task=>task.then(()=>loaded?.()))).then(()=>{this.cast.derma(this.alma.dermis);this.modelsReady=true})
   }
 
   get motion(){return this.chains.motion}
 
-  film(enabled:boolean,grain=true){
+  film(enabled:boolean,grain=true,automatic=false){
+    this.automatic=automatic
     this.cinema=enabled
     this.canvas.ownerDocument.body.classList.toggle('cinema',enabled)
     this.uniforms.cinema.value=+enabled
@@ -150,8 +155,12 @@ export class World {
     this.width=Math.max(2,this.canvas.clientWidth||window.innerWidth)
     this.height=Math.max(2,this.canvas.clientHeight||window.innerHeight)
     const aspect=this.width/this.height
-    const [w,h]=raster(this.width,this.height,devicePixelRatio||1,this.scale,this.cinema,this.limits)
-    this.renderer.setSize(w,h,false)
+    // Retina is a display density, not a GPU benchmark. Keep the high-quality
+    // filter in Auto but reserve full native 4K rendering for explicit Cinema.
+    const cap=this.automatic?{side:Math.min(1920,this.limits.side),pixels:Math.min(1920*1080,this.limits.pixels)}:this.limits
+    const [w,h]=raster(this.width,this.height,devicePixelRatio||1,this.scale,this.cinema,cap)
+    if(this.canvas.width!==w||this.canvas.height!==h)this.renderer.setSize(w,h,false)
+    this.idleKey=''
     this.target.setSize(w,h)
     this.uniforms.resolution.value.set(w,h)
     this.close.aspect=aspect
@@ -163,20 +172,33 @@ export class World {
     this.near.updateProjectionMatrix()
   }
 
-  render(s:WorldState) {
+  render(s:WorldState,warm=false) {
+    // A held shot is still a live 3D scene. Reuse its transforms while
+    // tracking, and let the compositor keep the last frame when hands leave.
+    const fixed=s.phase==='entry'||s.phase==='calibration'||s.phase==='menu'
+    if(fixed)s={...s,time:0,shotAge:7,kick:0,bass:0,high:0,beat:0,reduced:true}
     const scale=clamp(s.quality,.5,1)
     if(Math.abs(scale-this.scale)>.009) {
       this.scale=scale
       this.resize()
     }
+    const key=fixed?s.phase+'/'+s.quality+'/'+s.deaths:''
+    if(key&&this.idleKey===key&&!warm){
+      if(!s.hands.length&&!this.gloves.visible)return false
+      this.gloves.draw(s,this.camera.aspect)
+      this.present(false)
+      return true
+    }
+    this.idleKey=key
     const calm=s.reduced?.12:1
     const running=s.phase==='play'||s.phase==='result'
     const step=s.time*(running?10.7:1.55)
     const cam=this.camera
     cam.updateProjectionMatrix()
     cam.position.set(Math.sin(step*.5)*.084*calm,Math.sin(step)*.061*calm,0)
+    if(running)cam.position.multiplyScalar(.18)
     cam.rotation.set(0,0,0)
-    cam.rotation.z=.008*Math.sin(step*.5)*calm
+    cam.rotation.z=running?0:.008*Math.sin(step*.5)*calm
     const zoom=s.phase==='intro'?Math.sin(Math.PI*s.progress):0
     const final=s.phase==='ending'?smooth(s.progress):s.phase==='replay'?1:0
     const poster=s.phase==='entry' && cam.aspect>=1.22
@@ -256,20 +278,32 @@ export class World {
     // The local water plane requires different shader programs on WebKit.
     // Warm their actual lit pass during calibration (and after a lost
     // context), in a single offscreen pixel discarded before presentation.
-    if(!this.primed&&this.modelsReady&&(s.phase==='calibration'||s.phase==='menu'||s.phase==='play')){
+    if(!this.primed&&this.modelsReady&&(warm||s.phase==='calibration'||s.phase==='menu'||s.phase==='play')){
       this.double.visible=true
       this.double.draw(s)
       this.double.position.set(0,0,-6)
       this.cast.draw(s,shot({...s,phase:'ending',deaths:0,progress:.28}),cam,this.tunnel.rail)
+      // Upload the service manifold and its three embedded maps in the same
+      // lit pass. Its first visible appearance is otherwise in ward two.
+      if(warm)this.assemblies.draw({...s,phase:'play',stage:1,dt:0})
       this.target.scissorTest=true
       this.target.scissor.set(0,0,1,1)
       renderer.setRenderTarget(this.target)
       renderer.clear()
       renderer.render(this.scene,this.camera)
+      if(warm)this.assemblies.draw(s)
       this.cast.draw(s,cut,cam,this.tunnel.rail)
       this.alma.draw({...s,phase:'ending',deaths:0,progress:.075},cam.aspect,this.gloves.cuffs)
       renderer.render(this.glass,this.close)
       this.alma.draw(s,cam.aspect,this.gloves.cuffs)
+      // Upload the articulated skin and its program before the first
+      // landmark arrives, with no synthetic gesture or visible glove.
+      if(warm){
+        this.gloves.draw({...s,phase:'replay',hands:[],dt:0},cam.aspect)
+        renderer.clearDepth()
+        renderer.render(this.foreground,this.near)
+        this.gloves.draw(s,cam.aspect)
+      }
       this.target.scissorTest=false
       this.double.visible=s.event?.kind==='double'||!!cut?.echo
       if(this.double.visible){
@@ -278,6 +312,20 @@ export class World {
       }
       this.primed=true
     }
+    this.present(hands)
+    return true
+  }
+
+  stats(){
+    const {render,memory,programs}=this.renderer.info
+    const heap=(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory
+    return {resolution:this.target.width+'×'+this.target.height,calls:render.calls,triangles:render.triangles,
+      heapMB:heap?Math.round(heap.usedJSHeapSize/1048576):null,programs:programs?.length,textures:memory.textures,geometries:memory.geometries}
+  }
+
+  private present(hands:boolean){
+    const renderer=this.renderer
+    renderer.info.reset()
     renderer.setRenderTarget(this.target)
     renderer.clear()
     renderer.render(this.scene,this.camera)
@@ -291,6 +339,36 @@ export class World {
     }
     renderer.setRenderTarget(null)
     renderer.render(this.post,this.quad)
+  }
+
+  async preparePrograms(){
+    // Three traverses invisible descendants too. Compile against the same
+    // lighting and render target as the subsequent real passes.
+    const r=this.renderer
+    const previous=r.getRenderTarget()
+    try{
+      r.setRenderTarget(this.target)
+      await r.compileAsync(this.scene,this.camera)
+      await r.compileAsync(this.glass,this.close)
+      await r.compileAsync(this.foreground,this.near)
+      r.setRenderTarget(null)
+      await r.compileAsync(this.post,this.quad)
+    }finally{r.setRenderTarget(previous)}
+  }
+
+  async finishFrame(){
+    const gl=this.renderer.getContext() as WebGL2RenderingContext
+    const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+    if(!fence)throw Error('GPU non disponibile')
+    try{
+      gl.flush()
+      for(;;){
+        const status=gl.clientWaitSync(fence,0,0)
+        if(gl.isContextLost()||status===gl.WAIT_FAILED)throw Error('GPU interrotta')
+        if(status!==gl.TIMEOUT_EXPIRED)break
+        await new Promise(resolve=>requestAnimationFrame(resolve))
+      }
+    }finally{if(!gl.isContextLost())gl.deleteSync(fence)}
   }
 
   dispose() {

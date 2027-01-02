@@ -1,3 +1,4 @@
+import {sceneAsset} from '../asset'
 import { Group, Mesh, MeshStandardMaterial, Texture, TextureLoader, Vector3 } from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import type {WorldState} from '../world'
@@ -29,7 +30,7 @@ export class Assemblies {
       parser.textureLoader=new TextureLoader(loader.manager)
       return {name:'OKOFY_embedded_maps'}
     })
-    const {scene}=await loader.loadAsync(import.meta.env.BASE_URL+'art/v6/'+file+'.glb')
+    const {scene}=await sceneAsset(loader,import.meta.env.BASE_URL+'art/v6/'+file+'.glb')
     scene.traverse(o=>{
       if(!(o instanceof Mesh))return
       const m=o.material as MeshStandardMaterial

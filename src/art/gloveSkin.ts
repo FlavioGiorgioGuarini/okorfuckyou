@@ -22,6 +22,23 @@ const courses=[
 ]
 const dim=(x:number)=>Math.exp(-x*x)
 
+// Circumferential cuff folds and palm relief are anchored to their
+// courses. They don't depend on the pose or the player's wrist size.
+const sections=[-.52,-.27,-.126,-.065,...courses.map(c=>c[0])].map(h=>
+  Array.from({length:44},(_,j)=>{
+    const u=(j<=21?j-10:32-j)/11
+    const flank=j===21||j===43
+    const f=flank?0:(j<21?1:-1)*Math.sqrt(1-Math.pow(Math.abs(u),2.65))
+    const roll=dim((h+.031)/.031)*(.005*Math.sin(4*u+32*h)+.0036*Math.sin(8*u-86*h))
+    const relief=.009*dim((u-.56)/.42)*dim((h-.056)/.042)+.005*dim((u+.61)/.36)*dim((h-.078)/.045)
+    const dip=.0035*dim((u+.09)/.34)*dim((h-.089)/.05)
+    // Four shallow extensor ridges fan out from the wrist toward the knuckles.
+    const span=.24+.76*clamp(h/.105)
+    const tendon=.003*dim((h-.078)/.058)*[-.74,-.24,.26,.74].reduce((v,k)=>
+      v+dim((u-k*span)/.119),0)
+    return {u,flank,f,roll,depth:relief-dip,tendon}
+  }))
+
 // One welded surface per hand. The palm opens into four loops sharing
 // three interdigital saddles, and a fifth loop along the thenar eminence.
 // Only position and the normals change. All material coordinates are bound
@@ -33,19 +50,22 @@ export class GloveSkin extends BufferGeometry {
   private base:number[]=[]
   private regions:number[]=[]
   private sealed=false
+  private changed=0
   constructor(){
     super()
     this.setAttribute('position',this.coords)
   }
-  begin(){this.cursor=0}
-  end(){
+  begin(){this.cursor=0;this.changed=0}
+  skipHand(){this.cursor+=this.coords.count/2}
+  end(visible=3){
     if(!this.sealed){
       this.setIndex(this.triangles)
       this.setDrawRange(0,this.triangles.length)
       this.coords=new BufferAttribute(this.coords.array.slice(0,this.cursor*3),3).setUsage(DynamicDrawUsage)
       this.setAttribute('position',this.coords)
+      this.setAttribute('normal',new BufferAttribute(new Float32Array(this.cursor*3),3).setUsage(DynamicDrawUsage))
       this.setAttribute('paint',new BufferAttribute(new Float32Array(this.base),2))
-      this.setAttribute('tailor',new BufferAttribute(new Float32Array(this.regions),3))
+      this.setAttribute('tailor',new BufferAttribute(new Float32Array(this.regions),4))
       const uv=new BufferAttribute(new Float32Array(this.cursor*2),2)
       const xyz=this.coords
       for(let i=0;i<this.cursor;i++)
@@ -55,13 +75,36 @@ export class GloveSkin extends BufferGeometry {
       this.triangles=[];this.base=[];this.regions=[]
     }
     if(this.cursor!==this.coords.count)throw Error('Topologia alterata nella posa del guanto')
-    this.coords.needsUpdate=true
-    this.computeVertexNormals()
+    const count=this.index!.count/2
+    this.setDrawRange(visible===2?count:0,visible===1||visible===2?count:count*2)
+    if(!this.changed)return
+    // Both halves are closed meshes with disjoint indices. Only accumulate
+    // area-weighted normals on the half that moved, in packed XYZ space.
+    const normal=this.getAttribute('normal')
+    const index=this.index!.array,pos=this.coords.array,n=normal.array
+    const first=this.changed===2?count:0,last=this.changed===1?count:count*2
+    const start=this.changed===2?n.length/2:0,end=this.changed===1?n.length/2:n.length
+    n.fill(0,start,end)
+    for(let i=first;i<last;i+=3){
+      const a=index[i]*3,b=index[i+1]*3,c=index[i+2]*3
+      const x=pos[c]-pos[b],y=pos[c+1]-pos[b+1],z=pos[c+2]-pos[b+2]
+      const u=pos[a]-pos[b],v=pos[a+1]-pos[b+1],w=pos[a+2]-pos[b+2]
+      const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u
+      n[a]+=nx;n[a+1]+=ny;n[a+2]+=nz
+      n[b]+=nx;n[b+1]+=ny;n[b+2]+=nz
+      n[c]+=nx;n[c+1]+=ny;n[c+2]+=nz
+    }
+    for(let i=start;i<end;i+=3){
+      const x=n[i],y=n[i+1],z=n[i+2]
+      const scale=1/(Math.sqrt(x*x+y*y+z*z)||1)
+      n[i]=x*scale;n[i+1]=y*scale;n[i+2]=z*scale
+    }
+    this.coords.needsUpdate=normal.needsUpdate=true
   }
   private v(pt:P,tone:number,stain:number,x=0,y=0,weight=0){
     if(!this.sealed){
       this.base.push(tone,stain)
-      this.regions.push(x,y,weight)
+      this.regions.push(x,y,weight,this.changed&2?1:0)
     }
     this.coords.setXYZ(this.cursor,...pt)
     return this.cursor++
@@ -81,7 +124,9 @@ export class GloveSkin extends BufferGeometry {
       this.triangles.push(base?b:a,base?a:b,center)
     }
   }
-  hand(p:P[],side:number){
+  hand(p:P[],side:number,palmSide=-side,scale=1){
+    const first=this.cursor
+    this.changed|=this.cursor?2:1
     const wrist=p[0],up=aim(sub(p[9],wrist),[0,1,0])
     const across=orthogonal(sub(p[5],p[17]),up),front=unit(cross(across,up))
     const elbow:P=[wrist[0]+side*.115,Math.min(-.79,wrist[1]-.34),-.063]
@@ -89,20 +134,16 @@ export class GloveSkin extends BufferGeometry {
     const size=clamp(Math.hypot(...sub(p[5],p[17]))/.115,.81,1.24)
     let last:number[]=[]
     const opening:number[][]=[]
+    let course=0
     const section=(center:P,axis:P,w:number,d:number,tone:number,h:number,slot=-1)=>{
       const loop:number[]=[],x=orthogonal(across,axis),z=cross(x,axis)
+      const shape=sections[course++]
       for(let j=0;j<44;j++){
         if((slot===1||slot===2)&&j>=20&&j<=22){loop.push(-1);continue}
-        const u=(j<=21?j-10:32-j)/11
-        const flank=j===21||j===43
-        const f=flank?0:(j<21?1:-1)*Math.sqrt(1-Math.pow(Math.abs(u),2.65))
-        const cuff=dim((h+.031)/.031)
-        const roll=cuff*(.005*Math.sin(4*u+32*h)+.0036*Math.sin(8*u-86*h))
+        const {u,flank,f,roll,depth,tendon}=shape[j]
         const seam=flank?.00078:0
-        const relief=.009*dim((u-.56)/.42)*dim((h-.056)/.042)+.005*dim((u+.61)/.36)*dim((h-.078)/.045)
-        const dip=.0035*dim((u+.09)/.34)*dim((h-.089)/.05)
-        const pt=plus(plus(plus(center,x,u*(w+seam)),z,f*(d+relief-dip)),axis,roll)
-        loop.push(this.v(pt,tone-(flank?.09:0),clamp(.05+.22*h/.1,.038,.27),u,h*10,Math.abs(f)))
+        const pt=plus(plus(plus(center,x,u*(w+seam)),z,f*(d+(f*palmSide<0?tendon:depth))),axis,roll)
+        loop.push(this.v(pt,tone-(flank?.09:0),clamp(.05+.22*h/.1,.038,.27),u,h*10,f))
       }
       this.join(last,loop,slot>0)
       if(!last.length)this.cap(loop,this.v(center,tone,.038),true)
@@ -122,8 +163,12 @@ export class GloveSkin extends BufferGeometry {
     }
     const [a,b,c,d]=opening
     const base=[d[20],d[19],c[19],b[19],a[19],a[20],a[21],a[22],a[23],b[23],c[23],d[23],d[22],d[21]]
-    const thumb=aim(sub(p[2],p[1]),across)
-    this.digit(base,p,1,.0225*size,unit(cross(thumb,front)),up,front,true)
+    // Transport the first ring around the thumb as its metacarpal leaves
+    // the palm plane. Without this roll the web twists across its own seam.
+    const thumb=aim(sub(p[2],p[1]),across),seam=unit(cross(thumb,front))
+    const roll=clamp(dot(sub(p[1],wrist),front)/.022,-1,1)
+    const thumbAxis=unit(plus(seam,cross(thumb,seam),-roll))
+    this.digit(base,p,1,.0225*size,thumbAxis,up,front,true)
 
     // The saddle curves down between each pair of proximal phalanges.
     const bones=[p[17],p[13],p[9],p[5]]
@@ -139,8 +184,8 @@ export class GloveSkin extends BufferGeometry {
       const z=lerp(center,plus(bones[digit],up,-.016),.1)
       const plane=plus(z,front,f*size*(.009+.0095*pad))
       const start:P=[this.coords.getX(last[j]),this.coords.getY(last[j]),this.coords.getZ(last[j])]
-      mid.push(this.v(plus(lerp(start,plane,.54),front,f*.003*pad),.973,.286,(k-10)/10,1.12,Math.abs(f)))
-      rim.push(this.v(plane,.866+.127*pad,.32,(k-10)/10,1.36,Math.abs(f)))
+      mid.push(this.v(plus(lerp(start,plane,.54),front,f*.003*pad),.973,.286,(k-10)/10,1.12,f))
+      rim.push(this.v(plane,.866+.127*pad,.32,(k-10)/10,1.36,f))
     }
     this.join(last,mid)
     this.join(mid,rim)
@@ -149,6 +194,14 @@ export class GloveSkin extends BufferGeometry {
     for(let i=0;i<4;i++){
       const loop=rim.slice(i*5,i*5+6).concat(bridge[i+1],rim.slice(37-i*5,43-i*5),bridge[i])
       this.digit(loop,p,17-i*4,[.0147,.0176,.0188,.0182][i]*size,across,up,front,false)
+    }
+    if(scale!==1){
+      const xyz=this.coords.array,[x,y,z]=p[9]
+      for(let i=first*3;i<this.cursor*3;i+=3){
+        xyz[i]=x+(xyz[i]-x)*scale
+        xyz[i+1]=y+(xyz[i+1]-y)*scale
+        xyz[i+2]=z+(xyz[i+2]-z)*scale
+      }
     }
   }
 

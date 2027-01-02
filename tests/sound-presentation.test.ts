@@ -167,3 +167,13 @@ test('Pacifist · coda grafica prima del contatto, mai sul contatto o su una GPU
   view.reset()
   assert.ok(!view.yieldToImpact(3500,.075))
 })
+
+test('Mani a 10 Hz e disegno fluido. La conferma non congela il 3D per 790 ms',()=>{
+  const view=new Presentation()
+  for(let i=1;i<=180;i++){
+    const now=i*1000/60
+    view.measure(now,now+4)
+    if(i%6===0)view.sample(now-98,now,true)
+    assert.equal(view.yieldToCamera(now+5),false)
+  }
+})

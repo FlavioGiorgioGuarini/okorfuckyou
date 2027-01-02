@@ -56,6 +56,7 @@ test('filtro visivo adattivo, nessuna mutazione dei landmark o interpolazione ne
   const shifted=(d:number):P[]=>original.map(([x,y,z])=>[x+d,y,z])
   const shift = (dx:number) => (followGlove(original,shifted(dx),1/60,true)[9][0]-original[9][0])/dx
   assert.ok(shift(.002)<.25)
+  assert.ok(shift(.03)>.70)
   assert.ok(shift(.10)>.65 && shift(.10)<1)
   const from=shifted(.05)
   const at30=followGlove(from,original,1/30,false)
@@ -64,6 +65,50 @@ test('filtro visivo adattivo, nessuna mutazione dei landmark o interpolazione ne
   assert.deepEqual(followGlove(from,original,0,true),original)
   assert.deepEqual(followGlove(from,original,1,true),original)
   assert.deepEqual(hand,saved)
+})
+
+test('filtro visivo del dito indipendente, risposta al primo fotogramma e tremolio a riposo',t=>{
+  const [hand]=cameraHands([source(4/3,1)],640,480)
+  const base=glovePose(hand,16/9,-1,0)
+  const target=structuredClone(base)
+  target[8][0]+=.06
+  target[12][0]+=.002
+  for(const hz of [30,60,120]){
+    let p=followGlove(base,target,1/hz,true)
+    const first=(p[8][0]-base[8][0])/.06
+    assert.ok(first>.85&&first<=1)
+    assert.ok((p[12][0]-base[12][0])/.002<.4)
+    assert.deepEqual(p[9],base[9])
+    let frames=1
+    while(frames<20&&p[8][0]-base[8][0]<.054){p=followGlove(p,target,1/hz,true);frames++}
+    assert.ok(frames/hz<=1/30)
+    p=base
+    let squared=0
+    for(let i=0;i<120;i++){
+      const sample=structuredClone(base)
+      sample[8][0]+=(i%2?.002:-.002)
+      p=followGlove(p,sample,1/hz,true)
+      squared+=(p[8][0]-base[8][0])**2
+    }
+    const rms=Math.sqrt(squared/120)/.002
+    assert.ok(rms<.26)
+    t.diagnostic(JSON.stringify({hz,first,framesTo90:frames,rmsRatio:rms}))
+  }
+})
+
+test('ogni dito può flettersi senza chiudere le altre quattro dita',()=>{
+  const [hand]=cameraHands([source(16/9,1)],1280,720)
+  const raw=glovePose(hand,16/9,-1,0)
+  const rest=rigGlove(raw,16/9,1)
+  for(const tip of [4,8,12,16,20]){
+    const bent=structuredClone(raw)
+    const [x,y,z]=bent[tip-2]
+    bent[tip-1]=[x,y+.01,z+.04]
+    bent[tip]=[x,y-.025,z+.06]
+    const rig=rigGlove(bent,16/9,1)
+    assert.ok(Math.hypot(...sub(rest[tip],rig[tip]))>.024)
+    for(const i of [4,8,12,16,20])if(i!==tip)assert.deepEqual(rest[i],rig[i])
+  }
 })
 
 test('il pollice vicino al bordo non taglia la punta del guanto',()=>{

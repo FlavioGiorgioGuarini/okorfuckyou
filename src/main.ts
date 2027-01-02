@@ -1,9 +1,11 @@
+import {diagnostic} from './diagnostics'
 import '@fontsource/anton/latin-400.css'
 import '@fontsource/ibm-plex-mono/latin-400.css'
 import './style.css'
 import {World,type WorldState} from './world'
 import {Gate,Tracker,type Hand,type Startup} from './tracking'
-import {Sound} from './audio'
+import {Sound,preloadAudio} from './audio'
+import {complete,interrupted,cameraStep} from './admission'
 import {FramePacer} from './pacing'
 import {Sequence, plan, type EventFrame} from './events'
 import {recallFrame,recallTime} from './sound/recall'
@@ -25,7 +27,7 @@ const display=new Presentation()
 let nextAlarm=-1,alarm:number|undefined
 let sequence:Sequence|undefined
 let current:EventFrame|undefined
-let entryStart=0,loaded=false,presented=false,unavailable=false,inputSince=0
+let entryStart=7,unavailable=false,inputSince=0
 function eventState(event:EventFrame|undefined){
   current=event&&event.reduced!==calm.checked?{...event,reduced:calm.checked}:event
   const body=document.body.dataset
@@ -67,7 +69,8 @@ let maxQuality=1
 preset.onchange=()=>{
   const cinema=preset.value==='cinema'
   maxQuality=cinema?1:Number(preset.value)
-  world?.film(cinema)
+  const automatic=preset.value==='1'&&world.supportsCinema&&!mobile
+  world.film(cinema||automatic,true,automatic)
   quality=maxQuality
   display.reset()
   pacer.reset()
@@ -87,8 +90,10 @@ const waiting:Record<Startup,string>={
 let startup:Startup|undefined
 const tracker=new Tracker(frame,failed,step=>{
   startup=step
+  cameraStep(step)
+  if(step==='stream')void expandAfterPermission()
   if(!paused&&phase==='calibration')meter(0,waiting[step])
-})
+},diagnostic?.sample)
 calm.checked=matchMedia('(prefers-reduced-motion: reduce)').matches
 const levels=['master','music','effects'].map(id=>el(id) as HTMLInputElement)
 function mix(){
@@ -97,7 +102,26 @@ function mix(){
 }
 for(const input of [...levels,calm])input.oninput=mix
 mix()
-if(!document.fullscreenEnabled||!document.documentElement.requestFullscreen)full.parentElement!.hidden=true
+const expand=el('expand') as HTMLButtonElement
+const supported=document.fullscreenEnabled&&!!document.documentElement.requestFullscreen
+if(!supported)full.parentElement!.hidden=true
+let wantsFull=false
+// A permission sheet may close an existing fullscreen. Request it only
+// once the browser has actually granted the video stream. When the original
+// activation has expired, keep the page usable and offer an explicit tap.
+async function expandAfterPermission(){
+  if(!wantsFull||!active||!supported||document.fullscreenElement)return
+  try{
+    if(navigator.userActivation&&!navigator.userActivation.isActive){expand.hidden=false;return}
+    await document.documentElement.requestFullscreen()
+    expand.hidden=true
+  }catch{expand.hidden=!active||!wantsFull}
+}
+expand.onclick=()=>void expandAfterPermission()
+document.addEventListener('fullscreenchange',()=>{
+  if(document.fullscreenElement)expand.hidden=true
+  else if(active&&wantsFull&&phase==='calibration')expand.hidden=false
+})
 
 function meter(value:number,text:string){
   bar.style.transform='scaleX('+Math.min(1,Math.max(0,value))+')'
@@ -119,6 +143,8 @@ function change(next:WorldState['phase'],restore=false){
   display.release()
   inputSince=performance.now()
   if(next==='entry')entryStart=7
+  if(next!=='calibration')cameraStep()
+  if(next!=='calibration'&&next!=='menu')expand.hidden=true
   phase=next;age=restore?resumeAge:next==='entry'?entryStart:0
   rawAge=restore?resumeRaw:age
   if(next!=='scare'&&next!=='ending')eventState(undefined)
@@ -213,7 +239,7 @@ function failed(reason:string){
     resume=phase;resumeAge=age;resumeRaw=rawAge
   }
   if(resume)sound.pause(true)
-  active=false;hands=[];tracker.stop();change('entry')
+  active=false;hands=[];tracker.stop(reason.startsWith('Webcam bloccata'));change('entry')
   enter.disabled=false;enter.firstElementChild!.textContent='RIPROVA'
   error.textContent=reason
 }
@@ -238,8 +264,9 @@ function frame(found:Hand[],now:number){
   if(paused||!active||now<inputSince)return
   hands=found
   for(const [side,id] of [['left','handL'],['right','handR']] as const){
-    const gesture=hands.find(h=>h.side===side)?.gesture
-    const text=gesture?handsLabel[gesture]:'—'
+    const hand=hands.find(h=>h.side===side)
+    const text=!hand?'—':hand.fist?'PUGNO':hand.gesture==='open'&&hand.face==='back'?'DORSO':
+      hand.gesture==='open'&&hand.face==='palm'?'PALMO':handsLabel[hand.gesture]
     if(el(id).textContent!==text)el(id).textContent=text
   }
   if(phase==='calibration'){
@@ -387,13 +414,12 @@ function tick(now:number){
   const raw=last?(now-last)*.001:0
   last=now
   const dt=Math.min(.20,raw)
-  // Hold before the lens reaches the rail. The camera, joint audio and
-  // odometer must all use the same sub-frame interval, even on a cold load.
-  const delta=!presented&&phase==='entry'&&rawAge<3
-    ?Math.min(dt,1/30,Math.max(0,1.34-rawAge)):dt
+  const delta=dt
   rawAge+=delta
   if(!resume)time+=delta
-  measured+=raw
+  // Ignore menu idle time, tab suspension and a single compilation hitch.
+  const assessing=phase!=='entry'&&phase!=='calibration'&&phase!=='menu'
+  if(assessing&&raw<.24)measured+=raw
   if(phase==='result'&&needsVoice&&cue){
     needsVoice=false
     rawAge=0
@@ -406,10 +432,14 @@ function tick(now:number){
   if(measured>2&&phase!=='scare'&&!(phase==='ending'&&age<1.6)){
     const fps=frames/measured
     const cinema=preset.value==='cinema'
-    const next=quality+(fps<(cinema?51:42) ? (fps<31?-.25:cinema?-.0625:-.125) : fps>58 ? .0625 : 0)
-    if(quality===.5 && fps>=29) stableWindows++
-    else stableWindows=0
-    quality=Math.min(maxQuality,stableWindows>=5 ? .625 : Math.max(.5,next))
+    // Do not resize a pair of HDR buffers every two seconds at refresh rate.
+    // Downshift under sustained load; require headroom before probing upwards.
+    if(fps<(cinema?51:45)&&quality>.5){
+      quality=Math.max(.5,quality-(fps<31?.25:.125))
+      stableWindows=0
+    }else if(quality<maxQuality && fps>=(quality===.5?29:58)){
+      if(++stableWindows>=6){quality=Math.min(maxQuality,quality+.125);stableWindows=0}
+    }else stableWindows=0
     measured=0;frames=0
   }
   let progress=0
@@ -451,24 +481,19 @@ function tick(now:number){
   const lvl=sound.levels()
   const accent=music.markers.some(b=>Math.abs(lvl.beat%64-b)<.12)
   const reaction=phase==='result'&&cue?reactionPose(cue,age,calm.checked):undefined
-  if(!resume&&(phase==='entry'||phase==='play'))sound.omen(phase,age,calm.checked)
   lastDraw={...data,...lvl,kick:Math.min(1,lvl.kick*(accent?1.12:1)),stage,phase,progress,recall,hands,time,dt:resume?0:delta,quality,reduced:calm.checked,
     reaction,event:current,shotAge:age,introId:director.take.id,variation:director.take.variation,lastWin:director.take.lastWin,previousMask:director.take.previousMask}
-  world.render(lastDraw)
-  display.measure(start,performance.now())
+  const drawn=world.render(lastDraw)
+  if(drawn)display.measure(start,performance.now())
+  else display.reset()
+  diagnostic?.draw(world,start,drawn,hands.length>0&&['calibration','menu','play'].includes(phase))
   // A blocking draw may have crossed a name while its timer was queued.
   // Check again before the browser paints the HTML alongside this frame.
   if(phase==='ending'&&nextAlarm>=0){
     const t=sound.recallPosition()
     if(t!==undefined&&t+display.lead>=recallTime(finalTrack,nextAlarm))memory(t,display.lead)
   }
-  frames++
-  if(loaded&&!presented){
-    presented=true
-    // First draw may compile the material programs synchronously. Do not
-    // integrate that wait as a lurch out of the locked shot.
-    if(phase==='entry')last=0
-  }
+  if(assessing&&raw<.24)frames++
   if(!resume){
     world.motion.seed=(Number(BigInt(director.take.number)%4294967296n)+1)*16777619
     sound.rail(world.motion)
@@ -479,14 +504,18 @@ enter.onclick=()=>{
   active=true;error.textContent='';enter.disabled=true
   if(!resume)sound.skipCut()
   void sound.unlock().catch(()=>{})
-  if(full.checked&&!document.fullscreenElement)void document.documentElement.requestFullscreen().catch(()=>{full.checked=false})
+  wantsFull=full.checked||!!document.fullscreenElement
   change('calibration')
   void tracker.start()
 }
 document.addEventListener('visibilitychange',sync)
 window.addEventListener('resize',sync)
 bounds.addEventListener('change',sync)
-window.addEventListener('pagehide',()=>{if(active)failed('Videocamera spenta. Rientra per riprendere.');sound.pause(true)})
+window.addEventListener('pagehide',event=>{
+  if(active)failed('Videocamera spenta. Rientra per riprendere.')
+  else if(!event.persisted)tracker.stop()
+  sound.pause(true)
+})
 window.addEventListener('pageshow',()=>{sync();if(!paused&&!resume)sound.pause(false)})
 canvas.addEventListener('webglcontextlost',event=>{
   event.preventDefault()
@@ -519,36 +548,65 @@ canvas.addEventListener('webglcontextrestored',()=>{
     requestAnimationFrame(done)
   })
 })
+const paint=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))
+async function withDeadline<T>(job:Promise<T>,limit:number):Promise<T>{
+  let timer:number|undefined
+  try{
+    return await Promise.race([job,new Promise<never>((_,reject)=>{
+      timer=window.setTimeout(()=>reject(new Error('Preparazione interrotta. Verifica la connessione e riprova.')),limit)
+    })])
+  }finally{clearTimeout(timer)}
+}
 async function boot(){
   heading()
   resetButton()
   try{
-    world=new World(canvas)
-    if(world.supportsCinema&&!mobile){
-      preset.value='cinema'
-      world.film(true)
-    }
+    complete('engine')
+    await paint()
+    await paint()
+    const fonts=Promise.all([document.fonts.load('36px Anton'),document.fonts.load('16px "IBM Plex Mono"')])
+      .then(sets=>{
+        if(sets.some(set=>!set.length))throw Error('Caratteri mancanti')
+        return document.fonts.ready
+      }).then(()=>complete('type'))
+    let loaded=0
+    world=new World(canvas,()=>complete('world',++loaded/5))
+    const automatic=world.supportsCinema&&!mobile
+    world.film(automatic,true,automatic)
     sync()
+    await Promise.all([withDeadline(fonts,60000),world.ready,tracker.prepare().then(()=>complete('vision')),
+      preloadAudio((n,total)=>complete('audio',n/total)).then(()=>sound.prepare()).then(()=>complete('decode'))])
+    // No camera permission or unpainted menu between the final asset
+    // and the warm-up. Prepare the real programs, including submerged actors.
+    await paint()
+    await withDeadline(world.preparePrograms(),60000)
+    complete('draw',.5)
+    await paint()
+    lastDraw={...data,...sound.levels(),stage,phase:'entry',progress:0,hands:[],time:0,dt:0,quality,reduced:true,shotAge:7}
+    world.render(lastDraw,true)
+    complete('draw')
+    await withDeadline(world.finishFrame(),30000)
     if(!paused)void sound.unlock().catch(()=>{})
+    complete('ready')
+    diagnostic?.loaded()
+    await paint()
+    await paint()
+    cameraStep()
     enter.disabled=false
     enter.firstElementChild!.textContent='ENTRA'
+    rawAge=age=entryStart
+    if(!paused)sound.entry(false)
     requestAnimationFrame(tick)
-    await world.ready
-    loaded=true
-    if(!paused&&phase==='entry'&&!resume)sound.entry(false)
   }catch(e){
     console.error(e)
     unavailable=true
     active=false
     tracker.stop()
     sound.dispose()
-    sequence=undefined
-    resume=null
-    change('entry')
     world?.dispose()
     enter.disabled=true
-    enter.firstElementChild!.textContent='NON DISPONIBILE'
-    error.textContent='Grafica 3D non disponibile. Attiva WebGL 2 e ricarica la pagina.'
+    interrupted(e instanceof Error&&/^(Audio non disponibile|Lettura delle mani|Preparazione interrotta)/.test(e.message)?e.message:
+      'Controlla la connessione e il supporto WebGL 2, poi riprova.')
   }
 }
 void boot()

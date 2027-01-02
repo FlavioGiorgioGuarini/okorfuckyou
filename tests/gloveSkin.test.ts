@@ -1,7 +1,7 @@
 import test from 'node:test'
-import {Box3,Vector3} from 'three'
+import {Box3,BufferAttribute,Vector3} from 'three'
 import assert from 'node:assert/strict'
-import {Gloves,glovePose,rigGlove,contactPose} from '../src/art/gloves'
+import {Gloves,glovePose,rigGlove,contactPose,gloveSlots,gloveScale} from '../src/art/gloves'
 import {shot} from '../src/art/cinema'
 import {grainTexture,sub} from '../src/art/ink'
 import type {Hand} from '../src/gesture'
@@ -19,6 +19,131 @@ function pose(gesture:Hand["gesture"],side:Hand["side"]):Hand{
   if(gesture==='no')points[4]=p(-.04,.60)
   return {gesture,side,points}
 }
+
+function fist(side:Hand['side'],face:'palm'|'back'):Hand{
+  const hand=pose('no',side)
+  hand.face=face
+  hand.gesture='none'
+  hand.fist=true
+  const p=hand.points
+  p[11]={...p[9]}
+  p[12]={...p[9],y:p[9].y+.08}
+  if(face==='palm')for(const point of p)point.x=2*p[0].x-point.x
+  return hand
+}
+
+test('pugno e medio separati, il pollice si appoggia sul lato del palmo anche mostrando il dorso',()=>{
+  for(const side of ['left','right'] as const)for(const face of ['palm','back'] as const){
+    const dir=side==='left'?-1:1
+    const raw=glovePose(fist(side,face),16/9,dir,0)
+    const rig=rigGlove(raw,16/9,-dir,'fist')
+    const depth=face==='palm'?1:-1
+    for(const i of [5,9,13,17]){
+      assert.ok(depth*(rig[i+1][2]-rig[i][2])>.02)
+      assert.ok(rig[i+3][1]<rig[i+1][1])
+    }
+    assert.ok(depth*(rig[4][2]-rig[8][2])>.028)
+    assert.ok(rig[4][1]>rig[8][1]&&rig[4][1]<rig[6][1])
+    assert.ok(Math.abs(rig[4][0]-rig[8][0])<.018)
+    assert.ok(rig[12][1]<rig[9][1]-.02)
+    // Occluded tips still contribute to the flexion of their own ray.
+    raw[12][1]=raw[9][1]-.012
+    const moved=rigGlove(raw,16/9,-dir,'fist')
+    assert.notDeepEqual(moved[12],rig[12])
+    for(const i of [4,8,16,20])assert.deepEqual(moved[i],rig[i])
+  }
+})
+
+test('menu e gioco senza guanti fittizi, posa ferma e perdita del segnale immediata',()=>{
+  const noise=grainTexture(),gloves=new Gloves(noise)
+  const g=gloves.geometry
+  const draw=(hands:Hand[],dt=1/60,phase:'menu'|'calibration'|'play'='menu')=>
+    gloves.draw({deaths:0,phase,time:0,dt,reduced:false,hands,introId:0},16/9)
+  const left=pose('open','left'),right=pose('open','right'),half=g.index!.count/2
+  try{
+    draw([],1/60,'calibration')
+    assert.equal(gloves.visible,false)
+    draw([right])
+    assert.equal(gloves.visible,true)
+    assert.deepEqual(g.drawRange,{start:half,count:half})
+    const attribute=g.getAttribute('position')
+    assert.ok(attribute instanceof BufferAttribute)
+    const position=attribute.array.slice()
+    const version=attribute.version
+    for(let i=0;i<30;i++)draw([structuredClone(right)])
+    draw([],1/30)
+    assert.equal(gloves.visible,false)
+    assert.deepEqual(gloves.cuffs,[[0,0,0],[0,0,0]])
+    assert.deepEqual(g.getAttribute('position').array,position)
+    assert.equal(attribute.version,version)
+    draw([right])
+    assert.equal(gloves.visible,true)
+    draw([],.081)
+    assert.equal(gloves.visible,false)
+    draw([left])
+    assert.deepEqual(g.drawRange,{start:0,count:half})
+    draw([left,right])
+    assert.deepEqual(g.drawRange,{start:0,count:2*half})
+    draw([],0,'play')
+    assert.equal(gloves.visible,false)
+    draw([left],1/30,'play')
+    assert.deepEqual(g.drawRange,{start:0,count:half})
+    draw([],1/30,'play')
+    assert.equal(gloves.visible,false)
+    draw([],.06,'play')
+    assert.equal(gloves.visible,false)
+  }finally{g.dispose();gloves.material.dispose();noise.dispose()}
+})
+
+test('le mani incrociate conservano la propria mesh, nessun clone al passaggio al centro',()=>{
+  const left=pose('open','right'),right=pose('open','left')
+  left.anatomy='Left';right.anatomy='Right'
+  const before=structuredClone([left,right])
+  const slots=gloveSlots([right,left],[undefined,undefined])
+  assert.deepEqual(slots,[left,right])
+  assert.deepEqual(gloveSlots([left,right],slots),slots)
+  assert.deepEqual(gloveSlots([left],slots),[left,undefined])
+  assert.deepEqual(gloveSlots([left,left],slots),[left,undefined])
+  const unlabeled={...left,anatomy:undefined}
+  assert.deepEqual(gloveSlots([unlabeled],slots),[unlabeled,undefined])
+  const lost=structuredClone(right)
+  lost.points[16]={...lost.points[15]}
+  assert.deepEqual(gloveSlots([left,lost],slots),[left,undefined])
+  assert.deepEqual(gloveSlots([lost],slots),[undefined,undefined])
+  assert.deepEqual([left,right],before)
+  const noise=grainTexture(),gloves=new Gloves(noise)
+  try{
+    const draw=(hands:Hand[])=>gloves.draw({deaths:0,phase:'menu',time:0,dt:1/60,reduced:false,hands,introId:0},16/9)
+    draw([right,left])
+    assert.ok(gloves.cuffs[0][0]>0 && gloves.cuffs[1][0]<0)
+    draw([left])
+    assert.equal(gloves.geometry.drawRange.start,0)
+    assert.equal(gloves.geometry.drawRange.count,gloves.geometry.index!.count/2)
+    assert.deepEqual(gloves.cuffs[1],[0,0,0])
+  }finally{gloves.geometry.dispose();gloves.material.dispose();noise.dispose()}
+})
+
+test('le dimensioni apparenti seguono il palmo, indipendenti dalla chiusura delle dita',()=>{
+  const open=pose('open','left'),closed=fist('left','back')
+  assert.equal(gloveScale(open),gloveScale(closed))
+  const smaller=structuredClone(open)
+  for(const p of smaller.points){p.x*=.4;p.y*=.4}
+  assert.ok(gloveScale(smaller)<gloveScale(open))
+})
+
+test('le normali parziali e complete corrispondono al calcolo di Three.js',()=>{
+  const noise=grainTexture(),gloves=new Gloves(noise)
+  const g=gloves.geometry
+  try{
+    const left=pose('yes','left'),right=pose('no','right')
+    for(const hands of [[left],[right],[pose('open','left'),pose('open','right')]]){
+      gloves.draw({deaths:1,phase:'menu',time:0,dt:.1,reduced:true,hands,introId:0},16/9)
+      const partial=g.getAttribute('normal').array.slice()
+      g.computeVertexNormals()
+      assert.deepEqual(partial,g.getAttribute('normal').array)
+    }
+  }finally{g.dispose();gloves.material.dispose();noise.dispose()}
+})
 
 test('due guanti chiusi e orientati, senza bordi liberi o vertici isolati',()=>{
   const noise=grainTexture(),gloves=new Gloves(noise)
@@ -148,7 +273,7 @@ test('Il controllo riconosce attraversamenti e sovrapposizioni complanari, esclu
   assert.equal(collisions([a,new Face(1,v(.9,.9),v(.9,.3),v(.3,.9))]).length,0)
 })
 
-test('Autointersezioni dei due guanti indicizzati, quattro pose, inversione del gesto, riacquisizione e presa sul labbro',()=>{
+test('Autointersezioni dei due guanti indicizzati, pugno, palmo e dorso, inversione del gesto, riacquisizione e presa sul labbro',()=>{
   const noise=grainTexture(),gloves=new Gloves(noise)
   const g=gloves.geometry,pos=g.getAttribute('position'),idx=g.index!.array
   try{
@@ -163,8 +288,10 @@ test('Autointersezioni dei due guanti indicizzati, quattro pose, inversione del 
     assert.equal(sides[0].length,sides[1].length)
     assert.ok(sides[0].length>0)
     const failures:string[]=[]
-    function inspect(gesture:Hand['gesture'],frame=0,from?:Hand['gesture']){
-      const hands=gesture==='none'?[]:[pose(gesture,'left'),pose(gesture,'right')]
+    type Pose=Hand['gesture']|'palm'|'back'
+    function inspect(gesture:Pose,frame=0,from?:Pose){
+      const hands=gesture==='none'?[]:gesture==='palm'||gesture==='back'?[fist('left',gesture),fist('right',gesture)]:
+        [pose(gesture,'left'),pose(gesture,'right')]
       gloves.draw({deaths:0,phase:'play',time:0,dt:frame?(gesture==='none'?1/90:1/60):.5,reduced:false,hands,introId:0},16/9)
       for(let j=0;j<points.length;j++)points[j].fromBufferAttribute(pos,j)
       for(const [side,faces] of sides.entries()){
@@ -174,7 +301,10 @@ test('Autointersezioni dei due guanti indicizzati, quattro pose, inversione del 
       }
     }
     inspect('open')
-    for(const [from,to] of [['yes','no'],['no','yes'],['none','yes'],['yes','none']] as const){
+    inspect('palm')
+    inspect('back')
+    for(const [from,to] of [['yes','no'],['no','yes'],['none','yes'],['yes','none'],
+      ['palm','back'],['back','open'],['open','back'],['back','no']] as const){
       inspect(from)
       for(let frame=1;frame<=6;frame++)inspect(to,frame,from)
     }

@@ -82,11 +82,15 @@ export class Presentation {
    * of the valid capture window. Briefly give that slice to the camera and
    * the live HTML progress indicator. Never reuse or synthesize a hand. */
   sample(captured:number,now:number,holding:boolean){
-    const gap=captured-this.lastInput
-    if(now-captured>MAX_GAP*.5||(this.lastInput&&gap>MAX_GAP*.68))
-      this.congestedUntil=now+1300
-    if(now-captured>MAX_GAP*.72||(this.lastInput&&gap>MAX_GAP*.87))
-      this.criticalUntil=now+1300
+    // A camera at 10–15 Hz can coexist with a responsive 60 Hz renderer.
+    // Only measured rendering stalls justify yielding the display.
+    if(this.cost>35||this.interval>64){
+      const gap=captured-this.lastInput
+      if(now-captured>MAX_GAP*.5||(this.lastInput&&gap>MAX_GAP*.68))
+        this.congestedUntil=now+1300
+      if(now-captured>MAX_GAP*.72||(this.lastInput&&gap>MAX_GAP*.87))
+        this.criticalUntil=now+1300
+    }
     this.lastInput=captured
     if(!holding){
       // A stale or missing capture still clears the gesture in Gate. Do not

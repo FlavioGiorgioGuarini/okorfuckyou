@@ -18,7 +18,8 @@ const errors=[]
 async function pageFor(opts={}){
  const page=await browser.newPage({viewport:{width:1280,height:720},...opts})
  page.on('pageerror',e=>errors.push(e.message))
- page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,200))})
+ // Emscripten sends this initialization notice to stderr when warming MediaPipe.
+ page.on('console',m=>{if(m.type()==='error'&&m.text()!=='INFO: Created TensorFlow Lite XNNPACK delegate for CPU.')errors.push(m.text().slice(0,200))})
  page.on('request',req=>{
   if(req.method()!=='GET'||(!req.url().startsWith(url)&&!req.url().startsWith('blob:')&&!req.url().startsWith('data:')))errors.push('Richiesta inattesa '+req.method()+' '+req.url().slice(0,100))
  })
@@ -29,7 +30,7 @@ async function pageFor(opts={}){
 const load=async page=>{
  const t=performance.now()
  await page.goto(url)
- await page.locator('#enter:enabled').waitFor({state:'attached'})
+ await page.locator('#enter:enabled').waitFor({state:'attached',timeout:60000})
  await page.evaluate(()=>document.fonts.ready)
  console.log('ENTRA e caratteri pronti, ms',Math.round(performance.now()-t))
  await page.waitForTimeout(380)

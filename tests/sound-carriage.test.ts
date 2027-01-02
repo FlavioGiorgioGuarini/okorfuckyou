@@ -126,7 +126,7 @@ test('avvio sospeso, recupera una sola volta i colpi ancora futuri e la musica a
 function roll(seed:number,steps:number[]){
   const carriage=new Carriage(),played:Hit[]=[]
   const ctx={currentTime:0}
-  const tick=(m:RailMotion)=>carriage.update({...m,seed},ctx as AudioContext,{} as AudioNode,new Map(),x=>played.push(x),false)
+  const tick=(m:RailMotion)=>carriage.update({...m,seed},ctx.currentTime,x=>played.push(x),false)
   let distance=0,total=0
   for(const dt of steps){
     const previous=distance
@@ -167,7 +167,32 @@ test('il fermo è già nel campione del contatto, le ruote invece continuano a g
     const m:RailMotion={speed:5,phase:'scare',pan:1,bolt:false,stop:i===5,rattle:i<2?0:1,
       strain:i%2,contactIn:.083-i/60,seed:4,hits:i===5?[{side:1,axle:1,ago:.002,cart:2}]:[]}
     ctx.currentTime=i/60
-    c.update(m,ctx as AudioContext,{} as AudioNode,new Map(),x=>hits.push(x),false)
+    c.update(m,ctx.currentTime,x=>hits.push(x),false)
   }
   assert.deepEqual(hits.map(x=>x.tag),['rail:start','rail:joint:2:1'])
+})
+
+test('nessun rumore di rotaia in attesa, neppure con carrelli in corsa e perdita di fotogrammi',()=>{
+  const sound=new Sound(),ctx={currentTime:0,state:'running'},sounds:Hit[]=[]
+  Object.assign(sound,{ctx,effects:{},soundAt(c:Hit){sounds.push(c)}})
+  for(const phase of ['entry','calibration','menu','intro','play','result','ending','replay'] as const){
+    for(let i=0;i<60*60;i++){
+      ctx.currentTime+=i%17===0?.19:1/60
+      sound.rail({phase,speed:i%2?7:0,strain:i%2,pan:.85,rattle:1,bolt:i%60===0,stop:i%90===0,
+        hits:[{side:1,axle:0,cart:1,ago:.016}]})
+    }
+  }
+  assert.deepEqual(sounds,[])
+})
+
+test('in un assalto un solo giunto e un solo strappo anche con molte oscillazioni, poi si riarma',()=>{
+  const c=new Carriage(),played:Hit[]=[]
+  const capture=(s:Hit)=>played.push(s)
+  const m:RailMotion={phase:'play',speed:6,strain:0,pan:1,rattle:1,bolt:false,stop:false,
+    hits:Array.from({length:8},(_,i)=>({cart:i>>1,side:i%2?1:-1,axle:i%2,ago:.031}))}
+  for(let i=0;i<2;i++){
+    c.update(m,i*4,capture,false)
+    for(let f=1;f<180;f++)c.update({...m,phase:'scare',strain:f%2},i*4+f/60,capture,false)
+  }
+  assert.deepEqual(played.map(hit=>hit.tag),['rail:joint:0:0','rail:tension','rail:joint:0:0','rail:tension'])
 })

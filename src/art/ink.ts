@@ -49,7 +49,8 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
       attribute vec2 paint;
       #ifdef GLOVE
         attribute vec2 restUV;
-        attribute vec3 tailor;
+        attribute vec4 tailor;
+        uniform vec2 palmSides;
         varying vec3 panel;
         varying vec2 cloth;
         varying vec3 sleeve;
@@ -69,7 +70,7 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
         #ifdef GLOVE
           cloth = restUV;
           sleeve = normalMatrix * normal;
-          panel=tailor;
+          panel=vec3(tailor.xy,tailor.z*mix(palmSides.x,palmSides.y,tailor.w));
         #endif
         gl_Position = projectionMatrix * vec4(eye,1.);
       }
@@ -151,7 +152,7 @@ export function pigment(noise: DataTexture, mode: 'SKIN' | 'INK' | 'GLOVE' | 'TU
           float creaseA=height-1.026-.103*lateral-.069*lateral*lateral;
           float creaseB=height-.825-.19*lateral+.097*lateral*lateral;
           float creaseC=lateral-.253-1.22*(height-.48)*(height-.48);
-          float press=panel.z*smoothstep(.03,.31,height)*(1.-smoothstep(1.14,1.35,height));
+          float press=max(0.,panel.z)*smoothstep(.03,.31,height)*(1.-smoothstep(1.14,1.35,height));
           vec3 folds=vec3(creaseA,creaseB,creaseC)*vec3(39.,47.,34.);
           vec3 falloff=vec3(1.-smoothstep(.09,.65,lateral),smoothstep(-.9,-.15,lateral),1.-smoothstep(.73,1.13,height));
           float dip=dot(exp(-folds*folds),falloff);
