@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import {testHands} from './paths.mjs'
 import {activeRoster,asFifteen,checkPrompt,roster} from './roster-qa.mjs'
 
-const dir=resolve('test-results/200/neutral')
+const dir=resolve('test-results/201/neutral')
 const viewport={width:832,height:468}
 const port=4630,base='http://127.0.0.1:'+port+'/okorfuckyou/'
 // The two complementary sevens have equal total cruelty, and their third and

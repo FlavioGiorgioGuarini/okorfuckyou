@@ -1,0 +1,125 @@
+import {
+  BufferAttribute,BufferGeometry,DynamicDrawUsage,Mesh,ShaderMaterial,Vector3
+} from 'three'
+
+const {sin,cos,min,max,sqrt,PI}=Math
+const stations=21,sides=7
+// Start, emission duration, time before breakup, yaw, elevation, throw, bore.
+// At each contraction a broad sheet tears into a strand and two finer jets.
+const pulses=[
+  [0,.148,.176,0,.32,3.8,.022],
+  [.011,.124,.143,-.18,.75,3.43,.011],
+  [.029,.11,.162,.13,-.41,3.03,.012],
+  [.087,.181,.137,-.09,-.36,2.38,.014],
+  [.242,.155,.145,.12,-.07,2.65,.016],
+  [.265,.108,.13,.23,.49,2.09,.009],
+  [.421,.14,.121,-.07,-.73,1.56,.013],
+  [.606,.289,.169,.026,-.66,.91,.01],
+  [.824,.26,.159,-.087,-.81,.58,.008]
+]
+const length=stations*sides*pulses.length
+const cross=Array.from({length:sides},(_,i)=>[cos(2*PI*i/sides),sin(2*PI*i/sides)])
+const saturate=(t:number)=>min(1,max(0,t))
+
+// A short history of emitter positions. The travelling head of each jet
+// retains its launch point while the tail still touches the moving body.
+export class Flow extends Mesh<BufferGeometry,ShaderMaterial>{
+  private readonly xyz=new BufferAttribute(new Float32Array(length*3),3).setUsage(DynamicDrawUsage)
+  private readonly normals=new BufferAttribute(new Float32Array(length*3),3).setUsage(DynamicDrawUsage)
+  private readonly origin=new Vector3()
+  private readonly clock=new Float64Array(48)
+  private readonly samples=Array.from(this.clock,()=>new Vector3())
+  private cursor=-1
+  constructor(){
+    super(new BufferGeometry(),new ShaderMaterial({
+      vertexShader:`
+        varying vec3 vNormal,view;
+        void main(){
+          vNormal=normal;
+          view=cameraPosition-position;
+          gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`
+        varying vec3 vNormal,view;
+        void main(){
+          vec3 n=normalize(vNormal),v=normalize(view);
+          vec3 l=normalize(vec3(.48,.72,.44));
+          float gloss=pow(max(0.,dot(n,normalize(v+l))),44.);
+          float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
+          float transmission=.10+.22*max(0.,dot(n,l))+.15*rim;
+          gl_FragColor=vec4(transmission+.4*gloss,.0016+.33*gloss,.003+.33*gloss,1.);
+        }`
+    }))
+    this.geometry.setAttribute('position',this.xyz)
+    this.geometry.setAttribute('normal',this.normals)
+    const indices:number[]=[]
+    for(let i=0;i<length;i+=sides){
+      if((i/sides+1)%stations===0)continue
+      for(let j=0;j<sides;j++){
+        const a=i+j,b=i+(j+1)%sides
+        indices.push(a,b,a+sides,b,b+sides,a+sides)
+      }
+    }
+    this.geometry.setIndex(indices)
+    this.geometry.setDrawRange(0,0)
+    this.frustumCulled=false
+    this.name='Filamenti'
+  }
+  clearHistory(){
+    this.cursor=-1
+    this.geometry.setDrawRange(0,0)
+  }
+  private locate(when:number){
+    const l=this.clock.length
+    let index=this.cursor%l
+    for(let j=1;j<=min(l-1,this.cursor);j++){
+      const prior=(this.cursor-j)%l
+      if(this.clock[prior]<=when){
+        const alpha=saturate((when-this.clock[prior])/max(.00001,this.clock[index]-this.clock[prior]))
+        return this.origin.lerpVectors(this.samples[prior],this.samples[index],alpha)
+      }
+      index=prior
+    }
+    return this.origin.copy(this.samples[index])
+  }
+  draw(t:number,site:Vector3,yaw:number,side:number,force:number,fromMouth:boolean,deck:number){
+    const l=this.clock.length
+    if(this.cursor<0||this.clock[this.cursor%l]!==t)this.cursor++
+    this.samples[this.cursor%l].copy(site)
+    this.clock[this.cursor%l]=t
+    let at=0
+    for(let i=0;i<pulses.length;i++){
+      const [start,duration,life,swivel,rise,speed,radius]=pulses[i]
+      const age=t-start
+      if(age<=.001||age>=duration+life)continue
+      const first=max(0,age-duration),last=min(life,age)
+      const k=fromMouth?.55:1
+      for(let j=0;j<stations;j++){
+        const u=j/(stations-1),dt=first+(last-first)*u
+        const elapsed=age-dt,phase=elapsed/duration
+        const launch=this.locate(t-dt)
+        const a=yaw+side*(1+swivel+.097*sin(5*phase+i))
+        const s=sin(a),c=cos(a)
+        const vx=speed*force*(1-.41*phase)
+        const vy=force*(rise-.43*phase+.21*sin(7*phase+i))-(fromMouth?.47:0)
+        const slope=(vy-9.81*dt)/vx,ny=1/sqrt(1+slope*slope),nx=-slope*ny
+        const x=launch.x+dt*vx*s,z=launch.z+dt*vx*c
+        const y=max(deck+.004,launch.y+dt*(vy-4.905*dt))
+        const cap=saturate(phase*14)*saturate((1-phase)*9)
+        const ripple=.84+.16*sin(phase*27+i)+.09*sin(phase*59+i)
+        const r=radius*k*ripple*sqrt(cap)*(1-dt/life)**.61
+        for(const [w,h] of cross){
+          const lateral=r*w,vertical=r*h*(i===0?1.54:1)
+          this.xyz.setXYZ(at,x+c*lateral+s*nx*vertical,y+ny*vertical,z-s*lateral+c*nx*vertical)
+          this.normals.setXYZ(at++,c*w+s*nx*h,ny*h,-s*w+c*nx*h)
+        }
+      }
+    }
+    this.geometry.setDrawRange(0,at/(stations*sides)*(stations-1)*sides*6)
+    if(at)this.xyz.needsUpdate=this.normals.needsUpdate=true
+  }
+  dispose(){
+    this.geometry.dispose()
+    this.material.dispose()
+  }
+}

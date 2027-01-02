@@ -70,12 +70,15 @@ test('Sangue vincolato al corpo, distacco, soglia e pulizia in ogni cambio di in
       const soft=frame('result',stage,1<<stage,reactionTiming(stage,true)+.46)
       cast.draw({...soft,reduced:true},undefined,camera,rail)
       assert.equal(drops.visible,false)
+      assert.equal(drops.flow.geometry.drawRange.count,0)
       assert.ok(u.stainAge.value>0)
       cast.draw(frame('result',stage,0,reactionTiming(stage,false)+.466),undefined,camera,rail)
       assert.equal(drops.visible,false)
+      assert.equal(drops.flow.geometry.drawRange.count,0)
       assert.equal(u.stainAge.value,-1)
       cast.draw(frame('play',stage,0,.4),undefined,camera,rail)
       assert.equal(drops.visible,false)
+      assert.equal(drops.flow.geometry.drawRange.count,0)
     }
     t.diagnostic(JSON.stringify({people:catalogue.length,shots,views,least}))
   }finally{cast.release()}

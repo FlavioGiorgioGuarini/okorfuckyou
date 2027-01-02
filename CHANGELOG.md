@@ -1,5 +1,18 @@
 # OK OR FUCK YOU
 
+## 2.0.1 · L’ultimo gesto
+
+- Quando scegli la morte, l’inquadratura raggiunge la persona prima del colpo. Lo sguardo cerca il giocatore, i muscoli si contraggono, le dita perdono la presa e il corpo cede. Sedici cause di morte guidano respiro, torsione e cedimento delle braccia.
+- Il sangue parte dalla ferita, segue il movimento alla sorgente, si divide in gocce e impregna il tessuto. Con Effetti ridotti restano le macchie, senza getti o spruzzi.
+- Il getto della condotta strappa la manica di Dario. Le pinze di Ivo scattano in sequenza. Il filo di Mina, l’ago di Vera e il cavo di Teo hanno un contatto e un rilascio propri.
+- Matilde ha due nuove espressioni modellate in Blender. La lettera scivola via dalle dita, la patta si piega e il foglio oscilla durante la caduta. La maschera di Siro rimbalza sul bordo e rotola.
+- La telecamera in terza persona lascia liberi il volto e il gesto del personaggio. Nel gioco in prima persona i guanti continuano a seguire la webcam locale.
+
+## 2.0.0 · Cento vite
+
+- Il repertorio comprende 100 persone. Ogni corsa mette davanti a 15 persone diverse, con 15 scelte libere. Chi ritorna ricorda come è stato trattato.
+- Cinque assalti alle soglie di tre morti, una reazione prima del finale e quattro varianti principali con replay gestuale.
+
 ## 1.6.3 · Dopo il verdetto
 
 - Dopo il punto di sutura, la camera si gira verso la persona che hai appena salvato o condannato. Ogni esito ha una recitazione propria. Con Effetti ridotti la camera resta in asse.

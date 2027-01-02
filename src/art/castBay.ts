@@ -135,7 +135,7 @@ export function wardPose(s:WorldState,deck:number):Pose{
     pose.aerial=lift
     // On rescue the winch still carries her weight until her heels meet
     // the sill. On the other branch she lets go as the handle kicks up.
-    pose.hold=1-ramp(u,dead?-.088:1.156,dead?.056:1.477)
+    pose.hold=1-ramp(u,dead?-.088:1.156,dead?.169:1.597)
     pose.target=new Vector3(2.779,pose.floor+3.214,-5.534)
     pose.look=.239-.62*relief
     pose.dip=.109+.32*fall
@@ -175,6 +175,27 @@ export function wardPose(s:WorldState,deck:number):Pose{
 /** The contact and response are two separate beats. Preserve driven
  * joints (the trolley handle, cable, drawer and face mask) while the
  * free hand, weight, eye line and breathing perform the human response. */
+// Pitch, lateral give, twist, reach with the leading / free arm, time
+// between the two releases. Negative delay lets the free hand fall first.
+type Wound=ReturnType<typeof part>[6]
+const yielding:Record<Wound,readonly [number,number,number,number,number,number]>={
+  snap:   [-.17,.23,.14,-.38, .11, .13],
+  flatten:[ .24,.08,.04,-.29,-.47,-.15],
+  slam:   [-.32,.19,.32,-.46, .06, .23],
+  drown:  [-.17,.14,.08, .08,-.42,-.22],
+  drop:   [ .09,.21,.18,-.34, .18, .24],
+  choke:  [-.09,.10,.08,-.23, .15, .16],
+  burn:   [ .16,.16,.28, .04,-.39,-.27],
+  drain:  [ .06,.31,.23, .11,-.47,-.19],
+  stop:   [ .09,.26,.12,-.45, .05, .24],
+  freeze: [-.26,.12,.17,-.18,-.38,-.16],
+  hang:   [-.31,.08,.13,-.33, .09, .12],
+  pierce: [ .16,.18,.12,-.41, .02, .25],
+  charge: [-.27,.14,.20,-.08,-.57,-.23],
+  wind:   [-.16,.22,.33, .04,-.48,-.17],
+  bite:   [ .08,.21,.16,-.19,-.32,-.16],
+  echo:   [ .19,.14,.23,-.27, .16, .29]
+}
 function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:boolean,side:number){
   const [,age,build,,wait,rescue,loss]=part(id)
   const past=memoryOf(id)
@@ -311,7 +332,25 @@ function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:b
       p.extend=mix((p.extend??0)+(airway?-.16:.18)*claw*free,0,slack)
     }
     p.flinch=(p.flinch??0)+(.29*hit+.23*strain)*(1-slack)
-    p.breath=(p.breath??1)+.51*claw+.27*strain
+    p.breath=((p.breath??1)+.51*claw+.27*strain)*(1-slack)
+    if(!prone){
+      // Respect the last guided contact before the torso can turn away.
+      const pinned=id==='V001'?.47:id==='V057'?.93:id==='V050'?.24:id==='V092'?.27:0
+      const freed=ramp(u,pinned,pinned+(id==='V057'?.39:.127))*motion*free
+      const [pitch,roll,turn,arm,other,delay]=yielding[loss]
+      const pullTime=span(u,.006,.182+.08*offset,.29+.17*seed,.74+.16*build)*freed
+      const uncoil=ramp(u,.18+.12*seed,.64+.24*offset)
+      const buckle=span(u,.08,.37,.45,.83)
+      const fatigueLag=delay*(.72+.41*offset)
+      const keep=span(u,.19,.34,.45,fatigue+.52+Math.abs(fatigueLag))*freed
+      p.roll=pull*roll*freed*(uncoil-.46*buckle+.14*impact)
+      p.torsion=side*turn*freed*(buckle-.58*uncoil)
+      p.lean!+=pitch*freed*(.54*buckle+uncoil)
+      p.gesture!+=arm*pullTime+(fatigueLag<0?-fatigueLag*keep:0)
+      p.spare!+=other*pullTime+(fatigueLag>0?fatigueLag*keep:0)
+      // The leading shoulder takes the shock, then the forearm drops.
+      p.extend!+=(crush?.44:nerve?.24:airway?-.14:.11)*pullTime
+    }
   }
   // Lea is caught between the jaws. Keep the cervical base square
   // until the rails retract; only then does her full weight drop away.
@@ -333,7 +372,7 @@ function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:b
     const recoil=dead?ramp(u,-.064,.049):0
     const offer=1-(dead?.24*recoil:.91*ramp(u,.04,.89))
     const beat=sin(p.t*3.67)*motion*(1-recoil)
-    p.letter={offer,beat,open:dead?ramp(u,.045,.138):0,limp:dead?ramp(u,.38,.77):0}
+    p.letter={offer,beat,open:dead?ramp(u,.019,.202):0,limp:dead?ramp(u,.38,.77):0}
     p.spare=.23+(dead?.61*span(u,-.13,.052,.245,.66):.21*ramp(u,.12,.87))
     p.gesture=.22
     p.dip=mix(p.dip,.11+.16*(1-offer),dead?1-ramp(u,.1,.4):.59)

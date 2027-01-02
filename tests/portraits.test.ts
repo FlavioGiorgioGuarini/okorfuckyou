@@ -13,7 +13,7 @@ import {RailTravel} from '../src/art/placePlan'
 // exercises image decoding. Node has no HTMLImageElement.
 async function model(name:string){
   const buf=await readFile('public/art/'+name+'.glb')
-  if(name.startsWith('v10/')){
+  if(name.startsWith('v10/')||name.startsWith('v11/')){
     const end=20+buf.readUInt32LE(12)
     const gltf=JSON.parse(buf.toString('utf8',20,end))
     assert.equal(gltf.images.length,3)
@@ -40,7 +40,7 @@ function weight(root:Object3D,key:string){
   return value
 }
 test('Lea e Matilde · le deformazioni dei GLB reagiscono al colpo e si azzerano al cambio di cast',async t=>{
-  const [base,lea,matilde,letter]=await Promise.all(['v9/cast','v10/lea','v10/matilde','v10/lettera'].map(model))
+  const [base,lea,matilde,letter]=await Promise.all(['v9/cast','v10/lea','v11/matilde','v10/lettera'].map(model))
   const cast=new Cast(base),rail=new RailTravel(),cam=new PerspectiveCamera()
   const first=draw(0,0n)
   try{
@@ -57,8 +57,19 @@ test('Lea e Matilde · le deformazioni dei GLB reagiscono al colpo e si azzerano
       })
       const delta=Math.max(...samples)-Math.min(...samples)
       assert.ok(delta>.12)
-      if(!slot)assert.ok(weight(lea,'Panic')>.15)
-      else assert.equal(weight(letter,'Fold'),1)
+      // The face contracts at impact, then releases instead of freezing.
+      assert.equal(weight(head,'Panic'),0)
+      if(!slot){
+        cast.draw(frame('result',slot,1<<slot,reactionTiming(slot,true)+.1),undefined,cam,rail)
+        assert.ok(weight(lea,'Panic')>.4)
+      }else{
+        assert.equal(weight(letter,'Fold'),1)
+        assert.equal(weight(matilde,'Slack'),1)
+        assert.equal(weight(matilde,'Panic'),0)
+        cast.draw(frame('result',slot,1<<slot,reactionTiming(slot,true)+.1),undefined,cam,rail)
+        assert.equal(weight(matilde,'Slack'),0)
+        assert.ok(weight(matilde,'Panic')>.4)
+      }
       t.diagnostic(JSON.stringify({slot,delta}))
     }
     const next=first.map(id=>id==='V092'?'V094':id==='V001'?'V002':id)

@@ -623,18 +623,33 @@ const fragment=`
       float fibre=noise(rest.xy*94.+identity),n=noise(uv*34.-identity);
       float capillary=noise(uv*177.+n);
       float draw=clamp(time*8.,0.,1.);
-      float radius=(.056+.052*force+.123*(1.-exp(-time*1.94)))*sqrt(draw);
+      float bloom=1.-exp(-time*1.94);
+      float radius=(.056+.052*force+.123*bloom)*sqrt(draw);
+      // The jaw, collar and weave draw the flow down. Leave the eye line
+      // clear through the gasp, with isolated spray on the cheekbones.
+      float mouth=step(1.59,cutSite.y);
+      float taper=mix(.92,.62,mouth);
       float by=max(0.,-uv.y);
-      vec2 displaced=uv+vec2(.014*(n-.5),by*.36);
-      float d=length(displaced*vec2(.93,1.15));
+      float run=uv.y+.21*by+.051*bloom;
+      float grainShift=n-.5;
+      float skew=.19*sin(identity*2.7);
+      vec2 displaced=vec2(uv.x+.025*grainShift+skew*by,run);
+      float d=length(displaced*vec2(1./taper,mix(.92,1.32,mouth)));
+      d+=.015*sin(atan(displaced.y,displaced.x+.0001)*7.+identity+3.*fibre)*draw;
       float shape=d+(.052*n+.038*fibre+.014*capillary)*draw;
       float poolMask=1.-smoothstep(radius*.78,radius+.009,shape);
-      float col=uv.x+.009*(n-.5)+.031*by*sin(identity)+.006*sin(uv.y*34.+identity);
-      float width=.027,slot=floor(col/width);
+      // Follow the weave at different scales. Break up the long trails as
+      // the fabric drinks them in. A faster rivulet gathers a heavier tip.
+      float col=uv.x+.006*grainShift+skew*by+.019*(noise(uv*16.+identity)-.5)
+        +.013*(noise(uv*vec2(23.,7.)-identity)-.5);
+      float width=.018,slot=floor(col/width);
       float roll=hash(vec2(identity,slot));
-      float barrel=abs(fract(col/width)-.5);
-      float extent=(.096+.44*roll)*smoothstep(.0,.46+.32*(1.-roll),time);
-      float drip=(1.-smoothstep(.02+.14*roll,.22+.19*roll,barrel))*
+      float barrel=abs(fract(col/width)-.26-.48*roll);
+      float extent=(.173+.49*roll)*smoothstep(.0,.46+.32*(1.-roll),time);
+      float head=1.-smoothstep(.0,.017,abs(by-extent));
+      float channel=.058+.22*roll+.13*grainShift+.093*head+.072*(capillary-.5);
+      float drip=(1.-smoothstep(channel*.32,channel+.038,barrel))*smoothstep(.24,.58,roll)*
+        (.79+.21*capillary)*
         (1.-smoothstep(.72,1.0,abs(uv.x)/(.014+.077*draw)))*
         smoothstep(.0,.017,by)*(1.-smoothstep(extent,extent+.012,by))*draw;
       vec2 cell=uv*63.;
@@ -643,10 +658,15 @@ const fragment=`
       spit*=step(.706,scatter)*(1.-smoothstep(.096,.31,d))*smoothstep(.0,.1,time);
       float cover=max(poolMask,max(drip,spit));
       cover*=smoothstep(-.037,.044,rest.z)*(1.-smoothstep(.11,.21,uv.y));
+      float brow=smoothstep(1.62,1.659,rest.y+.024*grainShift);
+      cover=mix(cover,.34*spit,brow);
+      cover*=1.-min(1.,eye+lid+brows);
+      cover*=1.-.7*smoothstep(.15,.193,abs(rest.x))*(1.-smoothstep(1.19,1.44,rest.y));
       float slash=abs(uv.y+.19*uv.x+.016*(n-.5))+.21*abs(uv.x);
       float deep=1.-smoothstep(.006,.019,slash);
       float spec=pow(max(0.,dot(normalize(V+L),N)),15.);
-      float fresh=clamp(.077+fibre*.19+.29*lampGlow+lit*.23+.12*rim,.03,.68);
+      float fresh=clamp(.059+fibre*.122+.26*lampGlow+lit*.22+.102*rim,.03,.59);
+      fresh*=.94-.32*poolMask+.23*drip+.15*capillary;
       vec3 clot=vec3(fresh,.002,.006)*(.37+.63*wetness)*(1.-deep*.89);
       clot+=vec3(.27*spec+.052*rim+.037*smoothstep(.72,.94,capillary))*wetness;
       surface=mix(surface,clot,clamp(1.37*cover,0.,1.));

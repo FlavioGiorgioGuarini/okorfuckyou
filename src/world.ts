@@ -144,8 +144,8 @@ export class World {
     })
     this.post.add(new Mesh(new PlaneGeometry(2,2),material))
     this.resize()
-    const model=(name:string)=>sceneAsset(new GLTFLoader(),import.meta.env.BASE_URL+'art/v10/'+name+'.glb')
-    const castReady=Promise.all([this.cast.ready,model('lettera'),model('matilde'),model('lea')])
+    const model=(name:string)=>sceneAsset(new GLTFLoader(),import.meta.env.BASE_URL+'art/'+name+'.glb')
+    const castReady=Promise.all([this.cast.ready,model('v10/lettera'),model('v11/matilde'),model('v10/lea')])
       .then(([,letter,head,lea])=>this.cast.fitMatilde(letter.scene,head.scene,lea.scene))
     this.ready=Promise.all([this.mask.ready,this.double.ready,this.alma.ready,castReady,this.assemblies.ready].map(task=>task.then(()=>loaded?.()))).then(()=>{this.cast.derma(this.alma.dermis);this.modelsReady=true})
   }
@@ -262,7 +262,8 @@ export class World {
     if(cut?.reverse)this.mask.visible=false
     s.eye=cam.position.toArray()
     this.cast.draw(s,cut,cam,this.tunnel.rail)
-    if(witnessLens(s,cam,this.cast.people[s.stage])){
+    const reverse=witnessLens(s,cam,this.cast.people[s.stage])
+    if(reverse){
       s.eye=cam.position.toArray()
       lens.focus=0
     }
@@ -272,7 +273,10 @@ export class World {
       this.double.draw({...s,time:s.time+.371})
       this.double.look(cam.position)
     }
+    // The close reverse angle is on the far side of the player's arms.
+    // Keep tracking and skinning continuous for the return cut.
     this.gloves.draw(s,cam.aspect,cut)
+    if(reverse)this.gloves.visible=false
     this.alma.draw(s,cam.aspect,this.gloves.cuffs)
     const hands=s.event?.kind==='double'
     const contactLayer=hands?this.foreground:this.glass
@@ -302,13 +306,13 @@ export class World {
       // Upload the service manifold and its three embedded maps in the same
       // lit pass. Its first visible appearance is otherwise in ward two.
       if(warm)this.assemblies.draw({...s,phase:'play',stage:1,dt:0})
-      this.cast.trauma.visible=true
+      this.cast.warm(true)
       this.target.scissorTest=true
       this.target.scissor.set(0,0,1,1)
       renderer.setRenderTarget(this.target)
       renderer.clear()
       renderer.render(this.scene,this.camera)
-      this.cast.trauma.visible=false
+      this.cast.warm(false)
       if(warm)this.assemblies.draw(s)
       this.cast.draw(s,cut,cam,this.tunnel.rail)
       this.alma.draw({...s,phase:'ending',deaths:0,progress:.075},cam.aspect,this.gloves.cuffs)

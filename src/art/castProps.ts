@@ -9,12 +9,13 @@ import {reactionTiming} from '../reactions'
 import {servicePose} from './places'
 import {part,signature,type Token} from './castScore'
 import {ramp,span,type Player,type Pose} from './castMotion'
+import {wardPose} from './castBay'
 import {gripDepth} from './castWrists'
 import {SiroMask} from './siroMask'
 
 const {PI,sin,cos,min,max}=Math
 const black=.023,tin=.34,white=.75,bone=.53
-const zAxis=new Vector3(0,0,1)
+const xAxis=new Vector3(1,0,0),yAxis=new Vector3(0,1,0),zAxis=new Vector3(0,0,1)
 const rigidFace=new Set<Token>(['letter','mail','recipes','book','chart','register','notice','score','map','tile','tag',
   'portrait','card','foil','ticket','badge','tape','camera','film','negative','sheet','cloth','keysIvory','buckle','brace','band'])
 const paper=new Set<Token>(['letter','mail','card','notice','tag','portrait','cloth','film','ticket','sheet','negative','map'])
@@ -280,6 +281,12 @@ export class Keepsakes extends Group{
   private readonly palm=new Vector3()
   private readonly cotton=new Vector3()
   private readonly handleQ=new Quaternion()
+  private dropId=''
+  private dropTake?:number
+  private dropReduced=false
+  private readonly origin=new Vector3()
+  private readonly rotationAtRelease=new Quaternion()
+  private readonly sizeAtRelease=new Vector3()
   constructor(){
     super()
     this.name='Oggetti dei testimoni'
@@ -334,7 +341,7 @@ export class Keepsakes extends Group{
       .applyQuaternion(this.handleQ.copy(f.quaternion).invert()).multiply(f.scale)
       .applyQuaternion(this.handleQ.copy(wrist.q).invert())
     const delta=gripDepth(actor.body,d,axis)-axis.dot(this.palm.set(-d*.034,-.107,.023))
-    item.translateZ(delta+thickness+.001)
+    item.translateZ(delta+thickness+.003)
     item.translateX(.032*d)
     item.translateY(.023)
   }
@@ -368,16 +375,10 @@ export class Keepsakes extends Group{
     item.position.copy(this.locate(actor,-1))
     item.rotation.set(.16,.3,-.17)
   }
-  draw(s:WorldState,actor:Player,p:Pose,deck:number){
-    if(!actor.frame.visible)return
-    const person=people[s.stage],id=person.id
-    const [,,,key,,rescue,loss]=part(id)
-    const dead=s.torn.includes(s.stage)
-    const u=s.phase==='result'?(s.shotAge??3.5*s.progress)-reactionTiming(s.stage,dead):-5
-    const quiet=s.reduced?.32:1
-    if(key==='mask'){this.mask(actor,p,ramp(u,.12,dead?.43:.77));return}
-    const item=this.show(key,p.opacity)
-    const d=p.target?-1:(p.lateral??1)
+  private seat(s:WorldState,actor:Player,p:Pose,key:Token,d:number,u:number,dead:boolean,deck:number){
+    const id=people[s.stage].id,rescue=part(id)[5],quiet=s.reduced?.32:1
+    if(key==='mask'){this.mask(actor,p,dead?0:ramp(u,.12,.77));return}
+    const item=this.held
     const left=dead?0:span(u,.086,.37,.71,1.39)
     const seed=signature(id,19)
     const rocking=.09*quiet*sin((2.08+seed)*p.t+seed*3.1)
@@ -403,15 +404,7 @@ export class Keepsakes extends Group{
       item.translateY(-.014*actor.height)
       item.translateZ(.033*actor.height)
       if(dead){
-        item.translateX(-.235*ramp(u,.137,.374))
-        const t=max(0,u-.374)
-        const height=item.position.y-deck-.029
-        const fall=min(height,2.52*t*t)
-        item.position.y-=fall
-        item.position.x-=quiet*.077*sin(fall*5)
-        item.position.z+=.24*ramp(t,0,.49)
-        item.rotateX(-1.455*ramp(t,.051,.87))
-        item.rotateZ(.18*quiet*sin(fall*8))
+        item.translateX(-.132*ramp(u,.137,.259))
       }
     }else if(rigidFace.has(key))this.support(actor,d,key==='letter'?.011:-item.geometry.boundingBox!.min.z)
     if(id==='V018'){
@@ -423,36 +416,131 @@ export class Keepsakes extends Group{
         .multiply(f.scale).applyQuaternion(f.quaternion).add(f.position)
       item.rotation.set(.21,f.rotation.y-.32,-1.31+1.6*saving)
     }
-    if(dead&&p.recline!==undefined){
-      // A book, chart or buckle cannot fall vertically through a patient
-      // on a bed. The shock sends it over the free side first, where the
-      // mattress no longer intercepts the arc. Independent of prior frames.
-      const t=max(0,u-.074)
-      const outward=ramp(t,0,.436),settle=ramp(t,.19,.648)
-      const arc=.138*sin(PI*min(1,t/.49))
-      item.position.x+=(p.x-.882-item.position.x)*outward
-      item.position.z+=(p.z-1.727-item.position.z)*settle+.096*ramp(t,0,.151)
-      item.position.y+=(deck+.043-item.position.y)*settle+arc
-      item.rotation.x+=(-PI*.5-item.rotation.x)*settle
-      item.rotation.z+=.68*quiet*settle
-    }else if(dead&&!p.letter){
-      // A heavy tool falls straight away. Paper drifts and an air-filled
-      // object comes to rest afloat. Time is the shared audio clock.
-      const light=paper.has(key)
-      const release=light?.19:.075
-      const t=max(0,u-release)
-      const lift=loss==='drown'||loss==='drain'||loss==='slam'
-      const water=deck+(lift?.71:.02)
-      const depth=max(0,item.position.y-water)
-      const releaseZ=item.position.z
-      const descent=min(depth,(light?1.39:4.89)*t*t)
-      const settle=ramp(t,.09,.75)
-      const drift=light?.21*sin(t*4.28):.084
-      item.position.y-=descent
-      item.position.x-=settle*d*(.136+quiet*drift)
-      item.position.z=releaseZ+settle*.22
-      item.rotateZ(quiet*settle*(light?.45*sin(t*4.3):1.24*d))
-      item.rotation.x+=(-PI*.5-item.rotation.x)*ramp(descent,depth*.69,depth+.001)
+  }
+
+  // The hand is animated after release. Solve its exact pose once on the same
+  // skeleton, even if a seek skipped the impact. Keep the anchor in deck space.
+  private detach(s:WorldState,actor:Player,p:Pose,key:Token,d:number,release:number,t:number,deck:number){
+    const item=this.held,id=people[s.stage].id
+    if(this.dropId!==id||this.dropTake!==s.introId||this.dropReduced!==s.reduced){
+      const at={...s,time:s.time-t,shotAge:reactionTiming(s.stage,true)+release}
+      const pose=wardPose(at,deck)
+      try{
+        actor.pose(pose)
+        this.seat(at,actor,pose,key,d,release,true,deck)
+        this.origin.copy(item.position)
+        this.origin.y-=deck
+        this.rotationAtRelease.copy(item.quaternion)
+        this.sizeAtRelease.copy(item.scale)
+        this.dropId=id
+        this.dropTake=s.introId
+        this.dropReduced=s.reduced
+      }finally{
+        actor.pose(p)
+      }
+    }
+    item.position.copy(this.origin)
+    item.position.y+=deck
+    item.quaternion.copy(this.rotationAtRelease)
+    item.scale.copy(this.sizeAtRelease)
+    this.steel.opacity=p.opacity
+  }
+
+  // Support height in the current orientation. Bound ordinary tools by their
+  // box. On the hollow mask use the actual rim and nose during floor contact.
+  private clearance(shell=false){
+    const item=this.held
+    const a=this.cotton.copy(yAxis).applyQuaternion(this.handleQ.copy(item.quaternion).invert()).multiply(item.scale)
+    if(shell){
+      const p=item.geometry.attributes.position
+      let low=Infinity
+      for(let j=0;j<p.count;j++)low=min(low,a.x*p.getX(j)+a.y*p.getY(j)+a.z*p.getZ(j))
+      return -low
+    }
+    const {min:l,max:h}=item.geometry.boundingBox!
+    return -min(a.x*l.x,a.x*h.x)-min(a.y*l.y,a.y*h.y)-min(a.z*l.z,a.z*h.z)
+  }
+
+  private tumble(t:number,deck:number,quiet:number){
+    const item=this.held
+    const yaw=-.45,impact=Math.sqrt(max(.00001,(this.origin.y-.111*item.scale.y)/4.905))
+    const after=max(0,t-impact),spin=min(1,after/.69)
+    // Porcelain hits crown first, rebounds, then rocks back onto the lip.
+    const roll=spin*(2-spin)
+    const bounce=quiet*(.064*sin(PI*min(1,after/.216))+.014*sin(PI*ramp(after,.216,.36)))
+    const tilt=PI*(min(1,t/impact)+.5*roll)
+    const distance=min(t,impact)*.93+roll*.154*item.scale.y
+    // The cage knocks the shell up and inwards, clear of the grasping wrist.
+    item.position.x+=sin(yaw)*distance-.245*ramp(t,0,.26)
+    item.position.z+=cos(yaw)*distance
+    item.quaternion.setFromAxisAngle(yAxis,yaw).multiply(this.handleQ.setFromAxisAngle(xAxis,tilt))
+    if(t<.19)item.quaternion.slerp(this.rotationAtRelease,1-ramp(t,0,.19))
+    const height=this.origin.y-4.905*t*t+.178*sin(PI*min(1,t/impact))
+    item.position.y=deck+(height>.32?height:max(height,this.clearance(true)))+bounce
+  }
+  draw(s:WorldState,actor:Player,p:Pose,deck:number){
+    if(!actor.frame.visible)return
+    const person=people[s.stage],id=person.id
+    const key=part(id)[3]
+    const dead=s.torn.includes(s.stage)
+    const u=s.phase==='result'?(s.shotAge??3.5*s.progress)-reactionTiming(s.stage,dead):-5
+    const quiet=s.reduced?.32:1
+    const item=this.show(key,p.opacity)
+    const d=p.target?-1:(p.lateral??1)
+    const light=paper.has(key)
+    const release=p.letter?.259:p.recline!==undefined?.074:key==='mask'?.04:light?.19:.075
+    if(dead&&u>=release){
+      const t=u-release
+      this.detach(s,actor,p,key,d,release,t,deck)
+      if(p.recline!==undefined){
+        // Cast the token clear of the mattress from the actual point of
+        // release. The other hand can no longer drag it through a patient.
+        const outward=ramp(t,0,.436),settle=ramp(t,.19,.648)
+        const arc=.138*sin(PI*min(1,t/.49))
+        item.position.x+=(p.x-.882-item.position.x)*outward
+        item.position.z+=(p.z-1.727-item.position.z)*settle+.096*ramp(t,0,.151)
+        item.rotation.x+=(-PI*.5-item.rotation.x)*settle
+        item.rotation.z+=.68*quiet*settle
+        item.position.y+=(deck+this.clearance()-item.position.y)*settle+arc
+        return
+      }
+      if(key==='mask'){
+        this.tumble(t,deck,quiet)
+        return
+      }
+      if(p.letter){
+        // Air catches the flap after her fingers release. Preserve the final
+        // horizontal bearing and come to rest a folded edge above the floor.
+        const flight=Math.sqrt(max(.001,this.origin.y-.019)/2.52)
+        const air=min(t,flight),k=air/flight
+        const flutter=quiet*sin(PI*k)
+        item.position.x-=.113*ramp(air,0,.199)+.081*flutter*sin(7*k)
+        item.position.z+=.34*k*(2-k)
+        item.rotateZ(.36*flutter*sin(9*k))
+        item.rotateX(.49*flutter*sin(11*k))
+        this.cotton.copy(zAxis).applyQuaternion(item.quaternion)
+        this.handleQ.setFromUnitVectors(this.cotton,yAxis).multiply(item.quaternion)
+        item.quaternion.slerp(this.handleQ,ramp(k,.04,.96))
+        item.position.y=max(deck+this.clearance()+.006,item.position.y-2.52*air*air)
+      }else{
+        const depth=max(0,this.origin.y)
+        const gravity=light?1.39:4.905
+        const flight=Math.sqrt(max(.00001,depth)/gravity)
+        const air=min(t,flight)
+        const settle=ramp(air,0,flight+.001)
+        const drift=light?.21*sin(air*4.28):.084
+        item.position.x-=settle*d*(.136+quiet*drift)
+        item.position.z+=.27*air
+        item.rotateZ(quiet*settle*(light?.45*sin(air*4.3):1.24*d))
+        // Settle flat in world space with the original bearing preserved.
+        const normal=this.cotton.copy(zAxis).applyQuaternion(item.quaternion)
+        this.handleQ.setFromUnitVectors(normal,yAxis).multiply(item.quaternion)
+        item.quaternion.slerp(this.handleQ,ramp(air,flight*.44,flight))
+        item.position.y=max(deck+this.clearance(),item.position.y-gravity*air*air)
+      }
+    }else{
+      this.dropId=''
+      this.seat(s,actor,p,key,d,u,dead,deck)
     }
     if(person.wardId===MOBILE){
       const socket=servicePose(s)

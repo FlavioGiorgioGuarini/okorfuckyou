@@ -3,6 +3,7 @@ import {
   Mesh, MeshStandardMaterial, Sphere, Vector3
 } from 'three'
 import {reactionTiming} from '../reactions'
+import {people} from '../story'
 import type {WorldState} from '../world'
 import {ramp,type Player} from './castMotion'
 
@@ -94,11 +95,48 @@ const ferrule=[
 ]
 const stations=outlet.length+3*ribs-1+ferrule.length
 const tubeCount=stations*around
-const jawAt=[.267,.588]
-const boxes=15
+// Both clamps sit on a rib, not between two sections of the bellows.
+const jawRibs=[24,51]
+const openGap=.024,shutGap=.003
 const cube=new BoxGeometry(1,1,1)
 const cubePoints=cube.attributes.position,cubeFaces=cube.index!.array
 cube.dispose()
+
+/** One stamp for both C-frames. The last coordinate determines whether a
+ * vertex is fixed, moves with the shoe or extends the piston. Distances
+ * are from the squeezed hose's centre plane. */
+function makePress(){
+  const vertices:number[]=[],triangles:number[]=[]
+  function stamp(shape:BufferGeometry,shade:number,slide=0,rod=false){
+    const p=shape.attributes.position
+    const base=vertices.length/5
+    for(let i=0;i<p.count;i++){
+      const h=p.getY(i)
+      vertices.push(p.getX(i),h,p.getZ(i),shade,rod&&Math.abs(h)>.03?0:slide)
+    }
+    for(const i of shape.index!.array)triangles.push(i+base)
+    shape.dispose()
+  }
+  // The return spine stays behind the patient-facing slot.
+  stamp(new BoxGeometry(.009,.094,.023).translate(.0345,0,0),.087)
+  stamp(new BoxGeometry(.004,.07,.009).translate(.041,0,0),.387)
+  for(const s of [-1,1]){
+    stamp(new BoxGeometry(.07,.01,.023).translate(.004,s*.052,0),.223)
+    stamp(new CylinderGeometry(.011,.011,.006,8).translate(0,s*.06,0),.61)
+    stamp(new CylinderGeometry(.007,.007,.002,12).translate(0,s*.064,0),.045)
+    stamp(new BoxGeometry(.011,.001,.002).translate(0,s*.0655,0),.52)
+    // Piston spans the exact space from the end stop to the moving pad.
+    stamp(new CylinderGeometry(.007,.007,.036,10).translate(0,s*.029,0),.532,s,true)
+    stamp(new CylinderGeometry(.01,.01,.003,12).translate(0,s*.0095,0),.073,s)
+    stamp(new BoxGeometry(.056,.006,.02).translate(0,s*.005,0),.727,s)
+    stamp(new BoxGeometry(.054,.002,.018).translate(0,s*.001,0),.044,s)
+    // The bright witness marks travel with the exposed ends of the pads.
+    stamp(new BoxGeometry(.001,.004,.014).translate(-.0285,s*.005,0),.099,s)
+    stamp(new BoxGeometry(.001,.002,.008).translate(-.0295,s*.005,0),.827,s)
+  }
+  return {vertices,triangles}
+}
+const press=makePress()
 
 /** One indexed skin. The flexible portion shares rings with both couplings.
  * Every pose comes from the current skull and verdict, including after seek. */
@@ -117,14 +155,15 @@ export class Ventilation extends Mesh<BufferGeometry,MeshStandardMaterial>{
   private readonly y=new Vector3()
   private readonly direction=new Vector3()
   private readonly cross=new Vector3()
-  private readonly clampPose=jawAt.map(()=>({p:new Vector3(),x:new Vector3(),y:new Vector3(),z:new Vector3()}))
+  private readonly clampPose=jawRibs.map(()=>({p:new Vector3(),x:new Vector3(),y:new Vector3(),z:new Vector3(),gap:openGap}))
+  private readonly plainIndices:number
   private cursor=0
 
   constructor(){
     const g=new BufferGeometry()
     super(g,new MeshStandardMaterial({vertexColors:true,metalness:.15,roughness:.43}))
     this.name='Circuito_Ivo'
-    const size=tubeCount+boxes*cubePoints.count
+    const size=tubeCount+cubePoints.count+jawRibs.length*press.vertices.length/5
     const field=()=>new BufferAttribute(new Float32Array(size*3),3).setUsage(DynamicDrawUsage)
     this.coords=field()
     this.tint=field()
@@ -138,17 +177,23 @@ export class Ventilation extends Mesh<BufferGeometry,MeshStandardMaterial>{
     }
     const last=tubeCount-around
     for(let j=1;j<around-1;j++)triangles.push(0,j+1,j,last,last+j,last+j+1)
-    for(let i=0;i<boxes;i++){
-      const base=tubeCount+i*cubePoints.count
-      for(const j of cubeFaces)triangles.push(base+j)
+    for(const j of cubeFaces)triangles.push(tubeCount+j)
+    this.plainIndices=triangles.length
+    for(let i=0;i<jawRibs.length;i++){
+      const base=tubeCount+cubePoints.count+i*press.vertices.length/5
+      for(const j of press.triangles)triangles.push(base+j)
+      for(let j=0;j<press.vertices.length;j+=5){
+        const k=press.vertices[j+3]
+        this.tint.setXYZ(base+j/5,k,k,k)
+      }
     }
     g.setIndex(triangles)
     g.boundingSphere=new Sphere(new Vector3(-.2,2.07,-2.081),.69)
   }
 
-  private ring(radius:number,shade:number,flat=0,flood=0){
+  private ring(radius:number,shade:number,flat=0,flood=0,sideways=false){
     for(const [u,v] of radial){
-      const a=u*radius*(1+.21*flat),b=v*radius*(1-.82*flat)
+      const a=u*radius*(1+(sideways?-.82:.21)*flat),b=v*radius*(1+(sideways?.21:-.82)*flat)
       const {x,y,center:p}=this
       this.coords.setXYZ(this.cursor,p.x+x.x*a+y.x*b,p.y+x.y*a+y.y*b,p.z+x.z*a+y.z*b)
       const dark=shade*(1-flood*.983)
@@ -164,14 +209,42 @@ export class Ventilation extends Mesh<BufferGeometry,MeshStandardMaterial>{
     }
   }
 
+  private press(j:number){
+    const {p,x,y,z,gap}=this.clampPose[j]
+    // Keep the entire pad footprint flat, even when the axis bends as
+    // the skull recoils. Blend back into the circular hose on both sides.
+    const start=outlet.length-1+jawRibs[j],pt=this.direction
+    for(let i=(start-7)*around;i<(start+8)*around;i++){
+      pt.fromBufferAttribute(this.coords,i).sub(p)
+      const height=pt.dot(y),dist=Math.abs(pt.dot(z))
+      if(Math.abs(height)<=gap||dist>=.036)continue
+      const edge=Math.sign(height)*gap
+      pt.addScaledVector(y,(edge-height)*(1-ramp(dist,.021,.036))).add(p)
+      this.coords.setXYZ(i,pt.x,pt.y,pt.z)
+    }
+    const a=press.vertices
+    for(let i=0;i<a.length;i+=5){
+      pt.copy(p).addScaledVector(x,a[i]).addScaledVector(y,a[i+1]+a[i+4]*gap).addScaledVector(z,a[i+2])
+      this.coords.setXYZ(this.cursor++,pt.x,pt.y,pt.z)
+    }
+  }
+
   draw(actor:Player,s:WorldState,base:Vector3,flinch:number){
     this.visible=true
     this.position.copy(base)
     this.cursor=0
     const head=actor.joints.head
     const {x,y,a,b,c,d,center:p,tangent:t}=this
+    const clamps=people[s.stage].id==='V022'
     const dead=s.phase==='result'&&s.torn.includes(s.stage)
     const age=s.phase==='result'?(s.shotAge??s.progress*3.5)-reactionTiming(s.stage,dead):-5
+    // Ivo loses pressure in two distinct strokes. Rosa loses power
+    // instead, so that rig carries an uninterrupted length of hose.
+    const first=clamps&&dead?ramp(age,-.39,-.25):0
+    const last=clamps&&dead?ramp(age,-.14,0):0
+    this.clampPose[0].gap=openGap-(openGap-shutGap)*first
+    this.clampPose[1].gap=openGap-(openGap-shutGap)*last
+    this.geometry.setDrawRange(0,clamps?this.geometry.index!.count:this.plainIndices)
     const breath=(1-ramp(age,.1,.79)*Number(dead))*(.48+.38*sin(2.94*s.time)+.14*sin(6.11*s.time))
     // The local origin of the head is (0,1.559,.019). Keep a short internal
     // stem behind the oral slit. Its flange stays outside the vermilion.
@@ -187,7 +260,7 @@ export class Ventilation extends Mesh<BufferGeometry,MeshStandardMaterial>{
     b.copy(a).addScaledVector(forward,.236)
     d.copy(this.end).addScaledVector(this.axis,ferrule[0][0])
     c.copy(d).addScaledVector(this.axis,.224)
-    const bow=-.046+.009*breath
+    const bow=(clamps?-.031:-.046)+.009*breath,radius=.018*(1+.03*breath)
     for(let i=1;i<ribs*3;i++){
       const u=i/(ribs*3),v=1-u
       p.copy(a).multiplyScalar(v*v*v).addScaledVector(b,3*u*v*v)
@@ -201,17 +274,21 @@ export class Ventilation extends Mesh<BufferGeometry,MeshStandardMaterial>{
       y.crossVectors(t,x).normalize()
       x.crossVectors(y,t).normalize()
       let squeeze=0
-      for(let j=0;j<2;j++){
-        const frame=this.clampPose[j],dist=Math.abs(u-jawAt[j])
-        if(i===Math.round(jawAt[j]*ribs*3)){
-          frame.p.copy(p);frame.x.copy(x);frame.y.copy(y);frame.z.copy(t)
+      for(let j=0;clamps&&j<jawRibs.length;j++){
+        const frame=this.clampPose[j],dist=Math.abs(i-jawRibs[j])
+        if(!dist){
+          frame.p.copy(p);frame.z.copy(t)
+          // Clock the first actuator across the bed, clear of the sleeve.
+          if(j===0){frame.x.copy(y);frame.y.copy(x).negate()}
+          else{frame.x.copy(x);frame.y.copy(y)}
         }
-        const force=ramp(age,.047*j-.12,.047*j+.063)
-        squeeze+=((1-force)*.21+Number(dead)*force)*(1-ramp(dist,.015,.061))
+        // Take up the free travel before the bellows can deform.
+        squeeze+=Math.max(0,1-frame.gap/radius)/.82*(1-ramp(dist,1,6))
       }
       const fold=i%3===0
-      const flood=dead?ramp(age-(1-u)*.74,-.08,.063):0
-      this.ring((fold?.018:.0148)*(1+.03*breath),fold?.285:.106,squeeze,flood)
+      // Reflux stops at the patient-side pinch point.
+      const flood=clamps&&dead&&i>jawRibs[1]?ramp(age-(1-u)*.74,0,.12):0
+      this.ring((fold?.018:.0148)*(1+.03*breath),fold?.285:.106,squeeze,flood,i<jawRibs[0]+6)
     }
     // A very short final reducer. Transition to the lip normal and the
     // elliptical mouthguard without resetting the transported seam.
@@ -229,28 +306,14 @@ export class Ventilation extends Mesh<BufferGeometry,MeshStandardMaterial>{
       x.lerpVectors(this.cross,right,ramp(.071-z,0,.04)).normalize()
       y.crossVectors(t,x).normalize()
       p.copy(this.end).addScaledVector(this.axis,z)
-      this.ring(r,k,z<.031?.44:0,dead&&z<=.019?ramp(age,-.08,.063):0)
+      this.ring(r,k,z<.031?.44:0,clamps&&dead&&z<=.019?ramp(age,0,.063):0)
     }
-    for(let j=0;j<2;j++){
-      const f=this.clampPose[j],motion=ramp(age,.047*j-.12,.047*j+.063)
-      const gap=.015+(dead?-.012:.009)*motion
-      const {x,y,z}=f
-      for(const sign of [-1,1]){
-        p.copy(f.p).addScaledVector(y,sign*(gap+.004))
-        this.plate(p,x,y,z,.056,.008,.019,.452)
-        p.copy(f.p).addScaledVector(y,sign*((gap+.041)*.5))
-        this.plate(p,x,y,z,.012,.042-gap,.011,.167)
-        p.copy(f.p).addScaledVector(y,sign*.041).addScaledVector(x,-.004)
-        this.plate(p,x,y,z,.06,.008,.018,.242)
-      }
-      p.copy(f.p).addScaledVector(x,-.031)
-      this.plate(p,x,y,z,.009,.085,.018,.144)
-    }
-    const angle=-1.98+breath*2.85
+    const angle=-1.98+breath*2.85+.93*(first-last)
     this.direction.set(sin(angle),cos(angle),0)
     this.cross.crossVectors(this.direction,forward)
     p.copy(dial).addScaledVector(this.direction,.017).addScaledVector(forward,.002)
     this.plate(p,this.cross,this.direction,forward,.004,.042,.003,.006)
+    if(clamps)for(let j=0;j<jawRibs.length;j++)this.press(j)
     this.coords.needsUpdate=this.tint.needsUpdate=true
     this.geometry.computeVertexNormals()
   }

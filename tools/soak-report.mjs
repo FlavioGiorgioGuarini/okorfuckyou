@@ -1,4 +1,4 @@
-// node tools/soak-report.mjs test-results/200/post/<serie>.jsonl
+// node tools/soak-report.mjs test-results/201/post/<serie>.jsonl
 // No landmark coordinates, images, microphone or network are needed.
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'

@@ -7,6 +7,10 @@ import {people, CHOICES} from '../story'
 import {roomAt} from './route'
 import {part,serial,signature} from './castScore'
 import {Trauma} from './trauma'
+import {VeraNeedle} from './vera'
+import {Flood} from './flood'
+import {OrganThread} from './organThread'
+import {LiveWire} from './liveWire'
 import {Keepsakes} from './castProps'
 import {reactionTiming} from '../reactions'
 import type {WorldState} from '../world'
@@ -147,8 +151,12 @@ export class Cast extends Group{
   readonly ready:Promise<void>
   readonly people:Player[]=[]
   readonly trauma=new Trauma()
+  readonly flood=new Flood()
+  readonly organThread=new OrganThread()
+  readonly wire=new LiveWire()
   private readonly set=new Threshold()
   private readonly keepsakes=new Keepsakes()
+  private readonly vera=new VeraNeedle(this.keepsakes)
   private readonly suits:SkinnedMesh[][]=[]
   private castKey?:object
   private readonly heads=new Map<string,Object3D>()
@@ -163,7 +171,8 @@ export class Cast extends Group{
     super()
     this.name='Oltre_la_soglia'
     this.visible=false
-    this.add(this.set,this.steps,this.lever,this.supports,this.keepsakes,this.trauma)
+    this.keepsakes.add(this.vera)
+    this.add(this.set,this.steps,this.lever,this.supports,this.keepsakes,this.trauma,this.flood,this.organThread,this.wire)
     const asset=sourceScene?Promise.resolve({scene:sourceScene}):sceneAsset(new GLTFLoader(),import.meta.env.BASE_URL+'art/v9/cast.glb')
     this.ready=asset.then(({scene})=>{
       const source=scene.getObjectByName('Ward') as SkinnedMesh
@@ -294,9 +303,9 @@ export class Cast extends Group{
           vertices.setZ(i,vertices.getZ(i)*(1-.119*apex))
           continue
         }
-        const w=ramp(-vertices.getY(i),.222,.413)
-        vertices.setX(i,vertices.getX(i)*(1-.57*w))
-        vertices.setZ(i,vertices.getZ(i)*(1-.5*w))
+        const w=ramp(-vertices.getY(i),.193,.365)
+        vertices.setX(i,vertices.getX(i)*(1-.77*w))
+        vertices.setZ(i,vertices.getZ(i)*(1-.72*w))
       }
       vertices.needsUpdate=true
       if(!first)child.geometry.computeVertexNormals()
@@ -321,12 +330,13 @@ export class Cast extends Group{
       child.frustumCulled=false
     })
   }
-  private expression(id:number,u:ShaderMaterial['uniforms'],opacity:number){
+  private expression(id:number,u:ShaderMaterial['uniforms'],opacity:number,release=0){
     const face=this.portraits.get(people[id]?.id)
     if(!face)return
     const d=face.morphTargetDictionary!,m=face.morphTargetInfluences!
     if(m&&d){
-      if(d.Panic!==undefined)m[d.Panic]=min(1,.15+u.effort.value.y*.71+.56*u.expression.value.w)
+      if(d.Slack!==undefined)m[d.Slack]=release
+      if(d.Panic!==undefined)m[d.Panic]=(1-release)*min(1,.15+u.effort.value.y*.71+.56*u.expression.value.w)
       m[d.Chin]=max(0,min(1,u.effort.value.x+.09*u.expression.value.w))
       m[d.Blink]=max(0,min(1,u.expression.value.x+.18*u.effort.value.y))
     }
@@ -382,6 +392,7 @@ export class Cast extends Group{
     this.fence=!!c?.mixed
     if(this.people.length===CHOICES+1)this.costumes()
     if(!ward||s.phase!=='result'||!s.reaction?.dead)this.trauma.reset()
+    this.vera.visible=this.flood.visible=this.organThread.visible=this.wire.visible=false
     this.keepsakes.visible=false
     for(const head of this.heads.values())head.visible=false
     this.visible=this.people.length===CHOICES+1&&(ward||!!c&&(!c.lost||c.reverse))
@@ -395,7 +406,12 @@ export class Cast extends Group{
       this.set.visible=false
       if(this.lever.visible)this.lever.position.copy(filterGrip(s))
       const pose=wardPose(s,deck)
+      const code=people[s.stage].id
+      const theatre=code==='V057'
+      if(code==='V064')this.wire.prepare(s,pose,deck)
+      if(theatre)this.vera.prepare(s,pose,deck)
       this.play(s.stage,pose)
+      if(this.lever.visible)this.flood.draw(this.people[s.stage],s,deck)
       const r=s.reaction
       if(s.phase==='result'&&r&&this.people[s.stage].frame.visible){
         const {uniforms:u}=this.people[s.stage].body.material as ShaderMaterial
@@ -419,10 +435,30 @@ export class Cast extends Group{
         const eye=u.expression.value
         eye.y+=(s.stage%2?-1:1)*(.51*recoil-.41*still)*eased
         eye.z+=eased*(r.dead?.86*drop:-.33*still)
-        this.expression(s.stage,u,pose.opacity)
+        if(r.dead){
+          // This is the last blink. Look for the player, flinch on contact,
+          // then release the eyelids at a different rate from the jaw.
+          const id=people[s.stage].id
+          const strain=signature(id,22),late=signature(id,25)
+          const guard=span(local,-.032,.04+.037*rate,.091+.06*rate,.21+.095*strain)
+          const lost=ramp(local,.39+.36*late,.85+.42*late)
+          const dying=span(local,.12,.306+.13*strain,.53,.845+.24*rate)
+          const effort=u.effort.value
+          eye.x=max(guard*eased,eye.x*(1-span(local,-.16,.038,1.9,2.4)),
+            lost*(.34+.66*strain))
+          eye.y=eye.y*(1-lost)+(.35-rate)*.86*lost
+          eye.z=eye.z*(1-lost)+(.67+.34*late)*lost
+          eye.w=max(eye.w*(1-lost),guard*eased)
+          if(id!=='V022')effort.x=min(1,effort.x+.31*dying*eased+.19*lost)
+          effort.z+=.24*dying*eased
+        }
+        this.expression(s.stage,u,pose.opacity,r.dead?ramp(local,.4,.92):0)
       }
       this.supports.draw(s,pose,this.people[s.stage],deck)
-      this.keepsakes.draw(s,this.people[s.stage],pose,deck)
+      if(theatre)this.vera.draw(s,this.people[s.stage],pose,deck)
+      else this.keepsakes.draw(s,this.people[s.stage],pose,deck)
+      if(code==='V050')this.organThread.draw(s,this.people[s.stage],pose)
+      if(code==='V064')this.wire.draw(s,this.people[s.stage],pose,deck)
       return
     }
     if(!c)return
@@ -459,9 +495,19 @@ export class Cast extends Group{
       }
     }
   }
+  warm(on:boolean){
+    // Off-screen, scissored to a single pixel. Include the shader variants
+    // introduced by the isolated witness props even on the first play.
+    this.trauma.visible=this.flood.visible=this.wire.visible=on
+    this.organThread.visible=this.vera.visible=this.keepsakes.visible=on
+  }
   release(){
     this.closed=true
     this.trauma.dispose()
+    this.vera.dispose()
+    this.flood.dispose()
+    this.organThread.dispose()
+    this.wire.dispose()
     this.keepsakes.dispose()
     for(const suit of this.suits)suit[0].geometry.dispose()
     for(const actor of this.people){

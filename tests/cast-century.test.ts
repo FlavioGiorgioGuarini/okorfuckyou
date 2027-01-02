@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {Mesh,PerspectiveCamera,ShaderMaterial,Vector3} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {activate,catalogue,draw,people} from '../src/campaign'
+import {activate,catalogue,draw,people,wardOf} from '../src/campaign'
 import {Cast} from '../src/art/cast'
 import {wardPose} from '../src/art/castBay'
 import {part} from '../src/art/castScore'
@@ -138,5 +138,65 @@ test('Beatrice e Omar · libro e fibbia oltre la sponda, senza passare attravers
         t.diagnostic(JSON.stringify({id,mode,clearance}))
       }
     }
+  }finally{cast.release();activate(draw(0,0n))}
+})
+
+test('Cento vite · le braccia non si invertono sul torace, le mani restano distinte',async t=>{
+  const cast=await build(),rail=new RailTravel(),cam=new PerspectiveCamera()
+  let poses=0,elbow=Infinity,gap=Infinity
+  try{
+    for(const [index,{id}] of catalogue.entries()){
+      const slots=draw(0,0n)
+      const stage=slots.findIndex(code=>wardOf(Number(code.slice(1))-1)===wardOf(index))
+      slots[stage]=id
+      activate(slots)
+      const b=cast.people[stage].joints
+      for(const dead of [true,false])for(let i=-6;i<=50;i++){
+        const s=frame('result',stage,dead?1<<stage:0,reactionTiming(stage,dead)+i/30)
+        cast.draw(s,undefined,cam,rail)
+        const center=(b.upperL.p.x+b.upperR.p.x)/2
+        const reach=Math.min(b.elbowL.p.x-center,center-b.elbowR.p.x)
+        const width=b.wristR.p.distanceTo(b.wristL.p)
+        assert.ok(reach>.1,id+' gomito '+i+' '+reach)
+        assert.ok(width>.103,id+' polsi '+i+' '+width)
+        gap=Math.min(gap,width)
+        elbow=Math.min(elbow,reach)
+        poses++
+      }
+    }
+    t.diagnostic(JSON.stringify({poses,elbow,gap}))
+  }finally{cast.release();activate(draw(0,0n))}
+})
+
+test('Cento vite · rilascio continuo di presa e carico a 60 Hz nei due esiti',async t=>{
+  const cast=await build(),rail=new RailTravel(),cam=new PerspectiveCamera()
+  const joints=['elbowL','elbowR','wristL','wristR']
+  const prior=joints.map(()=>new Vector3()),v=new Vector3()
+  let poses=0,maxElbow=0,maxWrist=0
+  try{
+    for(const [index,{id}] of catalogue.entries()){
+      const slots=draw(0,0n)
+      const stage=slots.findIndex(code=>wardOf(Number(code.slice(1))-1)===wardOf(index))
+      slots[stage]=id
+      activate(slots)
+      const actor=cast.people[stage]
+      for(const dead of [true,false])for(let i=-9;i<=87;i++){
+        cast.draw(frame('result',stage,dead?1<<stage:0,reactionTiming(stage,dead)+i/60),undefined,cam,rail)
+        assert.ok(actor.frame.visible)
+        actor.frame.updateMatrix()
+        for(let k=0;k<joints.length;k++){
+          v.copy(actor.joints[joints[k]].p).applyMatrix4(actor.frame.matrix)
+          const distance=i===-9?0:prior[k].distanceTo(v)
+          // Peak displacement in scene metres per 1/60 s. Before the new
+          // cable hand-off Teo's wrist travelled .238 m in a single frame.
+          assert.ok(distance<(k<2?.13:.14),id+' '+joints[k]+' '+i+' '+distance)
+          if(k<2)maxElbow=Math.max(maxElbow,distance)
+          else maxWrist=Math.max(maxWrist,distance)
+          prior[k].copy(v)
+        }
+        poses++
+      }
+    }
+    t.diagnostic(JSON.stringify({poses,maxWrist,maxElbow}))
   }finally{cast.release();activate(draw(0,0n))}
 })

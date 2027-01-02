@@ -39,7 +39,10 @@ export function witnessWindow(s:WorldState){
   const age=s.shotAge??3.5*s.progress
   const u=age-reactionTiming(i,dead)
   // Cut just before the punch so the two pads and the last resistance are visible.
-  const start=dead?(people[i].id==='V001'?-.162:.074):.514
+  const id=people[i].id
+  // Leave the sound and suture on their exact clocks. Let the audience see
+  // the resisting movement before the first pulse, including both clamps.
+  const start=dead?(id==='V022'?-.47:id==='V050'?-.36:id==='V057'?-.32:id==='V001'?-.162:-.128):.514
   const end=Math.min(bearings[people[i].wardId][5],(dead?2.055:2.41)-reactionTiming(i,dead))
   if(u<start||u>end)return
   return {dead,t:smooth((u-start)/(end-start))}
@@ -77,6 +80,19 @@ export function witnessLens(s:WorldState,camera:PerspectiveCamera,actor?:Player)
   p[0]*=lens;p[5]*=lens
   p[8]=-seat*d*Math.min(1,camera.aspect*.72)
   p[9]=chest?-.323-.069*Math.sin(Math.PI*t):angle===2?-.077+.093*t:-.195+(dead?.19:-.045)*t
+  if(person.id==='V085'&&dead){
+    // Widen from the face to include the first bounce of the mask.
+    const follow=smooth(((s.shotAge??3.5*s.progress)-reactionTiming(s.stage,true)-.31)/.5)
+    p[0]*=1-.54*follow
+    p[5]*=1-.54*follow
+    p[9]+=.49*follow
+  }
+  if(person.id==='V057'){
+    p[0]*=.9
+    p[5]*=.9
+    p[8]+=d*(dead?.18:.71/camera.aspect)
+    p[9]-=dead?.045:.175
+  }
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
   return true
 }

@@ -103,6 +103,8 @@ export type Pose={
   quiet?:number
   letter?:{offer:number,open:number,limp:number,beat:number}
   exhausted?:number
+  roll?:number
+  torsion?:number
 }
 
 export function footAt(d:number,travel:number,stride:number,phase:number,pace:number) {
@@ -178,7 +180,7 @@ export class Player {
     const [, , , , , , ,stride,hunch,seed]=measures(this.id)
     const [, ,build,lag,leading]=role[costume(this.id)]
     const room=people[this.id]?.wardId
-    const quiet=p.quiet??1
+    const quiet=(p.quiet??1)*(1-(p.exhausted??0))
     // A quicker intake, a brief hold and a slow return. The pause in
     // the chest changes with exertion and never drags a planted sole.
     const lung=t*(1.71+seed*.83+.86*run)+seed*11+.122*sin(t*.812+build)
@@ -202,8 +204,8 @@ export class Player {
     this.root.bone.position.set(sway,bottom-collapse,lean*.14-.62*collapse)
     this.set('pelvis',rot(.032*pace,-turn*.082*pace,.034*pace*wave-.039*shift))
     const react=.018*settle*(breath-.51)
-    this.set('ribcage',rot(hunch+lean+.17*run-react,turn*.121*pace+.19*look+.023*crossed,
-      -.082*shift+.046*pace*sin(phase+.62)+.016*crossed))
+    this.set('ribcage',rot(hunch+lean+.17*run-react,turn*.121*pace+.19*look+.023*crossed+(p.torsion??0),
+      -.082*shift+.046*pace*sin(phase+.62)+.016*crossed+(p.roll??0)))
     this.set('cervical',rot(dip*.46+.042+.024*breath,look*.53+.033*crossed,-.043*shift))
     this.set('head',rot(.043+.012*vel(phase)*pace+dip+.017*breath-.032*check*quiet,
       look+.081*leading*check*quiet,(p.tilt??0)-.064*shift-.028*wave*pace+.027*leading*breath*quiet))
@@ -249,7 +251,7 @@ export class Player {
         goal.add(v(d*.108*reach,.037*reach,.207*reach))
         hand=rot(-.25-rise*1.35-.26*reach,d*(.15+.61*rise-.37*reach),-d*(.08+.39*rise))
       }
-      if(!p.recline&&!p.aerial){
+      if(!p.recline&&p.aerial===undefined){
         // The custodian protects the keys, the welder checks the open
         // apron, and each other witness favours a different side.
         const leanIn=this.id===0?.146:this.id===1?.101:.031+.043*weight
@@ -272,8 +274,18 @@ export class Player {
       }
       // Route the welding sleeve under the tray. A rearward elbow pole
       // would fold the arm across Dario's chin at full grip.
+      // In a ward the two elbows need independent lanes outside the ribs.
+      // A backward pole flips through the torso when the target rises above
+      // the shoulder. Keep the two wrist paths apart as the arms recoil,
+      // easing out of the restriction for a constrained grip.
+      const performing=ward&&!paper
       const pole:P=ward&&d===1&&this.id===1?[.21,-.89,.02]:
-        ward&&d===1&&this.id===2?[.23,-.56,.31]:[d*(.092+.101*grab),-.593,-1]
+        ward&&d===1&&this.id===2?[.23,-.56,.31]:
+        performing?[d*.44,-.89,.02]:[d*(.092+.101*grab),-.593,-1]
+      if(performing){
+        const lane=p.recline&&d>0&&room===3?.012:.108
+        goal.x+=d*Math.max(0,d*(shoulder.x-goal.x)-lane)*(1-grab)
+      }
       if(ward&&p.recline&&room===11){
         // Bruno has no room to swing an elbow behind his back. Let the
         // humerus follow the sidewall and the forearm fold over the bib.
@@ -313,7 +325,17 @@ export class Player {
         pole[2]=-.241
       }
       const flex=this.hinge('upper'+n,'elbow'+n,'wrist'+n,goal,pole)
-      if(grab<1)hand.slerp(new Quaternion().setFromUnitVectors(down,goal.sub(this.joints['elbow'+n].p).normalize()),.51*(1-grab)*(paper&&d===1?paper.limp:1))
+      if(grab<1){
+        const align=.51*(1-grab)*(paper&&d===1?paper.limp:1)
+        const armAxis=goal.sub(this.joints['elbow'+n].p).normalize()
+        if(performing&&!p.recline){
+          // Swing towards the forearm while retaining pronation. A rotation
+          // from world down flips the held object when the arm points up.
+          const aim=down.clone().applyQuaternion(hand)
+          const swing=new Quaternion().setFromUnitVectors(aim,armAxis)
+          hand.premultiply(new Quaternion().slerp(swing,align*ramp(aim.dot(armAxis),-.999,-.88)))
+        }else hand.slerp(new Quaternion().setFromUnitVectors(down,armAxis),align)
+      }
       const weightless=(p.exhausted??0)*(1-grab)*(paper&&d===1?paper.limp:1)
       if(weightless>0)hand.multiply(rot(.38*weightless,-d*.11*weightless,.21*d*weightless))
       this.set('wrist'+n,hand)

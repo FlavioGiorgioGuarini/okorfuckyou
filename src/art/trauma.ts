@@ -2,6 +2,7 @@ import {
   Color, DynamicDrawUsage, InstancedMesh, Matrix4, Quaternion,
   ShaderMaterial, SphereGeometry, Vector3, type Vector4
 } from 'three'
+import {Flow} from './flow'
 import {part,signature} from './castScore'
 import type {Player} from './castMotion'
 
@@ -34,6 +35,7 @@ export function injury(id:string){
  * follows the articulated joint, the detached blood no longer follows it.
  * A single instanced draw handles filaments, ballistic beads and wet spots. */
 export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
+  readonly flow=new Flow()
   private actorId=''
   private clock=-1
   private active=0
@@ -55,7 +57,11 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
           mat3 m=mat3(instanceMatrix);
           vec3 n=normal/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
           normalV=normalize(m*n);
-          vec4 p=modelMatrix*instanceMatrix*vec4(position,1.);
+          // Pressure stretches the leading drop, pinching the trailing end.
+          vec3 bead=position;
+          float ratio=dot(m[1],m[1])/max(.00000001,dot(m[0],m[0]));
+          bead.xz*=mix(1.,.79+.41*position.y,smoothstep(1.7,7.,ratio));
+          vec4 p=modelMatrix*instanceMatrix*vec4(bead,1.);
           eye=cameraPosition-p.xyz;
           ink=instanceColor;
           gl_Position=projectionMatrix*viewMatrix*p;
@@ -67,9 +73,10 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
           vec3 l=normalize(vec3(.48,.72,.44));
           float gloss=pow(max(0.,dot(n,normalize(v+l))),32.);
           float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
-          gl_FragColor=vec4(ink*(.44+.66*max(0.,dot(n,l)))+vec3(.44*gloss+.057*rim),1.);
+          gl_FragColor=vec4(ink*(.39+.65*max(0.,dot(n,l)))+vec3(.35*gloss+.032*rim),1.);
         }`
     }),bursts*count)
+    this.add(this.flow)
     this.name='Impatto_ematico'
     // One representative bead for the hidden warm pass. Never draw
     // the full uninitialised pool over the camera at the origin.
@@ -81,7 +88,14 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
     this.frustumCulled=false
     this.visible=false
   }
+  override dispose(){
+    this.flow.dispose()
+    this.geometry.dispose()
+    this.material.dispose()
+    super.dispose()
+  }
   reset(){
+    this.flow.clearHistory()
     this.visible=false
     this.clock=-1
     this.active=0
@@ -110,6 +124,7 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
     let at=0
     const yaw=actor.frame.rotation.y
     const side=direction*(breath?.57:neck?.81:.91)
+    this.flow.draw(age,this.point,yaw,side,pressure,breath,deck)
     for(let k=0;k<this.active;k++){
       const dt=age-times[k],p=this.roots[k]
       const power=pressure*(k<7?1-.07*k:k<9?.36:k<12?.57:.25)
@@ -120,7 +135,7 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
         const vx=sin(theta)*speed,vz=cos(theta)*speed
         const vy=power*((breath?-.21:neck?.67:.35)+(c-.5)*(j<7?.93:3.64))
         const land=(vy+sqrt(vy*vy+2*fall*max(0,p.y-deck)))/fall
-        const t=min(dt,land),r=(.0033+.009*e*e)*(j<7?1.22:.75)
+        const t=min(dt,land),r=(.0023+.0087*e*e)*(j<7?1.13:.73)
         this.pos.set(p.x+t*vx,p.y+t*(vy-.5*fall*t),p.z+t*vz)
         const fade=1-clamp((age-1.42-h*.36)*1.6)
         if(fade<.003)continue
@@ -130,13 +145,13 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
           this.size.set(stain,.0024,stain*(1+.58*b))
           this.q.identity()
         }else{
-          const stretch=1+min(t*55,1)*(j<7?7.2:1.75)*max(0,1-1.9*t)*power
+          const stretch=1+min(t*55,1)*(j<7?4.7:1.65)*max(0,1-1.9*t)*power
           this.axis.set(vx,vy-fall*t,vz).normalize()
           this.q.setFromUnitVectors(up,this.axis)
           this.size.set(r*fade,r*stretch*fade,r*fade)
         }
         this.setMatrixAt(at,this.transform.compose(this.pos,this.q,this.size))
-        this.setColorAt(at++,this.tint.setRGB((dt<land?.23:.086)+.32*h/(1+dt*6),.0014,.0033))
+        this.setColorAt(at++,this.tint.setRGB((dt<land?.16:.068)+.31*h/(1+dt*6),.0014,.0033))
       }
     }
     this.count=at

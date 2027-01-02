@@ -8,7 +8,7 @@ const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
 const allowed=/^(?:index\.html|mark\.svg|(?:art|sound|vision|assets|licenses)\/(?:v[0-9]+\/)?(?:[\w.-]+\.(?:glb|png|js|css|flac|woff2?|task|wasm|txt)|LICENSE|NOTICE))$/
 const version=JSON.parse(await readFile('package.json')).version
 const gallery=['bite','eye','fall','plate','palms','double','reverse']
-const required=new Set(['art/v10/lea.glb','art/v10/matilde.glb','art/v10/lettera.glb','art/alma/alma.glb','art/alma/alma-derma.webp','art/cast.glb',
+const required=new Set(['art/v11/matilde.glb','art/v10/lea.glb','art/v10/matilde.glb','art/v10/lettera.glb','art/alma/alma.glb','art/alma/alma-derma.webp','art/cast.glb',
  'art/v7/alma.glb','art/v8/cast.glb','art/v9/cast.glb','art/v6/carter.glb','art/v6/fasce.glb',
  'art/v5/derma-2048.png','art/v5/jaws.glb','sala/index.html',
  ...['sala.css','sala.js','catalogo.js',...gallery.flatMap(key=>

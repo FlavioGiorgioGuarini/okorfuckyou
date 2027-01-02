@@ -88,8 +88,8 @@ try {
   page.on('console',msg=>{ if(msg.type()==='error' || msg.text()==='Foto attive') console.error(msg.text().slice(0,160)) })
   const source=process.env.QA_VERSION
   if(source)assert.match(source,/^[A-Za-z0-9_-]+$/)
-  await mkdir('test-results/200',{recursive:true})
-  const prefix='test-results/200/'+(server?'local-'+route:'live-'+route)+'-'+(source||Date.now())
+  await mkdir('test-results/201',{recursive:true})
+  const prefix='test-results/201/'+(server?'local-'+route:'live-'+route)+'-'+(source||Date.now())
   let workers=[],bad=[],calls=[]
   page.on('worker',worker=>workers.push(worker.url()))
   page.on('request',req=>calls.push(req.url()))
