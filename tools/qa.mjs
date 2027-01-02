@@ -12,12 +12,12 @@ await mkdir(output,{recursive:true})
 const online=process.env.QA_BASE
 const server=online?null:await preview({preview:{port:4488,host:'127.0.0.1',strictPort:true}})
 const url=online||'http://127.0.0.1:4488/okorfuckyou/'
-// The Windows VM needs its normal compositor for video delivery. In the
-// WebGL-only configuration forcing software compositing there starved
-// rVFC even for raw I420 input. Keep the 180 ms gesture deadline intact.
-const softwareArgs=process.platform==='win32'
-  ? ['--use-angle=swiftshader','--enable-unsafe-swiftshader']
-  : ['--use-angle=swiftshader-webgl','--disable-gpu-compositing','--enable-unsafe-swiftshader']
+// Use the full software ANGLE backend on hosted Windows and Linux VMs.
+// Disabling compositing there delayed even I420 video callbacks past the
+// input deadline. Only macOS needs the WebGL-only variant for local QA.
+const softwareArgs=process.platform==='darwin'
+  ? ['--use-angle=swiftshader-webgl','--disable-gpu-compositing','--enable-unsafe-swiftshader']
+  : ['--use-angle=swiftshader','--enable-unsafe-swiftshader']
 const args=process.env.QA_SOFTWARE==='1'&&engine==='chrome'?softwareArgs:[]
 const browser=await browserType.launch({headless:true,args,...(engine==='chrome'?{channel:'chrome'}:{executablePath:process.env.QA_ENGINE})})
 const errors=[]
@@ -30,7 +30,7 @@ async function pageFor(opts={}){
   if(req.method()!=='GET'||(!req.url().startsWith(url)&&!req.url().startsWith('blob:')&&!req.url().startsWith('data:')))errors.push('Richiesta inattesa '+req.method()+' '+req.url().slice(0,100))
  })
  page.on('response',r=>{if(r.status()>=400)errors.push([r.status(),r.url()])})
- if(process.env.QA_TRACE==='1'||(process.platform==='win32'&&args.length)){
+ if(process.env.QA_TRACE==='1'||(process.platform!=='darwin'&&args.length)){
    page.on('console',m=>{if(m.text().startsWith('[boot]'))console.log(m.text())})
    await page.addInitScript(()=>{
      const context=HTMLCanvasElement.prototype.getContext
