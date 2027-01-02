@@ -1,3 +1,10 @@
+import {giadaPose} from './giadaTape'
+import {youssefPose} from './youssefTile'
+import {ernestoPose} from './ernestoPump'
+import {claudiaPose} from './claudiaCable'
+import {nadiaPose} from './nadiaVent'
+import {valerioPose} from './valerioWell'
+import {darioPose} from './darioFilter'
 import {irenePose} from './ireneTill'
 import {guidoPose} from './guidoBooth'
 import {samiraPose} from './samiraShaft'
@@ -471,11 +478,18 @@ function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:b
     p.extend=mix(p.extend??0,.316+.126*turn,offer)
     p.dip=mix(p.dip,.19-.154*turn,offer)
   }
+  if(id==='V008')darioPose(p,u,result,dead)
   if(id==='V007')ettorePose(p,u,dead,motion)
   if(id==='V003')giulioPose(p,u,dead,result)
   if(id==='V004')samiraPose(p,u,dead,result,p.floor)
   if(id==='V005')guidoPose(p,u,result,dead)
   if(id==='V006')irenePose(p,u,dead,result)
+  if(id==='V010')valerioPose(p,u,result,dead)
+  if(id==='V009')nadiaPose(p,u,result,dead)
+  if(id==='V011')claudiaPose(p,u,result,dead)
+  if(id==='V012')ernestoPose(p,u,result,dead)
+  if(id==='V014')youssefPose(p,u,result,dead)
+  if(id==='V013')giadaPose(p,u,result,dead)
   if(id==='V002')martaPose(p,u,result,dead)
   return p
 }

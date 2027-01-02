@@ -76,7 +76,7 @@ function wash(){
         float a=parcel.z*68.;
         float eddy=sin(s+.75*sin(a*2.7))+.8*sin(s*2.37+a)+.48*cos(5.2*s-a*4.4);
         float bubbles=smoothstep(.57,1.42,eddy+.57*foam.x);
-        float grey=.026+.34*edge+.7*glint+.27*lit*foam.x+.77*bubbles*lit;
+        float grey=.128+.37*edge+.72*glint+.38*lit*foam.x+.88*bubbles*lit;
         gl_FragColor=vec4(vec3(grey),foam.y*min(1.,.53+.42*edge+.36*foam.x+glint+.25*bubbles));
       }`
   })
@@ -154,7 +154,7 @@ export class Flood extends Group{
       const u=tail+(head-tail)*i/(rings-1),age=t+(1-u)*flight
       const gate=ramp(age,0,.043)*(1-ramp(age,.253,.32))
       const k=sin(age*43+u*1.6)+.45*sin(age*114)
-      const depth=.063+.069*u+.018*k
+      const depth=.083+.072*u+.018*k
       v.subVectors(this.impact,this.origin)
       p.copy(this.origin).addScaledVector(v,u)
       p.y+=drop*u*(1-u)

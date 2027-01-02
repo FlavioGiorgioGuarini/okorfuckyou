@@ -10,6 +10,16 @@ Ogni domanda può avere entrambi gli esiti. Il gesto affermativo vale per la fra
 
 La produzione è modulare. [La scheda di ciascun interprete](../src/art/castScore.ts) lega l’identità a corporatura, costume, oggetto e gesti di attesa, sopravvivenza e morte. [Le pose](../src/art/castBay.ts) e [le reazioni](../src/reactions.ts) combinano animazioni, ritmi, respiri e sguardi con lo storico della persona. Più interpreti condividono scheletri, geometrie e movimenti di base. Le duecento conseguenze del catalogo sono testi distinti. Le scene corrispondenti sono variazioni in tempo reale su queste basi condivise.
 
+## Condotta · 2.0.9
+
+Sette persone attraversano la stessa ala con impianti e tempi diversi. [Dario](../src/art/darioFilter.ts) perde la chiave o batte il filtro due volte dopo essersi issato. Sul tubo di [Nadia](../src/art/nadiaVent.ts) rimane il segno della treccia. Se raggiunge il passaggio, l’elastico si spezza e le ciocche le cadono sugli occhi. Nel pozzo [Valerio](../src/art/valerioWell.ts) perde la direzione dell’ultima incisione. Sull’altra strada si rimette la fede.
+
+Il cavo di [Claudia](../src/art/claudiaCable.ts) regge sulla mensola o si spezza sopra i rulli. Quando cade, i denti trascinano il sangue e le pagliuzze metalliche. [Ernesto](../src/art/ernestoPump.ts) stende tre ricette sulla condotta. Se la pompa lo trascina sotto, dal filtro esce un foglio macchiato. I segni di scrittura sono procedurali. Il gioco non raccoglie la grafia del giocatore.
+
+Le cuffie di [Giada](../src/art/giadaTape.ts) affiorano mentre la sua ultima espirazione disperde il sangue. Quando si salva, la mano batte il tempo sul tubo prima dello spegnimento del registratore. [Youssef](../src/art/youssefTile.ts) accarezza un calco del proprio volto che chiude gli occhi. Se muore la piastrella si gira, mostrando la data a Roma.
+
+Le [registrazioni di contatto](../src/sound/witness.ts) sono sincronizzate con il verdetto. La modalità Effetti ridotti mantiene la telecamera nel tunnel e sopprime gli spruzzi principali.
+
 ## Il profilo di Matilde · 2.0.8
 
 La telecamera si sposta verso la parete per tenere il volto di Matilde lontano dalla proiezione delle maglie. La creatura rimane dietro di lei, con la busta e la mano davanti. Il taglio sulla lettera conserva il tempo del distacco. Una [prova di proiezione](../tests/last-letter.test.ts) confronta il profilo e le maglie nei due esiti, alle nove posizioni possibili e in tre formati di schermo.

@@ -38,7 +38,18 @@ test('Cento identità su un unico cast, due esiti visivamente distinti e ripetib
             const keeper=cast.getObjectByName('Oggetti dei testimoni')
             assert.ok(keeper?.visible)
             const token=part(id)[3]
-            assert.ok(keeper.getObjectByName(token)?.visible,id+' '+token)
+            // The foil, prescriptions and tile now have several articulated
+            // parts. The shared handheld placeholder must stay hidden.
+            const assembly={V011:'Claudia · cavo del trituratore',V012:'Ernesto · presa e filtro',
+              V014:'Youssef · ceramica votiva'}[id]
+            const held=keeper.getObjectByName(token)
+            if(assembly){
+              assert.ok(keeper.getObjectByName(assembly)?.visible,id+' '+assembly)
+              assert.ok(held&&!held.visible,id+' doppio oggetto')
+              const detail=id==='V011'?'Foglia battuta':id==='V014'?'Piastrella · bassorilievo':'Portaricette'
+              assert.ok(keeper.getObjectByName(detail)?.visible,id+' '+token)
+              if(id==='V012')assert.equal(keeper.getObjectByName('La tua grafia')?.visible,lost&&age>.51)
+            }else assert.ok(held?.visible,id+' '+token)
             tokens.add(token)
             assert.ok(actor.frame.visible)
             const joint=actor.joints.head

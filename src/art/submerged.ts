@@ -53,7 +53,7 @@ export class Diffusion extends InstancedMesh<SphereGeometry,ShaderMaterial>{
     this.visible=false
     this.count=0
   }
-  shed(level:number,t:number,x:number,y:number,z:number,deck:number,phase:number,weight:number,fade:number){
+  shed(level:number,t:number,x:number,y:number,z:number,deck:number,phase:number,weight:number,fade:number,limits=booth){
     if(t<.009)return
     const age=Math.min(t,1.28)
     const r=(.024+.088*weight)*Math.sqrt(age)
@@ -64,8 +64,8 @@ export class Diffusion extends InstancedMesh<SphereGeometry,ShaderMaterial>{
     // The cloud fans out below the troughs of the moving surface.
     const py=Math.min(level-height,y+age*(.09+.14*weight)+r*Math.sin(angle))
     const pz=z+age*.042
-    if(Math.abs(px-booth.cx)+radius>=booth.half||pz+radius>=booth.front||
-      pz-radius<=booth.front-booth.depth||py-height<=deck+.03)return
+    if(Math.abs(px-limits.cx)+radius>=limits.half||pz+radius>=limits.front||
+      pz-radius<=limits.front-limits.depth||py-height<=deck+.03)return
     const n=this.count++
     this.setMatrixAt(n,this.basis.makeScale(radius,height,radius).setPosition(px,py,pz))
     const density=fade*Math.min(1,age*10)*.45/(1+age*2.35)

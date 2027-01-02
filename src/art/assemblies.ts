@@ -1,8 +1,9 @@
+import {people} from '../story'
 import {sceneAsset} from '../asset'
 import { Group, Mesh, MeshStandardMaterial, Texture, TextureLoader, Vector3 } from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import type {WorldState} from '../world'
-import {servicePose} from './places'
+import {independentSet,servicePose} from './places'
 
 // Y up, face towards the player (+Z). Both pivots are in their hosts' local
 // spaces. No nested stage transforms on the moving bearing or on the neck.
@@ -80,7 +81,7 @@ export class Assemblies {
 
   draw(s:WorldState){
     const v=servicePose(s)
-    this.bearing.visible=v.visible&&v.index===1
+    this.bearing.visible=v.visible&&!independentSet(s,v.index)&&people[v.index].wardId===1
     if(this.bearing.visible){
       this.bearing.position.set(v.x,v.y,v.z)
       this.bearing.scale.set(v.sx,1,1)

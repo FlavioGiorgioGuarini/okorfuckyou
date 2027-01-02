@@ -1,3 +1,8 @@
+import {ernestoHand} from './ernestoPump'
+import {youssefHand} from './youssefTile'
+import {valerioHand} from './valerioWell'
+import {darioHand,darioStep} from './darioFilter'
+import {nadiaArm,nadiaFoot} from './nadiaVent'
 import {samiraStep} from './samiraShaft'
 import {
   Bone, Euler, Group, Quaternion, SkinnedMesh, Vector3,type ShaderMaterial
@@ -107,6 +112,11 @@ export type Pose={
   breath?:number
   recline?:number
   aerial?:number
+  surveyor?:number
+  tile?:number
+  pump?:number
+  sump?:number
+  vent?:number
   shaft?:number
   quiet?:number
   letter?:{offer:number,open:number,limp:number,beat:number,appeal:number,grasp:number,
@@ -214,7 +224,7 @@ export class Player {
     const downstroke=Math.sqrt(Math.max(.44,.82*.82-extension*extension))
     const bottom=.912+(.08+downstroke-.912)*pace-.011*pace*cos(2*phase)-.018*support-.011*abs(shift)-.018*run-.012*(1-pace)
     this.root.bone.position.set(sway,bottom-collapse,lean*.14-.62*collapse)
-    this.set('pelvis',rot(.032*pace,-turn*.082*pace,.034*pace*wave-.039*shift))
+    this.set('pelvis',rot(p.vent!==undefined?1.18:.032*pace,-turn*.082*pace,.034*pace*wave-.039*shift))
     const react=.018*settle*(breath-.51)
     this.set('ribcage',rot(hunch+lean+.17*run-react,turn*.121*pace+.19*look+.023*crossed+(p.torsion??0),
       -.082*shift+.046*pace*sin(phase+.62)+.016*crossed+(p.roll??0)))
@@ -246,6 +256,8 @@ export class Player {
         foot.z+=p.aerial*(.09+.092*sin(t*2.7+d))
         foot.y+=p.aerial*(.014+.067*(1+.78*sin(t*2+d)))
       }
+      if(p.sump!==undefined)darioStep(p.sump,d,foot,this.height)
+      if(p.vent!==undefined)nadiaFoot(p,d,foot)
       if(p.shaft!==undefined)samiraStep(p.shaft,d,foot,this.height)
       this.hinge(hip,knee,ankle,foot,[d*.09,0,1])
       this.set(ankle,rot(step.toe+.27*(p.aerial??0),d*(.097+.11*brace),0))
@@ -388,10 +400,16 @@ export class Player {
         pole[1]=-.624
         pole[2]=-.241
       }
+      if(p.vent!==undefined)nadiaArm(p,d,goal,hand,pole,shoulder,this)
+      if(p.sump!==undefined&&d<0)darioHand(p.sump,this,goal,hand,pole)
+      if(p.surveyor!==undefined&&d<0)valerioHand(p.surveyor,goal,hand,pole)
       if(p.photo!==undefined)martaHand(this,p.photo,d,goal,hand,pole)
+      if(p.tile!==undefined&&d===1)youssefHand(p,goal,hand,pole,this)
+      if(p.pump!==undefined&&d<0)ernestoHand(p,this,goal,hand,pole)
       const flex=this.hinge('upper'+n,'elbow'+n,'wrist'+n,goal,pole)
-      if(grab<1&&p.photo===undefined){
-        const align=.51*(1-grab)*(paper?(d===1?paper.limp:1-paper.lift):1)
+      if(grab<1&&p.photo===undefined&&!((p.sump!==undefined||p.pump!==undefined)&&d<0)&&!(p.tile!==undefined&&d===1)){
+        const free=p.surveyor!==undefined&&d<0?1-span(p.surveyor,.413,.891,1.215,1.646):1
+        const align=.51*(1-grab)*free*(paper?(d===1?paper.limp:1-paper.lift):1)
         const armAxis=goal.sub(this.joints['elbow'+n].p).normalize()
         if(performing&&!p.recline){
           // Swing towards the forearm while retaining pronation. A rotation
@@ -407,7 +425,11 @@ export class Player {
       this.morph[i]=mix(.14+.27*run+.24*rise+.15*weight+.083*check*quiet,d===1?1:.063,grab)
       if(paper&&d===1)this.morph[i]=.041+.68*paper.grasp
       if(paper&&d<0)this.morph[i]*=1-ramp(paper.lift,.18,.53)
-      if(p.photo!==undefined&&d===1)this.morph[i]=0
+      if((p.photo!==undefined||p.tile!==undefined)&&d===1)this.morph[i]=0
+      if(p.pump!==undefined&&d<0)this.morph[i]=.085
+      if(p.surveyor!==undefined&&d<0)this.morph[i]*=1-span(p.surveyor,.413,.891,1.215,1.646)
+      if(p.vent!==undefined)this.morph[i]=.055
+      if(d<0&&ward&&people[this.id]?.id==='V008')this.morph[i]=1-(p.exhausted??0)
       if(p.handset!==undefined&&d<0)this.morph[i]=mix(this.morph[i],1,p.handset)
       this.morph[i]*=1-.86*weightless
       if(paper)this.morph[i]+=(d===1?.146:.093)*weightless

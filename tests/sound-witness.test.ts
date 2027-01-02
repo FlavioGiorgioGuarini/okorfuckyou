@@ -6,13 +6,13 @@ import {resolve} from '../src/story'
 import {reactionFor,reactionTiming} from '../src/reactions'
 import {Sound} from '../src/audio'
 import {recordId,recordings} from '../src/sound/impact'
-import {accent} from '../src/sound/witness'
+import {accent,otherContacts,filterKnocks,pipeBeats} from '../src/sound/witness'
 
 test('Oggetti · un solo suono registrato per gesto, sincronizzato anche se il verdetto si ripete',()=>{
   try{
-    for(const id of ['V004','V005','V006','V092'])for(const dead of [true,false]){
+    for(const id of ['V004','V005','V006','V008','V009','V010','V011','V012','V013','V014','V092'])for(const dead of [true,false]){
       const ids=draw(0,0n)
-      const slot=id==='V092'?7:0
+      const slot=id==='V092'?7:id>='V008'?1:0
       ids[slot]=id
       activate(ids)
       const history=people.slice(0,slot+1).map((p,i)=>resolve(i,p.yesSaves!==(dead&&i===slot)?'yes':'no'))
@@ -44,6 +44,16 @@ test('Oggetti · un solo suono registrato per gesto, sincronizzato anche se il v
       assert.equal(struck.cue,'prop:'+id)
       const onset=sounds.find(s=>s.cue.startsWith('voice:'))!.time
       const delay=struck.time-onset-reactionTiming(slot,dead)
+      const events=sounds.filter(s=>s.cue.startsWith('contact:'))
+      const expected=otherContacts(id,dead)
+      assert.equal(events.length,expected.length)
+      for(const [j,hit] of expected.entries()){
+        assert.equal(events[j].asset,'v3/'+recordId(hit.name))
+        assert.ok(Math.abs(events[j].time-onset-reactionTiming(slot,dead)-hit.offset)<1/44100)
+        assert.ok(hit.offset>(expected[j-1]??fx).offset&&clip(hit.name).duration>0)
+      }
+      if(!dead&&id==='V008')assert.deepEqual([fx.offset,expected[0].offset],filterKnocks)
+      if(!dead&&id==='V013')assert.deepEqual(expected.slice(0,2).map(h=>h.offset),pipeBeats)
       assert.ok(Math.abs(delay-fx.offset)<1/44100)
       if(dead&&id==='V005')assert.ok(Math.abs(delay-.56)<1/44100)
       if(dead&&id==='V006')assert.ok(delay>.9&&delay<1.1)
@@ -56,14 +66,17 @@ test('Ripresa senza introduzione · l’incontro prepara i due esiti e la rispos
     const audio=new Sound(),primed=new Set<string>()
     Object.assign(audio,{prepareVoices:()=>{},play:()=>{},
       prime:(...names:string[])=>names.forEach(name=>primed.add(name))})
-    for(const id of ['V004','V005','V006','V092']){
-      const ids=draw(0,0n),slot=id==='V092'?7:0
+    for(const id of ['V004','V005','V006','V008','V009','V010','V011','V012','V013','V014','V092']){
+      const ids=draw(0,0n),slot=id==='V092'?7:id>='V008'?1:0
       ids[slot]=id
       activate(ids)
       primed.clear()
       audio.encounter(slot,[])
       for(const dead of [false,true])assert.ok(primed.has(accent(id,dead)!.name))
       if(id==='V005')for(const name of ['jointA','jointB','jointC'])assert.ok(primed.has(name))
+      else if(slot===1){
+        for(const dead of [false,true])for(const hit of otherContacts(id,dead))assert.ok(primed.has(hit.name))
+      }
       else assert.ok(!primed.has('jointA')&&!primed.has('jointC'))
     }
   }finally{activate(draw(0,0n))}

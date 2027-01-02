@@ -184,6 +184,7 @@ export class Cast extends Group{
       if(!this.closed){
         fitBeard(source,mesh('Token8'))
         tailorWard(source)
+        this.keepsakes.youssef.fit(source)
       }
       if(!this.closed)for(const [id,part] of wardrobe.entries()){
         const tree=source.skeleton.bones[0].clone(true)
@@ -541,7 +542,10 @@ export class Cast extends Group{
     // introduced by the isolated witness props even on the first play.
     this.trauma.visible=this.flood.visible=this.wire.visible=on
     this.organThread.visible=this.vera.visible=this.keepsakes.visible=this.keepsakes.insert.visible=on
-    this.keepsakes.guido.visible=this.keepsakes.samira.visible=this.keepsakes.irene.visible=on
+    const k=this.keepsakes
+    k.guido.visible=k.samira.visible=k.irene.visible=on
+    k.dario.visible=k.nadia.visible=k.valerio.visible=k.claudia.visible=on
+    k.ernesto.visible=k.giada.visible=k.youssef.visible=on
   }
   release(){
     this.closed=true

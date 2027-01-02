@@ -1,8 +1,15 @@
+import {GiadaTape} from './giadaTape'
+import {YoussefTile} from './youssefTile'
+import {ErnestoPump} from './ernestoPump'
+import {ClaudiaCable} from './claudiaCable'
+import {NadiaVent} from './nadiaVent'
+import {ValerioWell} from './valerioWell'
+import {DarioFilter,forge} from './darioFilter'
 import {IreneTill} from './ireneTill'
 import {GuidoBooth} from './guidoBooth'
 import {SamiraShaft} from './samiraShaft'
 import {
-  Box3,BoxGeometry,BufferAttribute,BufferGeometry,CylinderGeometry,Group,Mesh,
+  Color,InstancedMesh,Box3,BoxGeometry,BufferAttribute,BufferGeometry,CylinderGeometry,Group,Mesh,
   MeshStandardMaterial,Quaternion,SphereGeometry,TorusGeometry,Vector3,type Object3D
 } from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -86,7 +93,8 @@ function form(key:Shape,fracture=false){
       oval(0,.093,.017,.024,.021,.022,key==='bulb'?.51:.075)
       oval(.017,.016,0,.011,.054,.008,.13,-.51)
       break
-    case 'wrench':case 'keys':case 'fork':case 'tongs':case 'needle':case 'brush':case 'match':case 'jack':case 'pencil':{
+    case 'wrench':return forge()
+    case 'keys':case 'fork':case 'tongs':case 'needle':case 'brush':case 'match':case 'jack':case 'pencil':{
       const r=key==='needle'?.003:key==='match'?.005:.009
       if(key==='keys'){
         loop(0,.05,0,.037,.005,tin)
@@ -103,8 +111,8 @@ function form(key:Shape,fracture=false){
         }
       }else{
         shaft(r,.212,key==='match'||key==='brush'?bone:tin)
-        if(key==='fork'||key==='wrench'){
-          for(const d of [-1,1])shaft(r,key==='fork'?.143:.04,tin,d*.027,key==='fork'?.17:.12)
+        if(key==='fork'){
+          for(const d of [-1,1])shaft(r,.143,tin,d*.027,.17)
           box(0,.099,0,.056,.018,.016,tin)
           loop(0,-.119,0,.02,.006,tin)
         }else if(key==='needle')loop(0,.125,0,.006,.002,bone,3.8)
@@ -304,6 +312,13 @@ export class Keepsakes extends Group{
   private readonly elia=new EliaLedger(this.steel)
   private readonly wax=new RamiWax(this.steel)
   private readonly packet=form('letter',true)
+  readonly dario=new DarioFilter()
+  readonly valerio=new ValerioWell()
+  readonly nadia=new NadiaVent()
+  readonly claudia=new ClaudiaCable()
+  readonly ernesto=new ErnestoPump()
+  readonly youssef=new YoussefTile()
+  readonly giada=new GiadaTape()
   readonly samira=new SamiraShaft()
   readonly guido=new GuidoBooth()
   readonly irene=new IreneTill()
@@ -358,6 +373,21 @@ export class Keepsakes extends Group{
     this.held.geometry=this.models.get('keys')!
     this.packet.computeBoundingBox()
     this.held.add(this.elia,this.wax)
+    this.add(this.dario)
+    this.add(this.valerio)
+    this.add(this.nadia)
+    this.add(this.claudia)
+    this.add(this.ernesto)
+    this.add(this.youssef)
+    this.add(this.giada)
+    // Allocate the full colour buffer before the first warm pass, including
+    // currently empty spray batches. Keep the variation achromatic.
+    const tint=new Color()
+    this.traverse(o=>{
+      if(o instanceof InstancedMesh&&!o.instanceColor){
+        for(let i=0;i<o.instanceMatrix.count;i++)o.setColorAt(i,tint.setScalar(.955+.045*Math.cos(i*21.6)))
+      }
+    })
     this.add(this.samira)
     this.add(this.guido)
     this.add(this.irene)
@@ -439,6 +469,13 @@ export class Keepsakes extends Group{
     this.held.scale.setScalar(1)
     this.steel.opacity=opacity
     this.elia.visible=false
+    this.dario.visible=false
+    this.valerio.visible=false
+    this.nadia.visible=false
+    this.claudia.visible=false
+    this.ernesto.visible=false
+    this.youssef.visible=false
+    this.giada.visible=false
     this.samira.visible=false
     this.guido.visible=false
     this.irene.visible=false
@@ -473,6 +510,7 @@ export class Keepsakes extends Group{
     const id=people[s.stage].id,rescue=part(id)[5],quiet=s.reduced?.32:1
     if(key==='mask'){this.mask(actor,p,dead?0:ramp(u,.12,.77));return}
     const item=this.held
+    if(id==='V008'){this.dario.hold(actor,item);return}
     if(id==='V007'){this.line.hold(actor,item);return}
     const left=dead?0:span(u,.086,.37,.71,1.39)
     const seed=signature(id,19)
@@ -598,7 +636,8 @@ export class Keepsakes extends Group{
       item.position.x+=d*air*(.32+.14*quiet)
       item.rotateX(.45*quiet*ramp(air,0,.24))
     }else item.position.x-=settle*d*(.136+quiet*drift)
-    item.position.z+=.27*air
+    // The wrench is flung beyond the lip into the lower channel.
+    item.position.z+=(key==='wrench'?1.98:.27)*air
     // The wrist knocks the sheet outwards once. Air drag dissipates
     // the impulse. Neither hand can pull it back, even on a seek.
     if(pages.has(key))item.position.addScaledVector(this.throwAxis,1-Math.exp(-6.6*air))
@@ -635,6 +674,13 @@ export class Keepsakes extends Group{
     const quiet=s.reduced?.32:1
     const item=this.show(key,p.opacity)
     actor.focusItem=id==='V002'||id==='V003'||id==='V007'?item.position:undefined
+    if(id==='V008')this.dario.draw(s,p,deck)
+    if(id==='V010'){this.valerio.draw(s,actor,p,deck,item,u,dead);return}
+    if(id==='V009'){this.nadia.draw(s,actor,p,deck,item,u,dead);return}
+    if(id==='V011'){this.claudia.draw(s,actor,p,deck,item,u,dead);return}
+    if(id==='V012'){this.ernesto.draw(s,actor,p,deck,item,u,dead);return}
+    if(id==='V014'){this.youssef.draw(s,actor,p,deck,item,u,dead);return}
+    if(id==='V013'){this.giada.draw(s,actor,p,deck,item,u,dead);return}
     if(id==='V004'){this.samira.draw(actor,p,deck,u,dead,item,s.reduced);return}
     if(id==='V005'){this.guido.draw(s,actor,p,deck,item,u,dead);return}
     if(id==='V006'){this.irene.draw(actor,p,deck,u,dead,item);return}
@@ -758,6 +804,13 @@ export class Keepsakes extends Group{
     this.packet.dispose()
     this.insert.dispose()
     this.lia.dispose()
+    this.dario.dispose()
+    this.valerio.dispose()
+    this.nadia.dispose()
+    this.claudia.dispose()
+    this.ernesto.dispose()
+    this.youssef.dispose()
+    this.giada.dispose()
     this.samira.dispose()
     this.guido.dispose()
     this.irene.dispose()

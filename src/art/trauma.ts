@@ -1,3 +1,6 @@
+import {tapeBounds,tapeLevel} from './giadaTape'
+import {bladeContact} from './claudiaCable'
+import {well as wellBounds,wellLevel} from './valerioWell'
 import {
   Color, DynamicDrawUsage, InstancedMesh, Matrix4, Quaternion,
   ShaderMaterial, SphereGeometry, Vector3, type Vector4
@@ -140,22 +143,31 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
     const yaw=actor.frame.rotation.y+Math.atan2(this.basis.x,Math.max(.16,this.basis.z))*.72
     const pitch=bias+this.basis.y*(breath?1.57:1.04)
     this.basis.set(sin(yaw),pitch,cos(yaw))
+    const shredder=id==='V011'
     while(this.active<times.length&&times[this.active]<=age){
       const k=this.active++
       const f=this.clock<0||age===this.clock?1:clamp((times[k]-this.clock)/(age-this.clock))
-      this.roots[k].lerpVectors(this.previous,this.point,f)
-      this.bearings[k].lerpVectors(this.previousBasis,this.basis,f)
+      if(shredder){
+        bladeContact(this.roots[k],times[k],deck)
+        this.bearings[k].set(.29*cos(k*2),1.42+.18*sin(k*3.1),-1)
+      }else{
+        this.roots[k].lerpVectors(this.previous,this.point,f)
+        this.bearings[k].lerpVectors(this.previousBasis,this.basis,f)
+      }
     }
     this.clock=age
     this.previous.copy(this.point)
     this.previousBasis.copy(this.basis)
     this.visible=true
     let at=0
-    const side=direction*(breath?.57:neck?.81:.91)*(.96+.38*bias)
-    const submerged=id==='V005'
-    const level=submerged?deck*(3.57/3.584)+floodedLevel(age)-.081:0
+    const side=shredder?0:direction*(breath?.57:neck?.81:.91)*(.96+.38*bias)
+    const well=id==='V010',tape=id==='V013',submerged=id==='V005'||well||tape
+    const level=tape?deck+tapeLevel(age)-.081:well?deck+wellLevel(age)-.081:submerged?deck*(3.57/3.584)+floodedLevel(age)-.081:0
     if(submerged)this.plume.clearWater()
-    this.flow.draw(age,this.point,yaw,side,pressure,breath,deck,pitch,fan,beat)
+    if(shredder){
+      bladeContact(this.point,age,deck)
+      this.flow.draw(age,this.point,Math.PI,0,pressure,false,deck,1.42,fan,beat)
+    }else this.flow.draw(age,this.point,yaw,side,pressure,breath,deck,pitch,fan,beat)
     for(let k=0;k<this.active;k++){
       const dt=age-times[k],p=this.roots[k]
       const bearing=this.bearings[k]
@@ -188,7 +200,7 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
         const fade=1-clamp((age-1.42-h*.36)*1.6)
         if(fade<.003)continue
         if(submerged&&j<5){
-          this.plume.shed(level,dt,this.pos.x,p.y+travel*vy,this.pos.z,deck,e*6.28,h,fade)
+          this.plume.shed(level,dt,this.pos.x,p.y+travel*vy,this.pos.z,deck,e*6.28,h,fade,tape?tapeBounds:well?wellBounds:undefined)
         }
         const onGlass=id==='V029'&&hitAdaGlass(actor,deck,p,vx,vy,vz,fall,dt,land,r*fade,this.pos,this.q,this.size)
         if(!onGlass&&dt>=land){

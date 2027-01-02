@@ -1,4 +1,4 @@
-import {accent,grateReply} from './sound/witness'
+import {accent,grateReply,otherContacts} from './sound/witness'
 import {assetBytes} from './asset'
 import { downbeat, LOOP_BEATS, markerPulse, score, secondsPerBeat } from './sound/timing'
 import { foley, type Cue } from './sound/foley'
@@ -489,7 +489,8 @@ export class Sound {
 
   private primeProps(id:string){
     const save=accent(id,false),death=accent(id,true)
-    if(save&&death)this.prime(save.name,death.name,...grateReply(id,false).map(hit=>hit.name))
+    if(save&&death)this.prime(save.name,death.name,...[...grateReply(id,false),
+      ...otherContacts(id,false),...otherContacts(id,true)].map(hit=>hit.name))
   }
 
   encounter(slot:number,torn:readonly number[]){
@@ -792,6 +793,10 @@ export class Sound {
       const at=contact+strike.offset,pan=r.performance.lateral*.54,tag='prop:'+id
       if(take)this.soundAt({at,name,gain:strike.level,pan,tag,rate:strike.rate},origin,this.reduced)
       else this.oneShot('echo',r.index,origin+at,strike.level,pan,tag,strike.rate)
+      for(const [i,hit] of otherContacts(id,r.dead).entries()){
+        if(this.recorded.has(hit.name))this.soundAt({at:contact+hit.offset,name:hit.name,gain:hit.level,
+          pan:hit.pan,rate:hit.rate,tag:'contact:'+id+':'+i},origin,this.reduced)
+      }
       const answer=grateReply(id,r.dead)
       if(answer.length){
         // A replacement may have a longer tail. Move the reply as a group

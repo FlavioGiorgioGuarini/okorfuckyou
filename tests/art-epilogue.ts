@@ -242,7 +242,7 @@ test('Personaggi in prospettiva, scarpe e scheletro validi, distinzione tra vivi
       instances++
     }
   })
-  assert.equal(instances,11) // seven original batches, shaft spray and print, bubbles and pigment
+  assert.equal(instances,20) // eleven existing batches plus nine in Condotta
   assert.equal(cast.trauma.visible,false)
   for(let deaths=0;deaths<=15;deaths++)for(const t of [0,6.3,7.36,9.78,15.77,18.75,22.72,23.98]){
     const s=state(deaths,t),cut=shot(s)

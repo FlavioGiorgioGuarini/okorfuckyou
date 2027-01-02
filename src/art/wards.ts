@@ -7,7 +7,7 @@ import {people} from '../story'
 import layout from './wards.json'
 import type {WorldState} from '../world'
 import type {RailTravel,RoomPose} from './placePlan'
-import type {servicePose} from './places'
+import {independentSet,type servicePose} from './places'
 import {WardSurface,finish} from './wardSurface'
 import {reactionTiming} from '../reactions'
 import {clamp,smooth,type P} from './ink'
@@ -454,9 +454,10 @@ export class WardArchitecture extends Group{
     this.elevation=dy+rooms[id].origin[1]
     const action=wardAction(s,id)
     const offset=rooms[id].origin[2]-camera.z
-    if(id===1&&arm.visible)this.manifold(action,arm,offset)
+    const plumbed=id===1&&arm.visible&&!independentSet(s,arm.index)
+    if(plumbed)this.manifold(action,arm,offset)
     this.drops=[3.245,-3.53,arm.z+.545]
-    const splash=id===1&&action.dead&&arm.visible?action.t-.838:-1
+    const splash=plumbed&&action.dead?action.t-.838:-1
     this.surfaces.update(s,c,layout.deck*rail.vertical,splash,this.drops)
     for(const mesh of [this.boxes,this.rounds,this.translucent]){
       mesh.instanceMatrix.needsUpdate=true

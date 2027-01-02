@@ -14,6 +14,12 @@ const envelope=(t:number,a:number,b:number,c:number,d:number)=>hold(t,a,b)*(1-ho
 const turn=(t:number,rate:number)=>.5+.5*sin(rate*t)
 const strike=(t:number,hz:number,loss:number)=>t>0?sin(t*hz)*exp(-t*loss):0
 
+// These roles supply their own equipment during the encounter.
+// Retain the common miniature for any later memory of the ward.
+const fitted=new Set(['V004','V005','V006','V009','V010','V011','V012','V013','V014'])
+export const independentSet=(s:WorldState,i:number)=>
+  (s.phase==='play'||s.phase==='result')&&fitted.has(people[i].id)
+
 /** Pose of the service equipment in metres. The casting, actor, manifold and
  * the moving rods share this transform; the floor rail itself stays in world. */
 export function servicePose(s:WorldState) {
@@ -594,10 +600,7 @@ export class Machinery extends Ink{
     this.order=c.deathOrder
     const instrument=servicePose(s)
     const ward=people[index].wardId
-    // These three chambers have their own working mechanisms. A second
-    // turnstile would run through the chute or across the glass at eye level.
-    const role=people[index].id
-    if(!memory&&(role==='V004'||role==='V005'||role==='V006')){
+    if(!memory&&independentSet(s,index)){
       this.visible=false
       return
     }

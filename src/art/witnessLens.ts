@@ -1,3 +1,10 @@
+import {giadaLens} from './giadaTape'
+import {youssefLens} from './youssefTile'
+import {ernestoLens} from './ernestoPump'
+import {claudiaLens} from './claudiaCable'
+import {nadiaLens} from './nadiaVent'
+import {valerioLens} from './valerioWell'
+import {darioLens} from './darioFilter'
 import {ireneLens} from './ireneTill'
 import {guidoLens} from './guidoBooth'
 import {samiraLens} from './samiraShaft'
@@ -40,9 +47,9 @@ const courier=[-.9,-.10,2.13,1.81,.035] as const
 
 const deathEntry:Record<string,number>={
   V001:-.162,V002:-.37,V003:-.39,V004:-.32,V005:-.17,V006:-.36,
-  V007:-.33,V022:-.47,V050:-.36,V057:-.32,V078:-.29,V092:-.34
+  V007:-.33,V008:-.225,V009:-.27,V010:-.22,V011:-.77,V012:-.54,V013:-.28,V014:-.32,V022:-.47,V050:-.36,V057:-.32,V078:-.29,V092:-.34
 }
-const rescueEntry:Record<string,number>={V002:.054,V004:.098,V005:-.17,V006:-.165,V007:.12}
+const rescueEntry:Record<string,number>={V002:.054,V004:.098,V005:-.17,V006:-.165,V007:.12,V008:.427,V009:-.18,V010:-.22,V011:-.42,V012:-.54,V013:-.28,V014:-.23}
 
 /** Keep the stitch in view for its entire release. Only the interval
  * between the shock and the return to the tunnel uses the reverse angle.
@@ -162,6 +169,13 @@ export function witnessLens(s:WorldState,camera:PerspectiveCamera,actor?:Player)
   if(person.id==='V071')liaLens(camera,actor,(s.shotAge??3.5*s.progress)-reactionTiming(s.stage,dead),dead)
   if(person.id==='V004')samiraLens(camera,actor,u,dead)
   if(person.id==='V005')guidoLens(camera,actor,u,dead)
+  if(person.id==='V008')darioLens(camera,actor,u,dead)
+  if(person.id==='V010')valerioLens(camera,actor,u,dead)
+  if(person.id==='V009')nadiaLens(camera,actor,u,dead)
+  if(person.id==='V011')claudiaLens(camera,actor,u,dead)
+  if(person.id==='V012')ernestoLens(camera,actor,u,dead)
+  if(person.id==='V014')youssefLens(camera,actor,u,dead)
+  if(person.id==='V013')giadaLens(camera,actor,u,dead)
   if(person.id==='V006')ireneLens(camera,actor,u,dead)
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
   return true
