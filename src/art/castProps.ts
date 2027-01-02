@@ -666,8 +666,7 @@ export class Keepsakes extends Group{
       item.position.x+=d*air*(.32+.14*quiet)
       item.rotateX(.45*quiet*ramp(air,0,.24))
     }else item.position.x-=settle*d*(.136+quiet*drift)
-    // The wrench is flung beyond the lip into the lower channel.
-    item.position.z+=(key==='wrench'?1.98:.27)*air
+    item.position.z+=.27*air
     // The wrist knocks the sheet outwards once. Air drag dissipates
     // the impulse. Neither hand can pull it back, even on a seek.
     if(pages.has(key))item.position.addScaledVector(this.throwAxis,1-Math.exp(-6.6*air))
@@ -755,6 +754,10 @@ export class Keepsakes extends Group{
         item.rotation.x+=(-PI*.5-item.rotation.x)*settle
         item.rotation.z+=.68*quiet*settle
         item.position.y+=(deck+this.clearance()-item.position.y)*settle+arc
+        return
+      }
+      if(key==='wrench'){
+        this.dario.drop(item,t,deck)
         return
       }
       if(key==='mask'){

@@ -1,7 +1,8 @@
 import {ernestoHand} from './ernestoPump'
 import {youssefHand} from './youssefTile'
 import {valerioHand} from './valerioWell'
-import {darioHand,darioStep} from './darioFilter'
+import {wrenchRelease} from '../sound/witness'
+import {darioHand,darioSlip,darioStep} from './darioFilter'
 import {nadiaArm,nadiaFoot} from './nadiaVent'
 import {samiraStep} from './samiraShaft'
 import {
@@ -116,6 +117,7 @@ export type Pose={
   tile?:number
   pump?:number
   sump?:number
+  spill?:number
   vent?:number
   shaft?:number
   quiet?:number
@@ -233,7 +235,11 @@ export class Player {
       look+.081*leading*check*quiet,(p.tilt??0)-.064*shift-.028*wave*pace+.027*leading*breath*quiet))
     this.morph[4]=breath
     const paper=p.letter
-    const grip=(this.body.material as ShaderMaterial).uniforms?.letterGrip
+    const uniforms=(this.body.material as ShaderMaterial).uniforms
+    const grip=uniforms?.letterGrip
+    // Keep the thumb on the near side of the shaft until the jet has
+    // carried the steel past its pad. Release it last, even on a seek.
+    if(uniforms?.thumbHold)uniforms.thumbHold.value=p.spill===undefined?0:1-ramp(p.spill,.115,.209)
     // The wrist gives before the fingertips unpin the envelope.
     if(grip)grip.value=paper?(paper.shape>0?4+paper.shape:1+clamp((paper.open-.62)/.38)+paper.limp):
       p.photo!==undefined?2-ramp(p.photo,-.13,.052):0
@@ -406,8 +412,9 @@ export class Player {
       if(p.photo!==undefined)martaHand(this,p.photo,d,goal,hand,pole)
       if(p.tile!==undefined&&d===1)youssefHand(p,goal,hand,pole,this)
       if(p.pump!==undefined&&d<0)ernestoHand(p,this,goal,hand,pole)
+      if(p.spill!==undefined&&d<0)darioSlip(p.spill,this,goal,hand)
       const flex=this.hinge('upper'+n,'elbow'+n,'wrist'+n,goal,pole)
-      if(grab<1&&p.photo===undefined&&!((p.sump!==undefined||p.pump!==undefined)&&d<0)&&!(p.tile!==undefined&&d===1)){
+      if(grab<1&&p.photo===undefined&&!((p.spill!==undefined||p.sump!==undefined||p.pump!==undefined)&&d<0)&&!(p.tile!==undefined&&d===1)){
         const free=p.surveyor!==undefined&&d<0?1-span(p.surveyor,.413,.891,1.215,1.646):1
         const align=.51*(1-grab)*free*(paper?(d===1?paper.limp:1-paper.lift):1)
         const armAxis=goal.sub(this.joints['elbow'+n].p).normalize()
@@ -430,6 +437,7 @@ export class Player {
       if(p.surveyor!==undefined&&d<0)this.morph[i]*=1-span(p.surveyor,.413,.891,1.215,1.646)
       if(p.vent!==undefined)this.morph[i]=.055
       if(d<0&&ward&&people[this.id]?.id==='V008')this.morph[i]=1-(p.exhausted??0)
+      if(p.spill!==undefined&&d<0)this.morph[i]*=1-.94*span(p.spill,.01,wrenchRelease,.257,.47)
       if(p.handset!==undefined&&d<0)this.morph[i]=mix(this.morph[i],1,p.handset)
       this.morph[i]*=1-.86*weightless
       if(paper)this.morph[i]+=(d===1?.146:.093)*weightless

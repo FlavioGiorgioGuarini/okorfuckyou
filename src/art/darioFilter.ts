@@ -7,7 +7,7 @@ import {ramp,span,type Player,type Pose} from './castMotion'
 import type {WorldState} from '../world'
 import type {P} from './ink'
 import {servicePose} from './places'
-import {filterKnocks} from '../sound/witness'
+import {filterKnocks,wrenchImpact,wrenchRelease} from '../sound/witness'
 
 const {sin,PI}=Math
 const lip=-.841,depth=-4.471,rise=.176
@@ -24,7 +24,8 @@ const yawAxis=new Vector3(0,1,0)
 const inverse=rotation.clone().invert()
 
 export function darioPose(p:Pose,u:number,result:boolean,dead:boolean){
-  if(dead||!result)return
+  if(!result)return
+  if(dead){p.spill=u;return}
   const lift=haul(u),push=knock(u,first)+knock(u,second)
   p.sump=u
   p.z+=.155*lift+.074*ramp(u,.226,.442)
@@ -63,6 +64,24 @@ export function darioHand(u:number,actor:Player,goal:Vector3,hand:Quaternion,pol
   pole[1]-=.087*weight
 }
 
+// Turn the palm towards the jet before the spanner leaves it. Release
+// across the fingers, perpendicular to the shaft, so the open jaw never
+// slides lengthways through the metacarpals on the way down.
+const flick=new Quaternion().setFromAxisAngle(yawAxis,-.38)
+const shaft=new Vector3(0,0,1),tilt=new Quaternion(),spin=2.6
+export function darioSlip(u:number,actor:Player,goal:Vector3,hand:Quaternion){
+  const turn=span(u,-.151,.055,.174,.391)
+  const retract=ramp(u,wrenchRelease,.216)
+  const f=actor.frame
+  const swing=.51+spin*Math.min(0,u-wrenchRelease)+.19*retract
+  wrist.copy(f.quaternion).invert().multiply(flick).multiply(tilt.setFromAxisAngle(shaft,swing)).multiply(inverse)
+  tip.set(1.812-.16*retract,-1.421+.17*retract,-4.792-.067*retract)
+  tip.sub(f.position).applyAxisAngle(yawAxis,-f.rotation.y).divide(f.scale)
+  tip.sub(offset.copy(grip).applyQuaternion(wrist))
+  goal.lerp(tip,turn)
+  hand.slerp(wrist,turn)
+}
+
 function join(list:Array<[BufferGeometry,number]>){
   const parts=list.map(([g,albedo])=>{
     const mesh=g.index?g.toNonIndexed():g
@@ -91,12 +110,12 @@ export function forge(){
   profile.closePath()
   const parts:Array<[BufferGeometry,number]>=[
     [new ExtrudeGeometry(profile,{depth:.021,bevelSize:.003,bevelThickness:.004,bevelSegments:2,curveSegments:9}).translate(0,0,-.0105),.525],
-    [new CylinderGeometry(.024,.022,.344,14).translate(0,.001,0),.24],
+    [new CylinderGeometry(.0223,.0203,.344,14).translate(0,.001,0),.24],
     [new TorusGeometry(.032,.012,8,18).translate(0,-.196,0),.397]
   ]
   for(const d of [-1,1]){
-    parts.push([new BoxGeometry(.018,.28,.002).translate(0,0,d*.022),.093])
-    for(let i=0;i<5;i++)parts.push([new BoxGeometry(.017,.003,.001).translate(0,.096+i*.008,d*.0235),.59])
+    parts.push([new BoxGeometry(.018,.28,.002).translate(0,0,d*.0204),.093])
+    for(let i=0;i<5;i++)parts.push([new BoxGeometry(.017,.003,.001).translate(0,.096+i*.008,d*.0219),.59])
   }
   return join(parts)
 }
@@ -132,6 +151,20 @@ export class DarioFilter extends Group{
     const j=actor.joints.wristR,f=actor.frame
     item.position.copy(grip).applyQuaternion(j.q).add(j.p).multiply(f.scale).applyQuaternion(f.quaternion).add(f.position)
     item.quaternion.copy(f.quaternion).multiply(j.q).multiply(rotation)
+  }
+  drop(item:Mesh,t:number,deck:number){
+    const flight=wrenchImpact-wrenchRelease
+    const air=Math.min(t,flight)
+    const height=item.position.y-deck-.0224*item.scale.z
+    const vy=4.905*flight-height/flight
+    item.position.x-=.47*air
+    item.position.z+=1.98*air
+    item.position.y+=(vy-4.905*air)*air
+    item.rotateZ(spin*air)
+    // Set down with the jaws flat in the channel on the recorded impact.
+    const normal=tip.copy(shaft).applyQuaternion(item.quaternion)
+    tilt.setFromUnitVectors(normal,yawAxis).multiply(item.quaternion)
+    item.quaternion.slerp(tilt,ramp(air,.224,flight))
   }
   dispose(){
     this.steel.dispose()

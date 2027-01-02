@@ -116,6 +116,7 @@ export function knuckles(mesh:SkinnedMesh){
 const shared=`
   uniform vec4 form,expression,effort,features,finalReflex;
   uniform float letterGrip;
+  uniform float thumbHold;
   uniform vec4 cutSite;
   uniform float stainAge,surge;
   uniform vec3 lamp;
@@ -153,6 +154,7 @@ const vertex=`
         float f=morphTargetInfluences[grip];
         float offset=finger.x>4.5?-.14:.09-.027*finger.x;
         float advance=clamp(f+4.*f*(1.-f)*(-offset+.023-.056*finger.y),0.,1.);
+        if(grip==0&&finger.x>4.5)advance=max(advance,thumbHold);
         transformed+=getMorph(gl_VertexID,grip,0).xyz*(advance-f);
         ${fingerVolume}
       }
@@ -805,7 +807,7 @@ export function robe(id:number){
   const [, ,shirt,trousers,hair]=wardrobe[id]
   return new ShaderMaterial({
     vertexShader:vertex,fragmentShader:fragment,side:DoubleSide,transparent:true,forceSinglePass:true,
-    uniforms:{letterGrip:{value:0},stainAge:{value:-1},finalReflex:{value:new Vector4(0,0,0,0)},surge:{value:0},cutSite:{value:new Vector4()},portrait:{value:0},albedo:{value:new Vector3(shirt,trousers,hair)},focus:{value:0},flip:{value:1},reveal:{value:1},identity:{value:id*.773},
+    uniforms:{letterGrip:{value:0},thumbHold:{value:0},stainAge:{value:-1},finalReflex:{value:new Vector4(0,0,0,0)},surge:{value:0},cutSite:{value:new Vector4()},portrait:{value:0},albedo:{value:new Vector3(shirt,trousers,hair)},focus:{value:0},flip:{value:1},reveal:{value:1},identity:{value:id*.773},
       gauntlet:{value:id===1?1:id===4?2:id===11?3:id===6?4:0},
       form:{value:new Vector4(...portraits[id])},expression:{value:new Vector4()},effort:{value:new Vector4()},features:{value:new Vector4(0,0,0,0)},
       silhouette:{value:new Vector4(role[id][2],Number(longCoat(id)),0,0)},

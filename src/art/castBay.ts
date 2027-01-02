@@ -4,6 +4,7 @@ import {ernestoPose} from './ernestoPump'
 import {claudiaPose} from './claudiaCable'
 import {nadiaPose} from './nadiaVent'
 import {valerioPose} from './valerioWell'
+import {wrenchRelease} from '../sound/witness'
 import {darioPose} from './darioFilter'
 import {irenePose} from './ireneTill'
 import {guidoPose} from './guidoBooth'
@@ -218,6 +219,7 @@ export const pages=new Set<Token>(['letter','mail','recipes','book','chart','reg
   'portrait','card','foil','ticket','badge','film','negative','sheet'])
 
 export function releaseDelay(p:Pose,key:Token,early:boolean,light:boolean){
+  if(key==='wrench')return wrenchRelease
   return early?.056:p.letter?.134:p.recline!==undefined?.074:key==='mask'?.04:light?.19:.075
 }
 

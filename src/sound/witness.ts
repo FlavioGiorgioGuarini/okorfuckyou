@@ -1,6 +1,8 @@
 // All offsets refer to the physical contact, not to the start of the vote.
 // The prop has one voice. It replaces the ward's opening chime in these shots.
 export const pipeBeats=[.553,.553+2*Math.PI/10.7] as const
+export const wrenchRelease=.075
+export const wrenchImpact=.777
 export const filterKnocks=[.798,1.218] as const
 export const knock=.56
 export const unfold=.497
@@ -51,7 +53,7 @@ const contact=(name:string,offset:number,level:number,rate:number,pan:number):Re
   ({...mark(name,offset,level,rate),pan})
 const contacts:Record<string,[Reply[],Reply[]]>={
   V008:[[contact('jointB',filterKnocks[1],.205,.94,.33)],
-        [contact('thread',.108,.152,1.24,.27),contact('washer',.777,.204,.84,.42)]],
+        [contact('thread',.108,.152,1.24,.27),contact('washer',wrenchImpact,.204,.84,.42)]],
   V009:[[contact('linkA',.63,.092,.97,-.11),contact('jointC',1.11,.105,.76,.14)],
         [contact('slip',.21,.085,1.13,-.09),contact('jointA',.98,.132,.71,-.25)]],
   V010:[[contact('squeal',.83,.098,.84,-.38),contact('needle',1.215,.134,1.16,.14)],
