@@ -180,8 +180,9 @@ test('Cento vite · rilascio continuo di presa e carico a 60 Hz nei due esiti',a
       slots[stage]=id
       activate(slots)
       const actor=cast.people[stage]
-      for(const dead of [true,false])for(let i=-9;i<=87;i++){
-        cast.draw(frame('result',stage,dead?1<<stage:0,reactionTiming(stage,dead)+i/60),undefined,cam,rail)
+      for(const reduced of [false,true])for(const dead of [true,false])for(let i=-9;i<=87;i++){
+        const s=frame('result',stage,dead?1<<stage:0,reactionTiming(stage,dead)+i/60)
+        cast.draw({...s,reduced},undefined,cam,rail)
         assert.ok(actor.frame.visible)
         actor.frame.updateMatrix()
         for(let k=0;k<joints.length;k++){
@@ -189,7 +190,7 @@ test('Cento vite · rilascio continuo di presa e carico a 60 Hz nei due esiti',a
           const distance=i===-9?0:prior[k].distanceTo(v)
           // Peak displacement in scene metres per 1/60 s. Before the new
           // cable hand-off Teo's wrist travelled .238 m in a single frame.
-          assert.ok(distance<(k<2?.13:.14),id+' '+joints[k]+' '+i+' '+distance)
+          assert.ok(distance<(k<2?.13:.14),id+' '+joints[k]+' '+i+' '+distance+(reduced?' ridotto':''))
           if(k<2)maxElbow=Math.max(maxElbow,distance)
           else maxWrist=Math.max(maxWrist,distance)
           prior[k].copy(v)

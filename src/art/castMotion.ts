@@ -103,6 +103,8 @@ export type Pose={
   quiet?:number
   letter?:{offer:number,open:number,limp:number,beat:number,appeal:number,grasp:number}
   exhausted?:number
+  sleeveL?:number
+  sleeveR?:number
   roll?:number
   torsion?:number
 }
@@ -286,6 +288,25 @@ export class Player {
       if(performing){
         const lane=p.recline&&d>0&&room===3?.012:.108
         goal.x+=d*Math.max(0,d*(shoulder.x-goal.x)-lane)*(1-grab)
+        const swing=d<0?p.sleeveR:p.sleeveL
+        if(swing){
+          // Keep the forearm outside the raised hem as the knees fold.
+          // Follow the moving pelvis, keeping the wrist and elbow on the
+          // same side of the cloth even when the shoulders turn inwards.
+          const release=swing*(1-grab)
+          const clearance=.375-d*(goal.x-this.root.p.x)
+          goal.x+=d*Math.max(0,clearance)*release
+          pole[0]+=d*.6*release
+          if(d<0&&people[this.id]?.id==='V028'){
+            goal.z+=.105*release
+            // The forward sweep used to lock the elbow at full extension.
+            // Ease into reach before the shoulder drops and the arm folds.
+            const reach=this.joints.elbowR.bone.position.length()+this.joints.wristR.bone.position.length()
+            const distance=goal.distanceTo(shoulder)
+            const excess=.052*Math.log1p(Math.exp((distance-reach)/.052))
+            goal.lerp(shoulder,release*excess/Math.max(.001,distance))
+          }
+        }
       }
       if(ward&&p.recline&&room===11){
         // Bruno has no room to swing an elbow behind his back. Let the

@@ -335,6 +335,12 @@ function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:b
       // On the narrow stance the right knee used to pass above the hip.
       // Absorb the last part of the drop without snapping at a hard limit.
       if(id==='V028'&&p.collapse!>.24)p.collapse=.24+.09*Math.tanh((p.collapse!-.24)/.09)
+      if(id==='V028'||id==='V055'||id==='V057'||id==='V059'){
+        p.sleeveR=ramp(u,.42,.714)
+        // Only at full recoil does Vera's left hand cross the path of
+        // the needle. Wait for its withdrawal on that side.
+        p.sleeveL=id==='V057'&&motion===1?ramp(u,.57,.8):p.sleeveR
+      }
     }
     const hang=loss==='hang'
     p.dip=mix(p.dip,hang?-.43:prone?.21:.51+.14*offset,slack)
