@@ -55,8 +55,8 @@ try {
   const log=(...a)=>console.log(clock(),...a)
   const label=process.env.SERIE||'tenuta-'+Date.now()
   assert.match(label,/^[a-zA-Z0-9_-]+$/)
-  await mkdir('test-results/201/post',{recursive:true})
-  const name='test-results/201/post/'+label
+  await mkdir('test-results/202/post',{recursive:true})
+  const name='test-results/202/post/'+label
   const seconds=1802
   const {existsSync}=await import('node:fs')
   assert.ok(!existsSync(name+'.jsonl'),'Scegli una SERIE distinta per preservare la prova precedente')

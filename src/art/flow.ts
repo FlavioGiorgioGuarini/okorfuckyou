@@ -29,6 +29,8 @@ export class Flow extends Mesh<BufferGeometry,ShaderMaterial>{
   private readonly origin=new Vector3()
   private readonly clock=new Float64Array(48)
   private readonly samples=Array.from(this.clock,()=>new Vector3())
+  private readonly axis=new Vector3()
+  private readonly directions=Array.from(this.clock,()=>new Vector3())
   private cursor=-1
   constructor(){
     super(new BufferGeometry(),new ShaderMaterial({
@@ -76,16 +78,21 @@ export class Flow extends Mesh<BufferGeometry,ShaderMaterial>{
       const prior=(this.cursor-j)%l
       if(this.clock[prior]<=when){
         const alpha=saturate((when-this.clock[prior])/max(.00001,this.clock[index]-this.clock[prior]))
+        this.axis.lerpVectors(this.directions[prior],this.directions[index],alpha)
         return this.origin.lerpVectors(this.samples[prior],this.samples[index],alpha)
       }
       index=prior
     }
+    this.axis.copy(this.directions[index])
     return this.origin.copy(this.samples[index])
   }
-  draw(t:number,site:Vector3,yaw:number,side:number,force:number,fromMouth:boolean,deck:number){
+  draw(t:number,site:Vector3,yaw:number,side:number,force:number,fromMouth:boolean,deck:number,pitch=0,fan=1){
     const l=this.clock.length
     if(this.cursor<0||this.clock[this.cursor%l]!==t)this.cursor++
     this.samples[this.cursor%l].copy(site)
+    // Do not rotate a detached section when the head or chest recoils.
+    // Store a heading vector to interpolate continuously across +/- pi.
+    this.directions[this.cursor%l].set(sin(yaw),pitch,cos(yaw))
     this.clock[this.cursor%l]=t
     let at=0
     for(let i=0;i<pulses.length;i++){
@@ -98,10 +105,12 @@ export class Flow extends Mesh<BufferGeometry,ShaderMaterial>{
         const u=j/(stations-1),dt=first+(last-first)*u
         const elapsed=age-dt,phase=elapsed/duration
         const launch=this.locate(t-dt)
-        const a=yaw+side*(1+swivel+.097*sin(5*phase+i))
-        const s=sin(a),c=cos(a)
+        const a=side*(1+fan*(swivel+.097*sin(5*phase+i)))
+        const sa=sin(a),ca=cos(a),length=Math.hypot(this.axis.x,this.axis.z)||1
+        const s=(this.axis.x*ca+this.axis.z*sa)/length
+        const c=(this.axis.z*ca-this.axis.x*sa)/length
         const vx=speed*force*(1-.41*phase)
-        const vy=force*(rise-.43*phase+.21*sin(7*phase+i))-(fromMouth?.47:0)
+        const vy=force*(rise*fan+this.axis.y-.43*phase+.21*sin(7*phase+i))-(fromMouth?.47:0)
         const slope=(vy-9.81*dt)/vx,ny=1/sqrt(1+slope*slope),nx=-slope*ny
         const x=launch.x+dt*vx*s,z=launch.z+dt*vx*c
         const y=max(deck+.004,launch.y+dt*(vy-4.905*dt))
@@ -109,7 +118,10 @@ export class Flow extends Mesh<BufferGeometry,ShaderMaterial>{
         const ripple=.84+.16*sin(phase*27+i)+.09*sin(phase*59+i)
         const r=radius*k*ripple*sqrt(cap)*(1-dt/life)**.61
         for(const [w,h] of cross){
-          const lateral=r*w,vertical=r*h*(i===0?1.54:1)
+          // A high-pressure impact opens into a thin ragged fan. As pressure
+          // falls, surface tension draws the remaining streams into threads.
+          const sheet=1+fan*(i===0?.85:i===1?.37:.16)*sin(PI*u)*(.81+.19*sin(15*phase))
+          const lateral=r*w/sqrt(sheet),vertical=r*h*sheet
           this.xyz.setXYZ(at,x+c*lateral+s*nx*vertical,y+ny*vertical,z-s*lateral+c*nx*vertical)
           this.normals.setXYZ(at++,c*w+s*nx*h,ny*h,-s*w+c*nx*h)
         }

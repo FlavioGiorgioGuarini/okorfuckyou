@@ -19,6 +19,7 @@ import {gallery,places,type RailTravel} from './placePlan'
 import {Player,ramp,span,wardrobe,measures,costume,type Pose} from './castMotion'
 import {Threshold,fenceX,spindle,guideZ} from './castSet'
 import {robe,portraits,Footfalls,knuckles,tailorWard} from './castLight'
+import {fitFeatures} from './castFeatures'
 import {SumpLever,wardPose,filterGrip} from './castBay'
 import {WardSupports} from './castSupport'
 import {fitBeard,trimMoustache} from './castBeard'
@@ -250,6 +251,7 @@ export class Cast extends Group{
       const [,age,build]=person?part(person.id):[0,0,0]
       u.albedo.value.set(m[2],m[3],m[4])
       u.identity.value=age?serial(person.id)*.823:cut*.773
+      fitFeatures(u.features.value,person?.id)
       u.gauntlet.value=cut===1?1:cut===4?2:cut===11?3:cut===6?4:0
       u.silhouette.value.set(age?build:role[cut][2],Number(longCoat(cut)),0,0)
       u.form.value.set(...portraits[cut])

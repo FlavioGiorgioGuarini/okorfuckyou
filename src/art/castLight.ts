@@ -7,6 +7,7 @@ import {wardrobe,type Player} from './castMotion'
 import {fitWrists,fingerVolume} from './castWrists'
 import {fitNape} from './castNape'
 import {role,longCoat} from './castIdentity'
+import {faceRelief,eyeFilm,orbitalSkin} from './castFeatures'
 
 const grain=`
   float hash(vec2 p){
@@ -31,14 +32,16 @@ export const portraits=[
 
 /** In the raised-arm poses the two influences on an upward-facing sleeve
  * can flatten it against the clavicle. Back the seam with a fitted gusset
- * and turn the open cuff hem under the wrist. The four pieces join the
+ * and turn the open cuff hem under the wrist. Preserve the cloth volume
+ * over the elbow in deep flexion. All six panels join the
  * existing shared buffer, skeleton and material at load time. */
 export function tailorWard(ward:SkinnedMesh){
   const source=ward.geometry
   if(source.attributes.finger)return
   const cloth=[source]
-  for(const d of [-1,1])for(const cuff of [false,true]){
-    const bone=(cuff?'elbow':'clavicle')+(d<0?'R':'L')
+  for(const d of [-1,1])for(const part of ['shoulder','elbow','cuff']){
+    const cuff=part==='cuff',elbow=part==='elbow'
+    const bone=(cuff||elbow?'elbow':'clavicle')+(d<0?'R':'L')
     const joint=ward.skeleton.bones.findIndex(b=>b.name===bone)
     if(joint<0)throw Error('Manca l’articolazione della manica '+bone)
     const panel=new SphereGeometry(1,16,cuff?6:10)
@@ -50,8 +53,15 @@ export function tailorWard(ward:SkinnedMesh){
       const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
       const fold=Math.sin(4*y+9*x)*Math.cos(6*z+3*d)
       if(cuff)position.setXYZ(i,d*.232+x*.036,.857+y*.006,.014+z*.035)
+      else if(elbow){
+        // A dart gathered at the olecranon. The cuff and the elbow pad
+        // rotate together. The opposing upper sleeve slides over the fold.
+        const dart=Math.cos(19*y+3*x)*Math.sin(3*z+2*d)
+        position.setXYZ(i,d*.232+x*(.055+.0021*fold),1.105+y*(.062+.002*fold),
+          -.026+z*(.056+.0028*dart))
+      }
       else position.setXYZ(i,d*(.171-.013*y)+x*(.065+.0023*fold),1.358+y*.058+fold*.002,z*(.056+.0031*fold))
-      layer.setXY(i,cuff?8:2,cuff?28:99+17*fold+14*y)
+      layer.setXY(i,cuff?8:2,cuff?28:(elbow?86:99)+17*fold+14*y)
       indices.setX(i,joint)
       weights.setX(i,1)
     }
@@ -104,7 +114,7 @@ export function knuckles(mesh:SkinnedMesh){
 }
 
 const shared=`
-  uniform vec4 form,expression,effort;
+  uniform vec4 form,expression,effort,features;
   uniform float letterGrip;
   uniform vec4 cutSite;
   uniform float stainAge;
@@ -230,6 +240,7 @@ const vertex=`
         +(.0042*sideAge-.0021*form.y+.0031*squint+.0052*effort.z)*frown
         -(.0015+.002*sideShape+.0048*squint)*lip+.0031*chin*sideShape;
       transformed.z+=face*(.0045*cheek*sideShape+.004*chin*form.z);
+      ${faceRelief}
     }
     // Upper-back curvature, a fuller thorax or a narrow waist change
     // both surfaces of the coat in bind space. Hands and ankles are exempt.
@@ -294,6 +305,8 @@ const fragment=`
     // The fitted Matilde sculpt includes the whole cranium, neck and
     // shoulder roots. Remove the underlying shared head in bind space.
     if(portrait>.5&&rest.y>(portrait>1.5?1.544:1.462)&&(material(1.)>.5||material(7.)>.5||layer.x>16.5))discard;
+    // The fitted coat carries its own collar, lining and buttons.
+    if(portrait>.5&&portrait<1.5&&rest.y>1.44&&material(8.)>.5)discard;
     vec3 N=normalize(norm),V=normalize(cameraPosition-world);
     if(dot(N,V)<0.)N=-N;
     vec3 L=normalize(lamp-world);
@@ -424,6 +437,7 @@ const fragment=`
         float strip=falloff((ray.y-.36+.2*ray.x)/.049)*smoothstep(.26,.86,abs(ray.z));
         reflected=(cornea*.56+strip*.037)*smoothstep(.015,.16,edge);
         polish=.047;
+        ${eyeFilm}
       }else if(brows>.5){
         float along=tex.x,across=tex.y;
         float hairline=noise(vec2(96.*along-7.*across,across*4.2)+identity);
@@ -455,6 +469,7 @@ const fragment=`
         }
         if(material(22.)>.5)polish=0.;
       }
+      ${orbitalSkin}
     }else if(digit.x>.1||skin>.5){
       // Coordinates ride on the unposed hand. The thumb and four pads
       // meet the crease at individual heights, even on a flexed wrist.
@@ -550,6 +565,32 @@ const fragment=`
     float fibres=clamp(textile+wool+harness+canvas+leather,0.,1.);
     if(fibres>.5){
       vec2 fibreUV=vec2(tex.x*1.14,rest.y);
+      // Resolve the diagonal twill only while a thread spans enough pixels.
+      vec2 warp=vec2(rest.x+.61*rest.z,rest.y-.29*rest.z);
+      float weave=sin(935.*warp.x+409.*warp.y)*sin(803.*warp.y-345.*warp.x);
+      float cover=1.-smoothstep(.0012,.0038,length(fwidth(warp)));
+      diffuse*=1.+.179*weave*cover;
+      if(portrait>.5&&portrait<1.5){
+        // Dark navy translated to monochrome. The peak casts across the
+        // crown liner and the light catches the rolled edge of the sling.
+        diffuse*=mix(.48,.33,harness);
+        if(digit.y>1.5&&digit.y<2.5&&wool>.5){
+          float ridge=abs(rest.x)-clamp((rest.y-1.276)*.89,0.,.135);
+          float seam=smoothstep(.096,.126,rest.z)*smoothstep(1.284,1.361,rest.y);
+          diffuse*=1.+seam*(.47*falloff(ridge/.006)-.57*falloff((ridge-.012)/.009));
+        }
+      }
+      if(digit.y>1.5){
+        float selvedge=falloff((rest.x+.044)/.0038)*smoothstep(.07,.1,rest.z)*(1.-smoothstep(1.245,1.31,rest.y));
+        float puncture=smoothstep(.04,.31,sin(546.*rest.y));
+        float rib=sin(244.*tex.x);
+        diffuse*=1.-.43*selvedge+.16*selvedge*puncture;
+        if(digit.y>2.5)diffuse*=.94+.14*rib;
+        if(harness>.5){
+          float edge=falloff((abs(tex.x-.5)-.289)/.031);
+          diffuse+=edge*(.013+.09*puncture);
+        }
+      }
       float streak=noise(fibreUV*vec2(80.,7.)+identity);
       float tide=1.-smoothstep(.97,1.39,rest.y-.16*streak);
       float pit=falloff((abs(rest.x)-.173)/.046)*falloff((rest.y-1.31)/.089);
@@ -671,6 +712,19 @@ const fragment=`
       clot+=vec3(.27*spec+.052*rim+.037*smoothstep(.72,.94,capillary))*wetness;
       surface=mix(surface,clot,clamp(1.37*cover,0.,1.));
     }
+    // The hand behind the envelope is exposed as the fingers open.
+    // Keep the transfer in bind coordinates when the arm gives way.
+    if(stainAge>.063&&portrait>.5&&portrait<1.5&&rest.x>.156&&rest.y<.923&&
+       (face>.5||digit.y<-.5)){
+      vec2 pad=vec2(rest.z+.41*rest.x,rest.y+.13*rest.x);
+      float absorb=noise(pad*82.+identity)+.28*noise(pad*411.);
+      float trail=1.-smoothstep(.698,.857,rest.y+.021*sin(rest.z*114.)+.057*(absorb-.5));
+      float splat=smoothstep(.83,.96,absorb);
+      float contact=smoothstep(.063,.228,stainAge)*max(trail*.84,splat);
+      float film=mix(.92,.5,smoothstep(.765,.921,rest.y));
+      float spec=pow(max(0.,dot(normalize(V+L),N)),21.);
+      surface=mix(surface,vec3(.118+.36*lit+.074*absorb,.002,.006)+.16*spec,film*contact);
+    }
     gl_FragColor=vec4(surface,reveal);
   }
 `
@@ -680,7 +734,7 @@ export function robe(id:number){
     vertexShader:vertex,fragmentShader:fragment,side:DoubleSide,transparent:true,forceSinglePass:true,
     uniforms:{letterGrip:{value:0},stainAge:{value:-1},cutSite:{value:new Vector4()},portrait:{value:0},albedo:{value:new Vector3(shirt,trousers,hair)},focus:{value:0},flip:{value:1},reveal:{value:1},identity:{value:id*.773},
       gauntlet:{value:id===1?1:id===4?2:id===11?3:id===6?4:0},
-      form:{value:new Vector4(...portraits[id])},expression:{value:new Vector4()},effort:{value:new Vector4()},
+      form:{value:new Vector4(...portraits[id])},expression:{value:new Vector4()},effort:{value:new Vector4()},features:{value:new Vector4(0,0,0,0)},
       silhouette:{value:new Vector4(role[id][2],Number(longCoat(id)),0,0)},
       derma:{value:null},mapped:{value:0},lamp:{value:new Vector3(-5.4,.56,-7.41)},deck:{value:-3.584},grille:{value:0}}
   })

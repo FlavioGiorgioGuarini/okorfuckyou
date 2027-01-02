@@ -212,7 +212,8 @@ export class Player {
     this.morph[4]=breath
     const paper=p.letter
     const grip=(this.body.material as ShaderMaterial).uniforms?.letterGrip
-    if(grip)grip.value=paper?1+paper.open+paper.limp:0
+    // The wrist gives before the fingertips unpin the envelope.
+    if(grip)grip.value=paper?1+clamp((paper.open-.62)/.38)+paper.limp:0
     for(const d of [-1,1]){
       const n=side(d),i=d<0?0:1,hip='thigh'+n,knee='knee'+n,ankle='ankle'+n
       const step=footAt(d,travel,stride,offset,pace)
@@ -306,7 +307,10 @@ export class Player {
         // The free hand meets the chest from the side. It stays behind
         // the dropping envelope even as the arm recoils on impact.
         const clasp=paper.open*(1-paper.limp)
-        goal.set(-.185-.047*paper.limp,.97+.347*clasp-.137*paper.limp,.161+.027*clasp)
+        // Follow the descending shoulder instead of turning the elbow
+        // inside out around a wrist pinned at the old chest height.
+        const sink=paper.limp*collapse
+        goal.set(-.185-.047*paper.limp-.34*sink,.97+.347*clasp-.137*paper.limp-.825*sink,.161+.027*clasp)
         hand=rot(-.36-1.6*clasp,-.86-.43*clasp,.091+.31*clasp)
         pole[0]=-.36
         pole[1]=-.68
@@ -315,12 +319,17 @@ export class Player {
       if(paper&&d===1){
         // The elbow leads the offer. As pressure is lost the fingers part
         // first, then the shoulder goes slack, leaving the packet behind.
-        const {offer,beat,limp}=paper
-        this.letterWrist.set(.182+.058*offer,1.276+.065*offer+.009*beat,.252+.134*offer)
-        this.letterTurn.setFromEuler(new Euler(-.17+.083*offer,.168-.207*offer,-.173+.116*offer+.03*beat,'YXZ'))
+        const {offer,beat,limp,open}=paper
+        const slack=open*open
+        this.letterWrist.set(.182+.058*offer+.021*slack,1.276+.065*offer+.009*beat-.023*slack,
+          .252+.134*offer+.013*open)
+        this.letterTurn.setFromEuler(new Euler(-.17+.083*offer-.185*slack,.168-.207*offer-.156*slack,
+          -.173+.116*offer+.03*beat+.104*open,'YXZ'))
+        // Keep the falling forearm outside the knee as the pelvis drops.
+        goal.x+=.195*limp
         goal.lerp(this.letterWrist,1-limp)
         hand.slerp(this.letterTurn.clone().multiply(holdPaper),1-limp)
-        pole[0]=.89
+        pole[0]=.89-.51*limp
         pole[1]=-.624
         pole[2]=-.241
       }

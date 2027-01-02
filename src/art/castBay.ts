@@ -196,6 +196,8 @@ const yielding:Record<Wound,readonly [number,number,number,number,number,number]
   bite:   [ .08,.21,.16,-.19,-.32,-.16],
   echo:   [ .19,.14,.23,-.27, .16, .29]
 }
+// These witnesses let go before the reflex lifts the hand to the face.
+export function earlyRelease(id:string){return id==='V095'||id==='V098'||id==='V084'||id==='V045'}
 function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:boolean,side:number){
   const [,age,build,,wait,rescue,loss]=part(id)
   const past=memoryOf(id)
@@ -382,6 +384,16 @@ function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:b
       p.lean!*=.13+.87*stiff
     }
   }
-  if(dead&&result)p.breath!*=1-stop
+  if(dead&&result){
+    // He tries to show the warning one last time. Open the grasp before
+    // the defensive reflex can lift the sheet in front of the eyes.
+    if(earlyRelease(id)){
+      const hold=span(u,-.41,-.135,.059,.243)
+      const offer=id==='V095'?.61:id==='V045'?.53:.576
+      p.gesture=mix(p.gesture??0,offer-.22*(p.flinch??0),hold)
+      p.extend=mix(p.extend??0,.48,hold)
+    }
+    p.breath!*=1-stop
+  }
   return p
 }

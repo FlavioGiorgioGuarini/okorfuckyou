@@ -19,16 +19,26 @@ const span=[0,.114,.23,.342,.478,.596,.711,.825,.936,1]
 const profile=[.78,.923,1,.964,.913,.887,.922,.841,.724,.314]
 const loose=.51
 
-// Thumb rolls around the bound edge. The lateral axis follows the
-// tangent of each ring, preserving the pad at the bend in the joint.
-const thumbArc=[
-  [.007,.036],[.017,.035],[.027,.035],[.036,.036],[.044,.043],
-  [.046,.055],[.0453,.066],[.045,.076],[.043,.084],[.042,.088]
-].map(([x,y],j,points)=>{
-  const a=points[Math.max(0,j-1)],b=points[Math.min(9,j+1)]
-  const dx=b[0]-a[0],dy=b[1]-a[1],h=Math.hypot(dx,dy)
-  return [x,y,dy/h,-dx/h]
-})
+// Distances from the carpus towards the camera and along the flap.
+// Pinch with a convex thenar pad. Unload the basal joint first, then
+// extend the last phalanx rather than translating a rigid bent digit.
+function padFrames(path:number[][]){
+  return path.map(([x,y],j,points)=>{
+    const a=points[Math.max(0,j-1)],b=points[Math.min(9,j+1)]
+    const dx=b[0]-a[0],dy=b[1]-a[1],h=Math.hypot(dx,dy)
+    return [x,y,dy/h,-dx/h]
+  })
+}
+export const letterThumb=padFrames([
+  [.007,.026],[.016,.028],[.025,.031],[.034,.035],[.042,.042],
+  [.0475,.055],[.048,.066],[.047,.077],[.045,.086],[.043,.091]
+])
+export const openThumb=padFrames([
+  [.007,.026],[.015,.028],[.024,.031],[.032,.035],[.041,.041],
+  [.049,.048],[.057,.055],[.064,.062],[.069,.068],[.073,.072]
+])
+const thumbTable=(frames:number[][])=>'vec4[10]('+frames.map(v=>
+  'vec4('+v.map(n=>n.toFixed(7)).join(',')+')').join(',')+')'
 
 // The open and clenched cross-sections differ by almost half a turn.
 // Interpolate the arc of the centreline and parallel-transport the section
@@ -64,20 +74,23 @@ export const fingerVolume=`
         float t=uv.y;
         if(finger.x>4.5){
           float r=(position.x-.225+.044*t)/cos(.78);
-          vec4 arc=vec4[10](${thumbArc.map(v=>'vec4('+v.map(n=>n.toFixed(7)).join(',')+')').join(',')})[int(finger.y*9.+.5)];
-          float pad=smoothstep(.03,.54,t);
-          transformed.xy=vec2(.232-.021*lose*pad,.848)-arc.xy+arc.zw*r;
-          transformed.z=position.z-.021*sin(t*2.35)+.011*pad;
-          transformedNormal=normalMatrix*mat3(boneMatX)*vec3(arc.zw*normal.x/cos(.78),normal.z);
+          int ring=int(finger.y*9.+.5);
+          float unfurl=smoothstep(.04*t,.90+.1*t,lose);
+          vec4 arc=mix(${thumbTable(letterThumb)}[ring],${thumbTable(openThumb)}[ring],unfurl);
+          vec2 crossSection=normalize(arc.zw);
+          transformed.xy=vec2(.232,.848)-arc.xy+crossSection*r;
+          transformed.z=position.z-.021*sin(t*2.35)+.011*sin(t*2.67)+(.015*unfurl-.008)*t*t;
+          transformedNormal=normalMatrix*mat3(boneMatX)*vec3(crossSection*normal.x/cos(.78),normal.z);
         }else{
           float len=vec4(${lengths.join(',')})[int(finger.x)-1];
           float oldArc=${loose}*t;
           float r=(position.x-.225-len*(cos(oldArc)-1.)/${loose})/cos(oldArc);
           float pad=smoothstep(.08,.72,t);
           float reach=smoothstep(2.,4.,finger.x);
-          transformed.x=.225-(.009+.004*reach-.014*lose)*pad+r;
-          transformed.y=position.y;
-          transformed.z=position.z;
+          float fan=smoothstep(.01+.13*reach,.78+.22*reach,lose);
+          transformed.x=.225-(.009+.0046*reach-.012*fan)*pad+r-.010*t*t*t*fan;
+          transformed.y=position.y+.005*fan*reach*t;
+          transformed.z=position.z+.006*(finger.x-2.5)*fan*t*t;
           transformedNormal=normalMatrix*mat3(boneMatX)*vec3(normal.x/cos(oldArc),0.,normal.z);
         }
         float limp=max(0.,letterGrip-2.);

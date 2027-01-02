@@ -28,7 +28,9 @@ export function injury(id:string){
   const z=neck?.056:breath?.118:.157
   const pressure=neck?1.13:crush?1:breath?.61:.82
   const spread=kind==='drown'?.27:crush?.71:.43
-  return {x,y,z,joint,pressure,direction,spread,breath,neck}
+  const fan=(crush?1.63:breath?.73:neck?1.18:.93)*(.88+.26*signature(id,37))
+  const bias=(signature(id,38)-.5)*.49
+  return {x,y,z,joint,pressure,direction,spread,breath,neck,fan,bias}
 }
 
 /** World space from the instant each pulse detaches. The point on the skin
@@ -41,6 +43,9 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
   private active=0
   private spec=injury('V001')
   private roots=times.map(()=>new Vector3())
+  private readonly bearings=times.map(()=>new Vector3())
+  private readonly basis=new Vector3()
+  private readonly previousBasis=new Vector3()
   private point=new Vector3()
   private previous=new Vector3()
   private pos=new Vector3()
@@ -106,34 +111,43 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
       this.actorId=id
       this.spec=injury(id)
     }
-    const {x,y,z,joint,pressure,direction,spread,breath,neck}=this.spec
+    const {x,y,z,joint,pressure,direction,spread,breath,neck,fan,bias}=this.spec
     site.set(x,y,z,pressure)
     if(age<0||reduced){this.reset();return}
     const origin=actor.joints[joint]
     this.point.set(x,y-(neck?1.466:breath?1.559:1.14),z-(neck?-.006:breath?.019:0))
       .applyQuaternion(origin.q).add(origin.p).multiply(actor.frame.scale)
       .applyQuaternion(actor.frame.quaternion).add(actor.frame.position)
+    // A twist of the ribcage changes the next pulse only. The flight
+    // of each ejected group is independent of later skeletal motion.
+    this.basis.set(0,0,1).applyQuaternion(origin.q)
+    const yaw=actor.frame.rotation.y+Math.atan2(this.basis.x,Math.max(.16,this.basis.z))*.72
+    const pitch=bias+this.basis.y*(breath?1.57:1.04)
+    this.basis.set(sin(yaw),pitch,cos(yaw))
     while(this.active<times.length&&times[this.active]<=age){
       const k=this.active++
       const f=this.clock<0||age===this.clock?1:clamp((times[k]-this.clock)/(age-this.clock))
       this.roots[k].lerpVectors(this.previous,this.point,f)
+      this.bearings[k].lerpVectors(this.previousBasis,this.basis,f)
     }
     this.clock=age
     this.previous.copy(this.point)
+    this.previousBasis.copy(this.basis)
     this.visible=true
     let at=0
-    const yaw=actor.frame.rotation.y
-    const side=direction*(breath?.57:neck?.81:.91)
-    this.flow.draw(age,this.point,yaw,side,pressure,breath,deck)
+    const side=direction*(breath?.57:neck?.81:.91)*(.96+.38*bias)
+    this.flow.draw(age,this.point,yaw,side,pressure,breath,deck,pitch,fan)
     for(let k=0;k<this.active;k++){
       const dt=age-times[k],p=this.roots[k]
+      const bearing=this.bearings[k]
+      const azimuth=Math.atan2(bearing.x,bearing.z)
       const power=pressure*(k<7?1-.07*k:k<9?.36:k<12?.57:.25)
       for(let j=0;j<count;j++){
         const [a,b,c,e,h]=drops[k*count+j]
         const speed=(1.34+2.35*a)*power
-        const theta=yaw+side+(b-.5)*spread*(j<7?.38:2.9)+.16*sin(1.7*k)
+        const theta=azimuth+side+(b-.5)*spread*(j<7?.38:2.9)+.16*sin(1.7*k)
         const vx=sin(theta)*speed,vz=cos(theta)*speed
-        const vy=power*((breath?-.21:neck?.67:.35)+(c-.5)*(j<7?.93:3.64))
+        const vy=power*((breath?-.51:neck?.67:.35)+bearing.y+(c-.5)*(j<7?.93:3.64)*fan)
         const land=(vy+sqrt(vy*vy+2*fall*max(0,p.y-deck)))/fall
         const t=min(dt,land),r=(.0023+.0087*e*e)*(j<7?1.13:.73)
         this.pos.set(p.x+t*vx,p.y+t*(vy-.5*fall*t),p.z+t*vz)

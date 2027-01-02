@@ -33,3 +33,17 @@ test('Getti · seguono il corpo solo alla sorgente, si separano e si esauriscono
     }
   }finally{flow.dispose()}
 })
+
+test('Un cambio di direzione dopo il distacco modifica solo il getto nuovo',()=>{
+  const moving=new Flow(),fixed=new Flow(),origin=new Vector3(1,1.3,1)
+  try{
+    for(const f of [moving,fixed])f.draw(0,origin,0,1,1,false,0)
+    moving.draw(.1,origin,1.5,1,1,false,0,.38)
+    fixed.draw(.1,origin,0,1,1,false,0)
+    const a=new Vector3(),b=new Vector3()
+    const delta=(i:number)=>a.fromBufferAttribute(moving.geometry.attributes.position,i)
+      .distanceTo(b.fromBufferAttribute(fixed.geometry.attributes.position,i))
+    assert.ok(delta(20*7)<.00001)
+    assert.ok(delta(8*7)>.024)
+  }finally{moving.dispose();fixed.dispose()}
+})

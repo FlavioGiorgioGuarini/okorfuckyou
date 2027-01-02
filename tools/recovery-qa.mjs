@@ -15,7 +15,7 @@ import {probe} from './cutscene-qa.mjs'
 const edge=process.argv.find(arg=>arg.startsWith('--s3='))?.slice(5)
 if(edge!==undefined)assert.ok(['contatto','uscita'].includes(edge),'Usa --s3=contatto o --s3=uscita')
 const quick=Boolean(edge)||process.argv.includes('--solo-assalto')
-const dir=resolve('test-results/201/'+(edge?'recovery-s3-'+edge:quick?'recovery-assalto':'recovery'))
+const dir=resolve('test-results/202/'+(edge?'recovery-s3-'+edge:quick?'recovery-assalto':'recovery'))
 const port=4629,base='http://127.0.0.1:'+port+'/okorfuckyou/'
 const viewport={width:704,height:396}
 // Boot now waits for all assets, their integrity checks, decode and shader

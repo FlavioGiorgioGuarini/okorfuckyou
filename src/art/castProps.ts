@@ -9,7 +9,7 @@ import {reactionTiming} from '../reactions'
 import {servicePose} from './places'
 import {part,signature,type Token} from './castScore'
 import {ramp,span,type Player,type Pose} from './castMotion'
-import {wardPose} from './castBay'
+import {wardPose,earlyRelease} from './castBay'
 import {gripDepth} from './castWrists'
 import {SiroMask} from './siroMask'
 
@@ -244,7 +244,7 @@ function form(key:Shape){
   return g
 }
 
-const neutral=(m:MeshStandardMaterial,pulse:{value:number})=>{
+const neutral=(m:MeshStandardMaterial,pulse:{value:number},bleed:{value:number})=>{
   m.metalness=.07
   m.roughness=.74
   m.transparent=true
@@ -252,16 +252,36 @@ const neutral=(m:MeshStandardMaterial,pulse:{value:number})=>{
     // Keep the original embossed wax and stretch the actual flap with
     // the heartbeat. A second disc would hide the engraving or float.
     shader.uniforms.sealPulse=pulse
-    shader.vertexShader='uniform float sealPulse;\n'+shader.vertexShader.replace('#include <morphtarget_vertex>',`
+    shader.uniforms.sealBleed=bleed
+    shader.vertexShader='varying vec2 paperPoint; uniform float sealPulse;\n'+shader.vertexShader.replace('#include <morphtarget_vertex>',`
       #include <morphtarget_vertex>
       vec2 wax=position.xy-vec2(0.,-.004);
+      paperPoint=wax;
       float centre=1.-smoothstep(.015,.032,length(wax));
       transformed.xy+=sealPulse*.15*centre*wax;
       transformed.z+=.0031*centre*sealPulse;
     `)
-    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='varying vec2 paperPoint; uniform float sealBleed;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       diffuseColor.rgb=vec3(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)));
+      // Bind the tear and the absorbed droplets to the paper, before the
+      // flap morph. The last pulse splits the seal along its stamped cross.
+      if(sealBleed>0.){
+        vec2 p=paperPoint;
+        float fibre=sin(p.x*913.+4.*sin(221.*p.y))*sin(p.y*617.);
+        float fissure=abs(p.x+.26*p.y+.002*sin(647.*p.y)+.001*fibre);
+        float tear=(1.-smoothstep(.0003,.0021,fissure))*(1.-smoothstep(.013,.031,abs(p.y)));
+        float front=length(p*vec2(1.,.79))+.0021*fibre+.002*sin(200.*p.x-146.*p.y);
+        float ink=(1.-smoothstep(.018,.036,front))*(1.-smoothstep(.002,.021,fissure));
+        vec2 grid=p*vec2(114.,96.);
+        vec2 cell=floor(grid);
+        float h=fract(sin(dot(cell,vec2(42.15,78.77)))*4567.);
+        vec2 bead=fract(grid)-vec2(.31+.33*fract(h*8.23),.24+.49*fract(h*11.7));
+        float drop=(1.-smoothstep(.022,.055+.253*h*h,length(bead)))*step(.66,h);
+        drop*=1.-smoothstep(.026,.11,length((p-vec2(.036,.024))*vec2(.72,1.31)));
+        float amount=max(tear,max(drop,ink))*smoothstep(.0,.13+.82*front,sealBleed);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.245+.039*fibre,.001,.004)*(.91-.69*tear),amount);
+      }
     `)
   }
 }
@@ -276,6 +296,7 @@ export class Keepsakes extends Group{
     new MeshStandardMaterial({color:0x292929,roughness:.34,metalness:.12,transparent:true}))
   private envelope?:Object3D
   private readonly pulse={value:0}
+  private readonly bleed={value:0}
   private flap?:Mesh
   private readonly letterStock:MeshStandardMaterial[]=[]
   private readonly palm=new Vector3()
@@ -313,20 +334,25 @@ export class Keepsakes extends Group{
   }
   fit(source?:Object3D){
     if(!source)return
-    const box=new Box3().setFromObject(source)
+    source.traverse(child=>{
+      if(child instanceof Mesh){
+        if(child.morphTargetDictionary?.Fold!==undefined){
+          this.flap=child
+          child.morphTargetInfluences![child.morphTargetDictionary.Fold]=0
+        }
+        neutral(child.material,this.pulse,this.bleed)
+        this.letterStock.push(child.material)
+      }
+    })
+    // Measure the closed envelope. The default box includes the full Fold
+    // morph, shrinking the held sheet away from the contact pads.
+    const box=new Box3().setFromObject(source,true)
     const size=box.getSize(new Vector3())
     source.position.sub(box.getCenter(new Vector3()))
     const wrap=new Group()
     wrap.add(source)
     wrap.scale.set(.32/size.x,.198/size.y,.010/size.z)
     this.envelope=wrap
-    source.traverse(child=>{
-      if(child instanceof Mesh){
-        if(child.morphTargetDictionary?.Fold!==undefined)this.flap=child
-        neutral(child.material,this.pulse)
-        this.letterStock.push(child.material)
-      }
-    })
     wrap.visible=false
     this.add(wrap)
   }
@@ -394,18 +420,18 @@ export class Keepsakes extends Group{
     }
     if(key==='crocus'||key==='flower')item.scale.x=.94+.15*(p.breath??0)
     if(p.letter){
-      // A packet with its right edge 57mm beyond the heel of the hand.
-      // Both the wrist and the paper share the same two-bone target.
-      // After release the paper clears the fingertips in its own plane.
+      // A pivot on the thumb pad, 25 mm inboard of the edge in bind
+      // space. The far corner dips before the grip loses its pressure.
       const f=actor.frame
       item.quaternion.copy(f.quaternion).multiply(actor.letterTurn)
       item.position.copy(actor.letterWrist).multiply(f.scale).applyQuaternion(f.quaternion).add(f.position)
-      item.translateX(-.057*actor.height-.16)
-      item.translateY(-.014*actor.height)
+      const loosen=p.letter.open
+      item.translateX(-.082*actor.height-.039*loosen*loosen)
+      item.translateY(-.032*actor.height)
       item.translateZ(.033*actor.height)
-      if(dead){
-        item.translateX(-.132*ramp(u,.137,.259))
-      }
+      item.rotateZ(.184*loosen)
+      item.translateX(.025*actor.height-.16)
+      item.translateY(.018*actor.height)
     }else if(rigidFace.has(key))this.support(actor,d,key==='letter'?.011:-item.geometry.boundingBox!.min.z)
     if(id==='V018'){
       const flower=actor.joints.head,f=actor.frame
@@ -488,7 +514,8 @@ export class Keepsakes extends Group{
     const item=this.show(key,p.opacity)
     const d=p.target?-1:(p.lateral??1)
     const light=paper.has(key)
-    const release=p.letter?.259:p.recline!==undefined?.074:key==='mask'?.04:light?.19:.075
+    const sheet=earlyRelease(id)
+    const release=sheet?.056:p.letter?.134:p.recline!==undefined?.074:key==='mask'?.04:light?.19:.075
     if(dead&&u>=release){
       const t=u-release
       this.detach(s,actor,p,key,d,release,t,deck)
@@ -511,17 +538,24 @@ export class Keepsakes extends Group{
       if(p.letter){
         // Air catches the flap after her fingers release. Preserve the final
         // horizontal bearing and come to rest a folded edge above the floor.
-        const flight=Math.sqrt(max(.001,this.origin.y-.019)/2.52)
+        // Rest on both edges of the folded GLB, keeping its centre arched.
+        const folded=!!this.envelope&&!!this.flap
+        const height=folded?.02135:-item.geometry.boundingBox!.min.z
+        const speed=.71
+        const flight=(Math.sqrt(speed*speed+10.08*max(.001,this.origin.y-height))-speed)/5.04
         const air=min(t,flight),k=air/flight
         const flutter=quiet*sin(PI*k)
-        item.position.x-=.113*ramp(air,0,.199)+.081*flutter*sin(7*k)
-        item.position.z+=.34*k*(2-k)
-        item.rotateZ(.36*flutter*sin(9*k))
-        item.rotateX(.49*flutter*sin(11*k))
+        item.position.x-=.012*air+.107*flutter*sin(6.6*k)
+        // With less flutter, slide the free edge past the extended index.
+        const drift=.025*(1-quiet)
+        item.position.z+=drift*ramp(air,0,.15)+(.34-drift)*ramp(air,.168,flight)
+        item.rotateZ(.52*k+.38*flutter*cos(7*k))
+        item.rotateX(.37*flutter*sin(9*k))
         this.cotton.copy(zAxis).applyQuaternion(item.quaternion)
         this.handleQ.setFromUnitVectors(this.cotton,yAxis).multiply(item.quaternion)
         item.quaternion.slerp(this.handleQ,ramp(k,.04,.96))
-        item.position.y=max(deck+this.clearance()+.006,item.position.y-2.52*air*air)
+        if(folded)item.rotateY(-.10542*ramp(k,.62,.96))
+        item.position.y=max(deck+height,item.position.y-speed*air-2.52*air*air)
       }else{
         const depth=max(0,this.origin.y)
         const gravity=light?1.39:4.905
@@ -529,7 +563,12 @@ export class Keepsakes extends Group{
         const air=min(t,flight)
         const settle=ramp(air,0,flight+.001)
         const drift=light?.21*sin(air*4.28):.084
-        item.position.x-=settle*d*(.136+quiet*drift)
+        if(sheet){
+          // The leading edge tips out of the grip. Drift to the outside of
+          // the releasing arm instead of crossing the mouth on the way down.
+          item.position.x+=d*air*(.32+.14*quiet)
+          item.rotateX(.45*quiet*ramp(air,0,.24))
+        }else item.position.x-=settle*d*(.136+quiet*drift)
         item.position.z+=.27*air
         item.rotateZ(quiet*settle*(light?.45*sin(air*4.3):1.24*d))
         // Settle flat in world space with the original bearing preserved.
@@ -566,6 +605,7 @@ export class Keepsakes extends Group{
       const pulse=span((s.time+.17)%.85,0,.078,.115,.31)
       const loss=dead?ramp(u,.01,.35):0
       this.pulse.value=pulse*quiet*(1-loss)
+      this.bleed.value=dead?ramp(u,.008,.293)*quiet:0
       this.seal.scale.setScalar((1+.21*pulse*quiet)*(1-loss))
     }
   }

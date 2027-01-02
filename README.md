@@ -14,6 +14,8 @@ Attraversi quattordici reparti collegati. Una persona in più ti ferma nel tunne
 
 Con la memoria vuota, in Condotta trovi Dario sotto il filtro. Dopo l’Archivio incontri Matilde, la portalettere. Alle corse successive cambiano le persone nei reparti e il punto del tunnel in cui qualcuno ti ferma. Se continui a giocare nello stesso browser, in otto corse complete incontri tutte le cento persone.
 
+Quando Matilde ti porge la lettera, guarda il sigillo. Se la lasci vivere, continua a pulsare mentre lei ritira la mano. Se lo rompi, le dita perdono la presa e la carta le scivola via. Le gocce che si staccano dal corpo proseguono la loro traiettoria mentre lei cede sulle ginocchia. Con **Effetti ridotti** le macchie compaiono più lentamente e gli schizzi in aria sono disattivati.
+
 A ogni terza morte le catene trattengono un assalto. Alla quindicesima c’è ancora un attimo di tregua prima del terrore finale. A parità di vittime, torna a guardare la grata dopo aver cambiato il destino di Alma.
 
 Il browser ricorda chi hai incontrato. Se chiudi la pagina dopo una scelta, al prossimo ingresso calibra le mani e conferma con OK. Riparti dalla prima domanda ancora aperta. Al quindicesimo verdetto la corsa è conclusa, anche se chiudi prima dell’epilogo. Per cancellare i ricordi e la partita in sospeso, prima di entrare premi **Azzera memoria** e conferma entro quattro secondi. Se blocchi l’archiviazione locale, i ricordi durano solo nella scheda aperta.

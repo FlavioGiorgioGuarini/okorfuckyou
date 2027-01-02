@@ -2,6 +2,7 @@ import {
   BufferGeometry,Float32BufferAttribute,SkinnedMesh,Uint16BufferAttribute,Uint8BufferAttribute,
   Vector3,type Material,type Skeleton,type Matrix4
 } from 'three'
+import {postalCoat} from './postalCoat'
 
 /** One indexed skin per adult, in the bind space of cast.glb. Collars,
  * buckles, hair, straps and tools follow the same joints as the body.
@@ -39,7 +40,7 @@ type Sample=(u:number,v:number)=>[V,number]
 const D=[-1,1]
 const shoulder=(side:number)=>side<0?'upperR':'upperL'
 
-class Pattern{
+export class Pattern{
   readonly positions:number[]=[]
   readonly layer:number[]=[]
   readonly uv:number[]=[]
@@ -60,22 +61,28 @@ class Pattern{
       this.positions.push(x,y,z)
       this.layer.push(material,max(0,min(255,Math.round(value*127))))
       this.uv.push(u,v)
-      this.digits.push(material===hair?-2:0,0)
+      this.digits.push(material===hair?-2:0,bone==='mail'?2:bone==='knit'?3:0)
       let a=this.joints[bone],b=0,k=0
-      if(bone===torso||bone==='skirt'){
+      if(bone==='knit'){
+        a=this.joints.ribcage
+        b=this.joints.cervical
+        k=v*v*(3-2*v)*.88
+      }
+      if(bone===torso||bone==='skirt'||bone==='mail'){
         a=this.joints.pelvis
         b=this.joints.ribcage
         k=clip((y-1.009)/.226)
-        if(bone==='skirt'&&y<.943){
+        if((bone==='skirt'||bone==='mail')&&y<.943){
           // Spread the hem across both moving thighs. Keep the centre
           // pleat on the pelvis so a stride never swaps the side weights.
           b=this.joints[x<0?'thighR':'thighL']
           k=.95*clip((.943-y)/.254)*clip(abs(x)/.074)
         }
         if(y>1.34){
+          const arm=bone==='mail'?clip((y-1.34)/.056):1
           a=this.joints.ribcage
           b=this.joints[x<0?'clavicleR':'clavicleL']
-          k=clip((abs(x)-.055)/.124)
+          k=arm*clip((abs(x)-.055)/.124)
         }
       }
       if(a===undefined)throw Error('Giunto mancante '+bone)
@@ -630,7 +637,7 @@ function collar(g:Pattern,id:number){
     g.path([[-.009,1.29,-.163,.003],[.009,1.296,-.163,.003]],rubber,rib)
   }
 }
-export function longCoat(id:number){return [0,3,5,6,7,8,9,13,14].includes(id)}
+export function longCoat(id:number){return [0,3,5,6,7,8,9,13,14,15].includes(id)}
 function outer(g:Pattern,id:number){
   const length=[.237,.035,.118,.292,.081,.104,.083,.301,.265,.103,.023,.099,.063,.17,.025][id]
   const cut=id===0||id===6||id===7||id===13
@@ -785,10 +792,10 @@ export function tailored(id:number,rig:Skeleton,mat:Material,bind:Matrix4){
     const lip=(a:number)=>1.755-.021*sin(a)-.056*(1-cos(a))
     pattern.grid(52,13,wool,head,(u,v)=>{
       const a=u*TAU
-      const taper=1-Math.pow(v,6)
+      const taper=Math.sqrt(1-Math.pow(v,4))
       const dent=.009*bell((v-.67)/.33)*cos(3*a-.16)
       const k=taper*(1+dent*7+.052*sin(PI*v)+.012*sin(12*a+2*v))
-      return [[k*.107*sin(a)-.014*v,lerp(lip(a),1.845-.012*sin(a)*(1-v),v),.007+.131*k*cos(a)-.024*v],.64+.196*v+.072*cos(11*a+v*3)]
+      return [[k*.107*sin(a)-.014*v,lerp(lip(a),1.832-.012*sin(a)*(1-v),v),.007+.131*k*cos(a)-.024*v],.64+.196*v+.072*cos(11*a+v*3)]
     })
     for(const seam of [0,1,2]){
       pattern.grid(56,5,seam===1?hide:wool,head,(u,v)=>{
@@ -805,22 +812,7 @@ export function tailored(id:number,rig:Skeleton,mat:Material,bind:Matrix4){
     pattern.oval([0,1.617,-.095],[.068,.064,.043],hair,head,.74,22,10)
     pattern.oval([0,1.766,.15],[.016,.011,.003],silver,head,.72,18,8)
     pattern.ring([0,1.766,.154],.015,.01,.0018,metal,head)
-    // A knitted cowl bridges the changing neckline, with a bias fold
-    // and a rolled top edge following the cervical joint.
-    pattern.grid(52,16,wool,'cervical',(u,v)=>{
-      const a=u*TAU
-      const fold=sin(21*v+2*sin(a)+.46*cos(4*a+v))+.26*sin(11*a+v)
-      const rad=.057+.092*(1-v)**2+.005*fold+.01*sin(PI*v)
-      return [[sin(a)*rad,1.39+.157*v-.018*Math.max(0,cos(a))+.005*sin(4*a+v),.005+cos(a)*(rad+.012)],.34+.1*fold+.05*v]
-    })
-    collar(pattern,1)
-    outer(pattern,13)
-    for(const d of D){
-      pattern.path([[d*.077,1.469,.113,.012],[d*.097,1.421,.159,.014],[d*.061,1.294,.169,.009]],wool,rib)
-      for(let j=0;j<4;j++)pattern.oval([d*.046,1.266-j*.097,.166],[.012,.013,.008],metal,torso,1.21)
-    }
-    pattern.path([[-.118,1.461,.074,.018],[-.103,1.405,.15,.023],[-.05,1.289,.18,.025],
-      [.057,1.118,.17,.025],[.166,.998,.078,.024],[.184,.901,0,.015]],hide,torso)
+    postalCoat(pattern)
     return pattern.fit(mat,bind,id)
   }
   coiffure(pattern,id)

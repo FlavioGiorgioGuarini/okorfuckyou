@@ -42,7 +42,7 @@ export function witnessWindow(s:WorldState){
   const id=people[i].id
   // Leave the sound and suture on their exact clocks. Let the audience see
   // the resisting movement before the first pulse, including both clamps.
-  const start=dead?(id==='V022'?-.47:id==='V050'?-.36:id==='V057'?-.32:id==='V001'?-.162:-.128):.514
+  const start=dead?(id==='V092'?-.34:id==='V022'?-.47:id==='V050'?-.36:id==='V057'?-.32:id==='V001'?-.162:-.128):.514
   const end=Math.min(bearings[people[i].wardId][5],(dead?2.055:2.41)-reactionTiming(i,dead))
   if(u<start||u>end)return
   return {dead,t:smooth((u-start)/(end-start))}
@@ -80,6 +80,16 @@ export function witnessLens(s:WorldState,camera:PerspectiveCamera,actor?:Player)
   p[0]*=lens;p[5]*=lens
   p[8]=-seat*d*Math.min(1,camera.aspect*.72)
   p[9]=chest?-.323-.069*Math.sin(Math.PI*t):angle===2?-.077+.093*t:-.195+(dead?.19:-.045)*t
+  if(person.id==='V092'&&dead){
+    // Leave room for the wax to break before easing in to the last look.
+    const u=(s.shotAge??3.5*s.progress)-reactionTiming(s.stage,true)
+    const close=smooth((u-.15)/.41)
+    const rise=smooth((u-.51)/.61)
+    const magnification=.95+.192*close-.257*rise
+    p[0]*=magnification
+    p[5]*=magnification
+    p[9]+=.072*close-.106*rise
+  }
   if(person.id==='V085'&&dead){
     // Widen from the face to include the first bounce of the mask.
     const follow=smooth(((s.shotAge??3.5*s.progress)-reactionTiming(s.stage,true)-.31)/.5)
