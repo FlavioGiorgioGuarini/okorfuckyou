@@ -362,8 +362,12 @@ export function testHands(realtime){
      if(gesture==='no')points[4]=p(-.04,.60)
      return {gesture,side,points}
    }
+   const RealWorker=window.Worker
    window.Worker=class {
-     constructor(){window.workers++}
+     constructor(url,options){
+       if(options?.name==='prelievo')return new RealWorker(url,options)
+       window.workers++
+     }
      postMessage({base,frame,time,epoch}) {
        if(frame){
          counts.posted++

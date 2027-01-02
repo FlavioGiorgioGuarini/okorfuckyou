@@ -18,6 +18,15 @@ html{background:#070707;color:#f3f3ef}
 .runningFoot{bottom:5vh;color:#c5c4bf;letter-spacing:.014em}
 .vialrig{position:absolute;inset:0;display:grid;place-items:start center;pointer-events:none}
 .vialrig svg{display:block;height:100%;position:absolute;top:0;width:100%;filter:drop-shadow(9px 5px 9px #0007)}
+.vialrig canvas{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none}
+.vialrig:before{content:'';position:absolute;left:50%;top:89%;width:35vh;height:4vh;transform:translateX(-50%);background:radial-gradient(closest-side,#000b,transparent)}
+@media(prefers-reduced-motion:no-preference){
+  #level,#piston{transition:transform 115ms ease-out}
+  .vialrig svg{animation:breath 2s ease-in-out infinite alternate}
+  @keyframes breath{from{transform:translateY(-.33vh)}to{transform:translateY(.33vh)}}
+  #cannula{transform-origin:180px 334px;animation:dial 3.4s ease-in-out infinite alternate}
+  @keyframes dial{from{transform:rotate(-9deg)}to{transform:rotate(-11deg)}}
+}
 .imprint,.record{position:absolute;top:50%;transform:translateY(-50%)}
 .imprint{left:5.7vw;width:31vw;text-align:center;font:400 5.41vw/1.1 Anton,Impact,'Arial Narrow',sans-serif;white-space:nowrap;letter-spacing:-.03em}
 .imprint svg{display:block;width:87%;margin:0 auto 1.38vw;filter:drop-shadow(0 3px 4px #000)}
@@ -29,13 +38,10 @@ html{background:#070707;color:#f3f3ef}
 #instruction{font-size:.92em;line-height:1.42;color:#b5b4b1;margin:0}
 #retry,#expand{font:inherit;background:#f3f3ef;color:#111;border:1px solid #000;padding:.67em .87em;cursor:pointer;min-height:44px}
 #expand{position:fixed;z-index:8;top:max(10vh,38px);right:max(4vw,16px)}
-#admission[data-camera=on] #measure{display:none}
-#admission[data-camera=on] #procedure{font:400 min(3.9vw,7.4vh)/1.1 Anton,Impact,sans-serif;letter-spacing:-.01em}
 @media (max-aspect-ratio:1/1){
   .imprint{top:29%;left:3%;width:29vw;font-size:4.83vw}.imprint svg{width:98%}.runningFoot span+span{display:none}.record{left:7%;right:7%;top:auto;bottom:10vh;transform:none;align-items:center;text-align:center}
   .vialrig{bottom:28%}.runningFoot{justify-content:center;text-align:center}
   .runningHead{font-size:.79em;letter-spacing:.09em}#measure{font-size:10vh}
-  #admission[data-camera=on] #procedure{font-size:6.8vw}
 }
 @media(max-height:400px) and (orientation:landscape){
  .runningHead,.runningFoot{font-size:8px}.record{left:64%;gap:.54em}

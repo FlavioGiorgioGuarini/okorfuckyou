@@ -141,13 +141,17 @@ export class Sound {
   /** Decode into the same pools used by read() and prime(). This context
    * has no hardware output and never starts rendering. A serial decode keeps
    * only one disposable copy of a compressed file alive at a time. */
-  prepare():Promise<void>{
-    return this.prepared??=this.decodeEntry().catch(error=>{
+  prepare(progress?:(value:number)=>void):Promise<void>{
+    return this.prepared??=this.decodeEntry(progress).catch(error=>{
       this.prepared=undefined
       throw error
     })
   }
-  private async decodeEntry(){
+  private async decodeEntry(progress?:(value:number)=>void){
+    const voices=['needle','thread','jaw','airA','airB','airC','airD',
+      ...recordings.filter(name=>name.startsWith('object'))]
+    let ready=0
+    const step=()=>progress?.(++ready/(voices.length+3))
     const decoder=new OfflineAudioContext(1,1,44100)
     const revision=this.revision
     const decode=async(track:number,version:1|3)=>{
@@ -171,11 +175,12 @@ export class Sound {
     }
     for(const track of [0,1]){
       if(!this.buffers.has(track))this.buffers.set(track,Promise.resolve(await decode(track,1)))
+      step()
     }
     // A replay's prologue may call back any previous victim, including 14.
-    for(const name of ['needle','thread','jaw','airA','airB','airC','airD',
-      ...recordings.filter(name=>name.startsWith('object'))]){
+    for(const name of voices){
       if(!this.recorded.has(name))this.recorded.set(name,await decode(recordId(name),3))
+      step()
     }
     this.foleyBuffer(decoder,'confirm',0)
   }

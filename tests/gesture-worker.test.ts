@@ -43,9 +43,12 @@ for (const failure of ['init','warm','live'] as const) {
     await import('../src/vision.worker.ts?failure='+failure)
     const send=(data:object)=>scope.onmessage({data})
     await send({base,preferGpu:true})
-    assert.equal(replies.length,1)
-    assert.equal(replies[0].ready,true)
-    assert.equal(replies[0].delegate,failure==='live'?'GPU':'CPU')
+    // The stub supplies no files. Each constructed candidate reports the
+    // warm-up milestone. Only a successful warm-up may claim readiness.
+    assert.deepEqual(replies.slice(0,-1),failure==='warm'
+      ?[{preparation:.8},{preparation:.8}]:[{preparation:.8}])
+    assert.equal(replies.at(-1)?.ready,true)
+    assert.equal(replies.at(-1)?.delegate,failure==='live'?'GPU':'CPU')
     if(failure==='live'){
       const frame={width:320,height:240,close:()=>calls.push('failed frame closed')}
       await send({frame,time:41,epoch:1})

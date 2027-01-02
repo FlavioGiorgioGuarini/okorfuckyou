@@ -60,7 +60,7 @@ export class Tracker {
 
   /** Load the local WASM and construct the actual model. No stream or
    * permission request until start(), and no camera frames in this worker. */
-  async prepare(): Promise<void> {
+  async prepare(progress?:(value:number)=>void): Promise<void> {
     if (this.worker) return
     if (this.warm) { await this.warm.ready; return }
     if (!globalThis.Worker || !globalThis.createImageBitmap || !globalThis.OffscreenCanvas) throw new Error(unavailable)
@@ -81,6 +81,7 @@ export class Tracker {
     worker.onmessage = ({ data }) => {
       if (this.warm?.worker !== worker) return
       if (data.failed) return discard()
+      if (typeof data.preparation==='number'&&!loaded)progress?.(data.preparation)
       if (!data.ready || loaded) return
       loaded = true
       clearTimeout(deadline)

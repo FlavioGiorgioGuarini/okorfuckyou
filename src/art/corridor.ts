@@ -342,6 +342,11 @@ export class Corridor extends Group {
     this.opposite.rotation.y=Math.PI
     this.add(this.row,this.ash,this.light,this.machinery,this.trestles,this.opposite,this.wards)
   }
+  // Only the two animated uniforms change while the rails are stationary.
+  breathe(time:number){
+    this.ash.material.uniforms.time.value=time
+    this.light.material.uniforms.time.value=time
+  }
   draw(s:WorldState,height:number,cut?:Shot) {
     const k= Math.min(13,Math.max(0,s.stage))
     if (k!==this.stage) {

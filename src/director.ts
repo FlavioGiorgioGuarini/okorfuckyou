@@ -1,5 +1,5 @@
 import {people,resolve,type Verdict,type Win} from './story'
-import {MAX_GAP,validLandmarks,type Hand} from './gesture'
+import {MAX_GAP,handPattern,uncertainIdentity,validLandmarks,type Hand} from './gesture'
 
 // Lens, dolly, roll, height, key-light angle and tempo are independent for each shot.
 export const reels=[
@@ -130,16 +130,21 @@ export class CutSkip{
   private started=-Infinity
   private armed=false
   private signing=false
+  private identity=''
   reset(){
     this.last=this.started=-Infinity
     this.armed=this.signing=false
+    this.identity=''
   }
   feed(hands:Hand[],now:number){
     if(!Number.isFinite(now)||now<=this.last||now-this.last>MAX_GAP)this.reset()
-    if(!Number.isFinite(now)||hands.length!==2||hands.some(h=>!validLandmarks(h.points,h.aspect))||hands[0].side===hands[1].side){
+    if(!Number.isFinite(now)||hands.length!==2||uncertainIdentity(hands)||hands.some(h=>!validLandmarks(h.points,h.aspect))||hands[0].side===hands[1].side){
       this.reset()
       return 0
     }
+    const identity=handPattern(hands)
+    if(this.identity!==identity)this.reset()
+    this.identity=identity
     this.last=now
     const open=hands.every(h=>h.gesture==='open')
     if(open){

@@ -12,6 +12,7 @@ import type {Win} from './story'
 import { Corridor } from './art/corridor'
 import { Gloves } from './art/gloves'
 import { clamp, grainTexture, smooth } from './art/ink'
+import {LobbyFraming} from './art/framing'
 import { Mask } from './art/mask'
 import {attackLens} from './art/attackLens'
 import { Chains } from './art/chains'
@@ -66,6 +67,7 @@ export class World {
   private cinema=false
   private automatic=false
   private idleKey=''
+  private readonly framing=new LobbyFraming()
   readonly supportsCinema:boolean
   private width = 0
   private height = 0
@@ -173,24 +175,27 @@ export class World {
   }
 
   render(s:WorldState,warm=false) {
-    // A held shot is still a live 3D scene. Reuse its transforms while
-    // tracking, and let the compositor keep the last frame when hands leave.
-    const fixed=s.phase==='entry'||s.phase==='calibration'||s.phase==='menu'
-    if(fixed)s={...s,time:0,shotAge:7,kick:0,bass:0,high:0,beat:0,reduced:true}
+    // Keep the lens on its settled mark. Breathing, eyelids and jaw use
+    // the continuous game clock, independent of detections and tempo.
+    const lobby=s.phase==='entry'||s.phase==='calibration'||s.phase==='menu'
+    const fixed=lobby&&s.reduced
+    if(lobby)s={...s,time:fixed?0:s.time,shotAge:7,kick:0,bass:0,high:0,beat:0}
     const scale=clamp(s.quality,.5,1)
     if(Math.abs(scale-this.scale)>.009) {
       this.scale=scale
       this.resize()
     }
-    const key=fixed?s.phase+'/'+s.quality+'/'+s.deaths:''
-    if(key&&this.idleKey===key&&!warm){
+    const key=lobby?s.phase+'/'+s.quality+'/'+s.deaths+'/'+fixed:''
+    const held=lobby&&this.idleKey===key&&!warm
+    if(held&&fixed){
       if(!s.hands.length&&!this.gloves.visible)return false
       this.gloves.draw(s,this.camera.aspect)
       this.present(false)
       return true
     }
     this.idleKey=key
-    const calm=s.reduced?.12:1
+    const opening=s.phase==='intro'?smooth((s.shotAge??s.progress*14)/.72):1
+    const calm=lobby?0:opening*(s.reduced?.12:1)
     const running=s.phase==='play'||s.phase==='result'
     const step=s.time*(running?10.7:1.55)
     const cam=this.camera
@@ -201,9 +206,9 @@ export class World {
     cam.rotation.z=running?0:.008*Math.sin(step*.5)*calm
     const zoom=s.phase==='intro'?Math.sin(Math.PI*s.progress):0
     const final=s.phase==='ending'?smooth(s.progress):s.phase==='replay'?1:0
-    const poster=s.phase==='entry' && cam.aspect>=1.22
-    cam.projectionMatrix.elements[8]=poster ? -.35 : 0
-    cam.projectionMatrix.elements[9]=poster ? -.08 : -.334+zoom*.284+final*.114
+    const poster=this.framing.advance(s,cam.aspect>=1.22)
+    cam.projectionMatrix.elements[8]=-.35*poster
+    cam.projectionMatrix.elements[9]=-.334+.254*poster+zoom*.284+final*.114
     if(zoom>0){cam.projectionMatrix.elements[0]*=1+.253*zoom;cam.projectionMatrix.elements[5]*=1+.253*zoom}
     const lens=move(s)
     cam.projectionMatrix.elements[0]*=1+lens.focal
@@ -238,9 +243,12 @@ export class World {
       this.mask.scale.multiplyScalar(1-shrink)
     }
     const strike=s.strike??attackAt(s)
-    this.tunnel.draw(s,this.target.height,cut)
+    // No travel or fake wheel motion in the lobby. Reuse only the static
+    // corridor and still solve all four chain endpoints against the skull.
+    if(!held)this.tunnel.draw(lobby?{...s,dt:0}:s,this.target.height,cut)
+    if(lobby)this.tunnel.breathe(s.time)
     this.assemblies.draw(s)
-    this.chains.update(this.mask,this.mask.anchors,strike,s.reduced?0:s.time,s,this.tunnel.rail)
+    this.chains.update(this.mask,this.mask.anchors,strike,lobby||s.reduced?0:s.time,s,this.tunnel.rail)
     this.bead.draw(s,this.chains)
     this.mask.mouthView(s,cam)
     if(cut?.reverse)this.mask.visible=false
@@ -269,7 +277,7 @@ export class World {
     u.iris.value=lens.iris
     u.focus.value=lens.focus
     this.prologue.draw(s,cam.aspect,u.center.value.x)
-    this.uniforms.time.value=s.reduced?0:s.time
+    this.uniforms.time.value=lobby||s.reduced?0:s.time
     this.uniforms.kick.value=s.kick*calm
     this.uniforms.bass.value=s.bass*calm
     this.uniforms.high.value=s.high*calm
@@ -341,7 +349,7 @@ export class World {
     renderer.render(this.post,this.quad)
   }
 
-  async preparePrograms(){
+  async preparePrograms(progress?:(value:number)=>void){
     // Three traverses invisible descendants too. Compile against the same
     // lighting and render target as the subsequent real passes.
     const r=this.renderer
@@ -349,10 +357,12 @@ export class World {
     try{
       r.setRenderTarget(this.target)
       await r.compileAsync(this.scene,this.camera)
-      await r.compileAsync(this.glass,this.close)
-      await r.compileAsync(this.foreground,this.near)
+      progress?.(.55)
+      await Promise.all([r.compileAsync(this.glass,this.close),r.compileAsync(this.foreground,this.near)])
+      progress?.(.85)
       r.setRenderTarget(null)
       await r.compileAsync(this.post,this.quad)
+      progress?.(1)
     }finally{r.setRenderTarget(previous)}
   }
 

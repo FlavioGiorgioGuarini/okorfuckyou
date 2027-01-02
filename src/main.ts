@@ -5,7 +5,7 @@ import './style.css'
 import {World,type WorldState} from './world'
 import {Gate,Tracker,type Hand,type Startup} from './tracking'
 import {Sound,preloadAudio} from './audio'
-import {complete,interrupted,cameraStep} from './admission'
+import {complete,interrupted,finishAdmission} from './admission'
 import {FramePacer} from './pacing'
 import {Sequence, plan, type EventFrame} from './events'
 import {recallFrame,recallTime} from './sound/recall'
@@ -90,13 +90,13 @@ const waiting:Record<Startup,string>={
 let startup:Startup|undefined
 const tracker=new Tracker(frame,failed,step=>{
   startup=step
-  cameraStep(step)
   if(step==='stream')void expandAfterPermission()
   if(!paused&&phase==='calibration')meter(0,waiting[step])
 },diagnostic?.sample)
 calm.checked=matchMedia('(prefers-reduced-motion: reduce)').matches
 const levels=['master','music','effects'].map(id=>el(id) as HTMLInputElement)
 function mix(){
+  document.body.classList.toggle('reduced',calm.checked)
   const [master,score,foley]=levels.map(el=>el.valueAsNumber*.01)
   sound.mix(master,score,foley,calm.checked)
 }
@@ -143,7 +143,6 @@ function change(next:WorldState['phase'],restore=false){
   display.release()
   inputSince=performance.now()
   if(next==='entry')entryStart=7
-  if(next!=='calibration')cameraStep()
   if(next!=='calibration'&&next!=='menu')expand.hidden=true
   phase=next;age=restore?resumeAge:next==='entry'?entryStart:0
   rawAge=restore?resumeRaw:age
@@ -159,6 +158,7 @@ function change(next:WorldState['phase'],restore=false){
   skipLabel.style.setProperty('--held','0')
   if(phase==='intro'&&!restore)stitches=0
   document.body.dataset.phase=phase
+  document.body.classList.toggle('reduced',calm.checked)
   el('door').hidden=phase!=='entry'
   el('mixer').hidden=phase!=='entry'
   if(phase!=='entry')(el('mixer') as HTMLDetailsElement).open=false
@@ -574,26 +574,25 @@ async function boot(){
     const automatic=world.supportsCinema&&!mobile
     world.film(automatic,true,automatic)
     sync()
-    await Promise.all([withDeadline(fonts,60000),world.ready,tracker.prepare().then(()=>complete('vision')),
-      preloadAudio((n,total)=>complete('audio',n/total)).then(()=>sound.prepare()).then(()=>complete('decode'))])
+    const shaders=world.ready.then(async()=>{
+      await paint()
+      await withDeadline(world.preparePrograms(v=>complete('draw',v*.6)),60000)
+    })
+    await Promise.all([withDeadline(fonts,60000),shaders,tracker.prepare(v=>complete('vision',v)).then(()=>complete('vision')),
+      preloadAudio((n,total)=>complete('audio',n/total)).then(()=>sound.prepare(v=>complete('decode',v))).then(()=>complete('decode'))])
     // No camera permission or unpainted menu between the final asset
     // and the warm-up. Prepare the real programs, including submerged actors.
-    await paint()
-    await withDeadline(world.preparePrograms(),60000)
-    complete('draw',.5)
     await paint()
     lastDraw={...data,...sound.levels(),stage,phase:'entry',progress:0,hands:[],time:0,dt:0,quality,reduced:true,shotAge:7}
     world.render(lastDraw,true)
     complete('draw')
     await withDeadline(world.finishFrame(),30000)
     if(!paused)void sound.unlock().catch(()=>{})
-    complete('ready')
-    diagnostic?.loaded()
-    await paint()
-    await paint()
-    cameraStep()
-    enter.disabled=false
     enter.firstElementChild!.textContent='ENTRA'
+    enter.disabled=false
+    complete('ready')
+    finishAdmission()
+    diagnostic?.loaded()
     rawAge=age=entryStart
     if(!paused)sound.entry(false)
     requestAnimationFrame(tick)

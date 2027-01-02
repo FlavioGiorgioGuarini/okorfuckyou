@@ -89,6 +89,17 @@ export function recognize(points: Point[], aspect = 1): Hand['gesture'] {
   return 'none'
 }
 
+// A screen slot is not a hand ID. Bind a hold to both fields, sorting by
+// slot so changes to the detector's array order cannot interrupt it.
+// Synthetic providers without handedness keep the original screen rule.
+export function handPattern(hands:Hand[]){
+  return hands.map(h=>h.side+':'+(h.anatomy??'?')).sort().join(',')+'@'+(hands[0]?.aspect??1)
+}
+export function uncertainIdentity(hands:Hand[]){
+  return hands.some(h=>h.confidence!==undefined&&!h.anatomy)
+    || (hands.length===2&&hands[0].anatomy!==undefined&&hands[0].anatomy===hands[1].anatomy)
+}
+
 type Response = { progress: number, choice?: Choice, hint: string }
 const idle = (hint: string): Response => ({ progress: 0, hint })
 export const MAX_GAP = 180
@@ -99,7 +110,7 @@ export class Gate {
   private began = 0
   private key = ''
   private locked = false
-  private need = new Set<Hand['side']>()
+  private need = new Map<Hand['side'],Hand['anatomy']>()
   private palm = 0
   private lostAt?: number
 
@@ -114,8 +125,8 @@ export class Gate {
   resetAfterSkip() {
     // Both hands signed the skip, even if a single hand entered the cutscene.
     this.reset(true)
-    this.need.add('left')
-    this.need.add('right')
+    this.need.set('left',undefined)
+    this.need.set('right',undefined)
   }
 
   private hold(key: string, time: number, ms: number) {
@@ -129,7 +140,7 @@ export class Gate {
   }
 
   calibrate(hands: Hand[], time: number) {
-    const ok = hands.length === 2 && hands[0].side !== hands[1].side &&
+    const ok = hands.length === 2 && !uncertainIdentity(hands) && hands[0].side !== hands[1].side &&
       hands.every(h => h.gesture === 'open' && usable(h)) && hands[0].aspect === hands[1].aspect &&
       Math.abs(hands[0].points[9].x - hands[1].points[9].x) > .17
     if (!ok) {
@@ -138,7 +149,7 @@ export class Gate {
       return { progress: 0, ready: false, hint: hands.length
         ? 'Mostra entrambi i palmi aperti e separati' : 'Mostra i palmi in buona luce' }
     }
-    const progress = this.hold('calibration'+hands[0].aspect, time, 650)
+    const progress = this.hold('calibration'+handPattern(hands), time, 650)
     const size = (palmSize(hands[0]) + palmSize(hands[1])) / 2
     this.palm = this.palm && progress ? .8*this.palm + .2*size : size
     return { progress, ready: progress >= 1, hint: 'Tieni i palmi fermi' }
@@ -158,11 +169,14 @@ export class Gate {
     if (hands.length === 2 && (hands[0].side === hands[1].side || hands[0].aspect !== hands[1].aspect ||
         Math.abs(hands[0].points[9].x - hands[1].points[9].x) < .1)) return invalid('Separa le mani')
     if (this.palm && hands.some(h => palmSize(h) < this.palm*.41)) return invalid('Avvicina le mani')
-    const signature = hands.map(h => h.side+h.gesture).sort().join() + '@' + (hands[0].aspect ?? 1)
+    if(uncertainIdentity(hands))return invalid('Mostra bene le dita e separa le mani')
+    const signature = handPattern(hands)+hands.map(h => h.side+h.gesture).sort().join()
     if (this.locked) {
       const released = hands.every(h => h.gesture === 'open') &&
-        [...this.need].every(s => hands.some(h => h.side === s))
+        // A known signing hand can reopen on either side after crossing.
+        [...this.need].every(([side,id]) => hands.some(h => id ? h.anatomy===id : h.side===side))
       const cue = this.need.size===2 ? 'Riapri entrambi i palmi'
+        : this.need.get('left') || this.need.get('right') ? 'Riapri la mano che ha scelto'
         : this.need.has('left') ? 'Riapri il palmo a sinistra'
         : this.need.has('right') ? 'Riapri il palmo a destra' : 'Riapri il palmo'
       if (!released) return invalid(cue)
@@ -178,7 +192,8 @@ export class Gate {
     const choice = votes[0].gesture as Choice
     const progress = this.hold(String(pair)+signature,time,pair ? 700 : 450)
     // Even an interrupted hold must be released by the signing hand.
-    this.need = new Set(votes.map(h => h.side))
+    this.need.clear()
+    for(const hand of votes)this.need.set(hand.side,hand.anatomy)
     if (progress === 1) {
       this.reset(true)
       return { progress, choice, hint: choice === 'yes' ? 'Sì' : 'No' }

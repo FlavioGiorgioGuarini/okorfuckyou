@@ -32,11 +32,18 @@ async function init(base: string, preferGpu: boolean) {
   // MediaPipe includes a metrics transport. No uploads, telemetry, redirects or CDN.
   const allowed = new Set([files.wasmBinaryPath, files.wasmLoaderPath, modelAssetPath])
   const localFetch = globalThis.fetch.bind(globalThis)
+  // Count each verified resource once, even if a delegate needs a retry.
+  const verified=new Set<string>()
+  let preparing=true
   globalThis.fetch = async (input, init) => {
     const req = new Request(input, init)
     if (!allowed.has(req.url) || req.method !== 'GET') throw new Error('Solo risorse locali')
     const type=req.url===modelAssetPath?'application/octet-stream':req.url===files.wasmBinaryPath?'application/wasm':'text/javascript'
     const bytes=await assetBytes(req.url,req.signal,localFetch)
+    if(preparing&&!verified.has(req.url)){
+      verified.add(req.url)
+      self.postMessage({preparation:verified.size/5})
+    }
     return new Response(bytes,{headers:{'Content-Type':type}})
   }
   const build = async (target: Delegate) => {
@@ -48,8 +55,10 @@ async function init(base: string, preferGpu: boolean) {
       minHandDetectionConfidence: 0.58,
       minHandPresenceConfidence: 0.6,
     })
+    if(preparing)self.postMessage({preparation:.8})
     try { warm(candidate) }
     catch (error) { release(candidate); throw error }
+    preparing=false
     model = candidate
     delegate = target
   }

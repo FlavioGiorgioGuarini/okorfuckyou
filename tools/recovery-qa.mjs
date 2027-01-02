@@ -17,6 +17,9 @@ const quick=Boolean(edge)||process.argv.includes('--solo-assalto')
 const dir=resolve('test-results/140/'+(edge?'recovery-s3-'+edge:quick?'recovery-assalto':'recovery'))
 const port=4629,base='http://127.0.0.1:'+port+'/okorfuckyou/'
 const viewport={width:704,height:396}
+// Boot now waits for all assets, their integrity checks, decode and shader
+// warm-up. Keep the much shorter interaction deadlines once ENTRA is ready.
+const bootTimeout=150000
 const people=JSON.parse(await readFile('src/people.json','utf8'))
 const report={begin:new Date().toISOString(),base,viewport,quick,preset:'Leggera',targetFPS:30,
   edge,
@@ -24,7 +27,11 @@ const report={begin:new Date().toISOString(),base,viewport,quick,preset:'Leggera
   simulation:'Synthetic canvas video + testHands(true). No physical device or ML model. Permission timeout shortened to 700 ms on the first attempt only.',
   tests:[],errors:[]}
 
-function syntheticPermission(){
+function syntheticPermission(originalTimer){
+  // testHands shortens a 45s watchdog. Asset downloads now use that same
+  // duration, so only shorten the very first camera prompt in calibration.
+  window.setTimeout=(fn,n,...args)=>originalTimer(fn,
+    n===45000&&!window.tracks.length&&document.body?.dataset.phase==='calibration'?700:n,...args)
   const capture=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
   window.permits=[]
   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async config=>{
@@ -221,6 +228,9 @@ const snap=page=>page.evaluate(()=>({
   notice:document.querySelector('#error').textContent,action:document.querySelector('#enter').textContent.trim(),
   blocked:document.querySelector('#enter').disabled,counter:document.querySelector('#counter').textContent,
   hint:document.querySelector('#hint').textContent,workers:window.workers,tracks:window.tracks.map(t=>t.readyState),
+  loading:!document.querySelector('#admission').hidden,retry:!document.querySelector('#retry').hidden,
+  procedure:document.querySelector('#procedure').textContent,instruction:document.querySelector('#instruction').textContent,
+  progress:Number(document.querySelector('#measure').getAttribute('aria-valuenow')),
   state:window.testClock?.state,audio:window.testClock?.currentTime,
   dimensions:[document.querySelector('#world').width,document.querySelector('#world').height],
   frames:window.recovery?.frames,permits:window.permits,events:window.recovery?.events,phases:window.recovery?.phases,
@@ -270,7 +280,8 @@ async function open(browser,name,blocked=false){
   const ctx=await browser.newContext({hasTouch:true,viewport,permissions:[],serviceWorkers:'block'})
   const page=await ctx.newPage()
   page.setDefaultTimeout(10500)
-  const faults=[],missing=[],glbs=[]
+  const faults=[],missing=[],glbs=[[],[],[]]
+  let attempt=0
   let releaseModels
   const gate=new Promise(res=>{releaseModels=res})
   page.on('pageerror',err=>faults.push('pageerror '+err.message.slice(0,320)))
@@ -290,23 +301,32 @@ async function open(browser,name,blocked=false){
       faults.push('Unexpected request '+new URL(url).pathname)
       return route.abort()
     }
-    if(blocked&&/\/art\/v3\/volto-\d\.glb(?:\?|$)/.test(url)){
-      glbs.push(new URL(url).pathname)
-      await gate
-      return route.fulfill({status:404,body:'Intentional model failure'})
+    const model=blocked&&url.match(/\/art\/v3\/volto-([012])\.glb(?:\?|$)/)
+    if(model){
+      const lod=Number(model[1]),deny=attempt===0||(attempt===1&&lod===2)
+      glbs[attempt].push({lod,deny})
+      if(attempt===0)await gate
+      if(deny)return route.fulfill({status:404,body:'Intentional model failure'})
     }
     return route.continue()
   })
-  await page.addInitScript({content:'('+probe.toString()+')();('+testHands.toString()+')(true);('+syntheticPermission.toString()+')()'})
+  await page.addInitScript({content:'(()=>{('+probe.toString()+')();const timer=window.setTimeout.bind(window);('+
+    testHands.toString()+')(true);('+syntheticPermission.toString()+')(timer)})()'})
   await page.goto(base,{waitUntil:'domcontentloaded'})
-  await page.locator('#enter:enabled').waitFor()
-  await page.evaluate(observeWorld)
-  if(edge)await page.evaluate(observeEdge,edge)
-  await page.waitForFunction(()=>window.recovery.frames>1)
-  await page.locator('#mixer summary').click()
-  await page.selectOption('#preset','0.5')
-  await page.locator('#mixer summary').click()
-  return {page,glbs,releaseModels,close:async()=>{
+  if(!blocked){
+    await page.locator('#enter:enabled').waitFor({timeout:bootTimeout})
+    await page.evaluate(observeWorld)
+    if(edge)await page.evaluate(observeEdge,edge)
+    await page.waitForFunction(()=>window.recovery.frames>1)
+    await page.locator('#mixer summary').click()
+    await page.selectOption('#preset','0.5')
+    await page.locator('#mixer summary').click()
+  }
+  const retry=async()=>{
+    attempt++
+    await Promise.all([page.waitForEvent('domcontentloaded'),page.click('#retry')])
+  }
+  return {page,glbs,missing,retry,releaseModels,close:async()=>{
     report[name]={faults,missing}
     await ctx.close()
     assert.deepEqual(faults,[])
@@ -326,27 +346,70 @@ async function late(page){
 
 async function missingModels(browser){
   const job=await open(browser,'models',true)
-  const {page,glbs,releaseModels}=job
+  const {page,glbs,missing,retry,releaseModels}=job
+  const admission=async()=>{
+    const state=await snap(page)
+    assert.equal(state.phase,'entry')
+    assert.deepEqual(state.permits,[])
+    assert.deepEqual(state.tracks,[])
+    assert.equal(state.memory,null)
+    assert.equal(state.action,state.blocked?'CARICAMENTO':'ENTRA')
+    assert.equal(state.loading,state.blocked)
+    assert.equal(state.progress===100,!state.blocked)
+    return state
+  }
+  const interrupted=async()=>{
+    await page.locator('#retry').waitFor({state:'visible',timeout:bootTimeout})
+    const state=await admission()
+    assert.ok(state.blocked&&state.retry)
+    assert.equal(state.procedure,'Caricamento interrotto')
+    assert.match(state.instruction,/riprova/i)
+    assert.equal(state.workers,0)
+    return state
+  }
+  const cachedModels=()=>page.evaluate(async()=>{
+    const cache=await caches.open('okorfuckyou-resources-v1')
+    return (await cache.keys()).flatMap(req=>{
+      const url=new URL(req.url),lod=url.pathname.match(/\/art\/v3\/volto-([012])\.glb$/)
+      return lod&&url.searchParams.has('revision')?[Number(lod[1])]:[]
+    }).sort()
+  })
   try{
-    await late(page)
-    await show(page,[])
-    await page.click('#enter')
-    await page.waitForFunction(()=>window.workers===1&&window.tracks[1]?.readyState==='live')
-    const before=await snap(page)
-    assert.equal(before.phase,'calibration')
+    await page.waitForFunction(()=>window.workers===1,undefined,{timeout:bootTimeout})
+    const before=await admission()
+    assert.ok(before.blocked&&!before.retry)
     releaseModels()
-    await page.getByText('NON DISPONIBILE',{exact:true}).waitFor()
-    await page.waitForFunction(()=>window.workers===0&&window.tracks.every(t=>t.readyState==='ended'))
-    const after=await snap(page)
-    assert.equal(after.phase,'entry')
-    assert.ok(after.blocked)
-    assert.match(after.notice,/Grafica 3D non disponibile/)
-    assert.equal(new Set(glbs).size,3)
-    stopped(after)
+    const after=await interrupted()
+    assert.deepEqual(glbs[0].map(r=>r.lod).sort(),[0,0,0,1,1,1,2,2,2])
+    assert.deepEqual(await cachedModels(),[])
     await page.waitForTimeout(410)
-    assert.equal((await snap(page)).frames,after.frames)
+    assert.equal((await admission()).progress,after.progress)
     await capture(page,'avvio-senza-modelli')
-    await check('Tre GLB in errore dopo ENTRA, arresto sicuro',{before,after,assets:glbs})
+    await check('Tre GLB mancanti prima di ENTRA, nessuna richiesta alla webcam',{before,after,assets:glbs[0]})
+
+    // Restore two levels. A usable high-detail face must not mask a
+    // missing low-detail model or advance the loader to 100%.
+    await retry()
+    const partial=await interrupted()
+    assert.deepEqual(glbs[1].map(r=>r.lod).sort(),[0,1,2,2,2])
+    const cached=await cachedModels()
+    assert.deepEqual(cached,[0,1])
+    assert.equal(missing.length,12)
+    assert.ok(missing.every(r=>r.status===404&&/\/art\/v3\/volto-[012]\.glb$/.test(r.asset)))
+    await capture(page,'avvio-modello-mancante')
+    await check('Un solo GLB ancora assente, due livelli verificati in cache',{partial,cached,assets:glbs[1]})
+
+    await retry()
+    await page.locator('#enter:enabled').waitFor({timeout:bootTimeout})
+    const restored=await admission()
+    assert.ok(!restored.blocked&&!restored.retry)
+    assert.equal(restored.workers,1)
+    assert.equal(restored.procedure,'Tutto pronto')
+    assert.equal(missing.length,12)
+    assert.deepEqual(glbs[2],[{lod:2,deny:false}])
+    assert.deepEqual(await cachedModels(),[0,1,2])
+    await capture(page,'avvio-ripristinato')
+    await check('Recupero selettivo del solo GLB mancante prima di ENTRA',{restored,assets:glbs[2]})
   }finally{releaseModels();await job.close()}
 }
 

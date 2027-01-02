@@ -198,3 +198,22 @@ li{padding-left:.65em}
 
 .instrument{position:fixed;left:1vw;top:10vh;z-index:5;pointer-events:none;color:white;background:#060606dc;
   padding:.8em;margin:0;font:clamp(9px,1.3vh,14px)/1.45 'IBM Plex Mono',monospace;text-transform:none;text-align:left}
+
+/* The interface recedes as the camera re-centres. No frame grabs or
+   scene swaps. The permission hint stays legible from the first frame. */
+@media(prefers-reduced-motion:no-preference){
+  body:not(.reduced)[data-phase=calibration] #grain::before{
+    content:'';position:absolute;inset:0;
+    background:linear-gradient(90deg,#030303ef 1%,#040404e0 23%,#030303a8 39%,transparent 56%);
+    animation:clearDoor .65s ease-out both}
+  body:not(.reduced)[data-phase=calibration] #scene{animation:raisePrompt .43s .13s ease-out backwards}
+  body:not(.reduced)[data-phase=menu] #scene>*,body:not(.reduced)[data-phase=menu] #action,
+  body:not(.reduced)[data-phase=play] #scene>*{animation:showText .24s ease-out backwards}
+  @supports (transition-behavior:allow-discrete){
+    body:not(.reduced) #door{transition:opacity .21s ease-out,display .21s allow-discrete}
+    body:not(.reduced) #door[hidden]{opacity:0;pointer-events:none}
+  }
+}
+@keyframes clearDoor{to{opacity:0}}
+@keyframes raisePrompt{from{opacity:0;transform:translate(-50%,.45em)}}
+@keyframes showText{from{opacity:0}}

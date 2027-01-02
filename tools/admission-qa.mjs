@@ -47,6 +47,7 @@ try{
     await page.waitForFunction(()=>!document.querySelector('#enter').disabled||!document.querySelector('#retry').hidden,null,{timeout:75000})
     const data=await page.evaluate(()=>({...window.audit,ms:Math.round(performance.now()),failed:!document.querySelector('#retry').hidden}))
     assert.equal(data.failed,false)
+    assert.equal(await page.locator('.vialrig canvas').count(),0)
     assert.equal(data.video,0)
     assert.ok(data.decode>=23)
     assert.ok(data.calls>0)
@@ -56,6 +57,13 @@ try{
   }
   await page.goto(base)
   await page.waitForFunction(()=>document.querySelector('#instruction').textContent.includes('91 / 92'),null,{timeout:60000})
+  // A slow file holds the liquid level, but must not stop the 3D scene.
+  const gauge=page.locator('.vialrig canvas[data-live]')
+  await gauge.waitFor({state:'visible',timeout:45000})
+  const frames=Number(await gauge.getAttribute('data-live'))
+  await page.waitForFunction(n=>Number(document.querySelector('.vialrig canvas')?.dataset.live)>n,
+    frames,{timeout:10000})
+  assert.equal(await page.evaluate(()=>window.audit.video),0)
   const emblem=page.locator('#admission .imprint use')
   assert.equal(await emblem.getAttribute('href'),'./mark.svg#emblem')
   assert.equal(await emblem.getAttribute('href'),await page.locator('#door .logo use').getAttribute('href'))

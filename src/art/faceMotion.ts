@@ -108,7 +108,7 @@ export function facePose(s:WorldState) {
   // Stillness changes the cadence of the involuntary corrections only.
   // Never interrupt the scored prologues, a verdict or a deliberate movement.
   const pause=(t+.41*s.stage+v)%23.71
-  const idle=(s.phase==='play'||s.phase==='menu'||s.phase==='entry'&&elapsed>7)
+  const idle=s.phase==='play'
   const quiet=idle?max(smooth((pause-3.1)/.65)*(1-smooth((pause-5.01)/.38)),
     smooth((pause-15.67)/.42)*(1-smooth((pause-18.42)/.73))):0
   const micro=(1-freeze)*(1-quiet)*calm
@@ -138,16 +138,21 @@ export function facePose(s:WorldState) {
   const strain=clamp(.4*evil+.29*grimace+.33*(r?.strain??0)+.19*warp)
   const crying=clamp(.76*act.tear+.73*(r?.tear??0)*smooth((elapsed-.46)/.34)+.08*grief+.88*release)
   const quiver=calm*(.021*sin(t*34)*grief+.04*swing+.027*sin(t*39)*release)
-  const defaultOpen=prologue?.135+.033*breath+.44*attack.bite:cutscene?.22*surgery:0
+  // Keep the resting expression through the permission sheet and let the
+  // muscles release progressively as the needle approaches.
+  const lobby=prologue?1:cutscene?1-smooth(film*14/.64):0
+  const inspect=lobby*calm*(.5+.5*sin(t*.92+.28*sin(.66*t)))**3
+  const defaultOpen=lobby*(.135+.033*breath+.44*attack.bite+.043*inspect)
+    +(1-lobby)*(cutscene?.22*surgery:0)
   const gasp=intro===7?.65*pulse(film,.04,.74,.5):intro===13?.52*pulse(film,.46,.39):0
   const jaw=clamp((.021*breath+defaultOpen+.515*evil+.092*joy+.057*s.bass*micro
     +gasp+quiver+.106*echo+.16*priorSmile+.32*eruption+(.65-.24*joy)*(r?.jaw??0))*(1-.98*act.lock)+act.jaw)*(1-.973*act.chew)
   const headPause=1-freeze
   const tremor=calm*(swing+.19*twitch+.51*warp*sin(t*21.31)*Number(!!r?.pair))
   const drop=smooth((elapsed-.11)/.34)*(r?.pitch??0)
-  const pitch=act.pitch+.137+.012*cos(t*1.67)*micro-.205*release+.164*drop+.049*tremor+.092*lean-.098*attack.bite+.043*attack.rattle
-  const yaw=act.yaw-.042+.028*sin(t*.71)*micro+.163*(r?.yaw??0)*headPause+.027*tremor+.018*side+.069*attack.drive
-  const roll=act.roll-.081+.018*sin(t*.97)*micro+.158*(r?.roll??0)+.077*twitch+.019*tremor+.063*attack.drive
+  const pitch=act.pitch+.137-.037*inspect+.012*cos(t*1.67)*micro-.205*release+.164*drop+.049*tremor+.092*lean-.098*attack.bite+.043*attack.rattle
+  const yaw=act.yaw-.042+.056*inspect+.028*sin(t*.71)*micro+.163*(r?.yaw??0)*headPause+.027*tremor+.018*side+.069*attack.drive
+  const roll=act.roll-.081+.023*inspect+.018*sin(t*.97)*micro+.158*(r?.roll??0)+.077*twitch+.019*tremor+.063*attack.drive
     +(s.deaths>0&&s.deaths<14?.227*smooth(end):0)
   // Eye leads head. Never feed an interpolated target back to the decision engine.
   const glance=(t+v*1.23)%14.79
@@ -162,7 +167,7 @@ export function facePose(s:WorldState) {
   const eyeWide=clamp(.086+.15*echo+.22*smile+.52*(r?.eyeWide??0)+.17*warp+.46*one+.67*attack.bite)
   const amount=clamp((r?.amount??0)+.43*scar)
   return {
-    t,elapsed,intro,prologue,echo,film,level,evil,grief,joy,breath,micro,memory,freeze,reveal,smile,frown,attack,
+    t,elapsed,intro,prologue,lobby,echo,film,level,evil,grief,joy,breath,micro,memory,freeze,reveal,smile,frown,attack,
     act,focus:act.focus,strain,crying,release,eruption,warp,jaw,pitch,yaw,roll,eyeX,eyeY,pupil,eyeWide,split,amount,
     tremor,twitch,attention,scar,one,grimace,surgery,
     asym:clamp((r?.asymmetry??0)+memory+twitch*.52,-1,1),
@@ -197,7 +202,7 @@ export function facialActions(s:WorldState,p:FacePose) {
     const freed=p.tissue.free[k],pain=p.tissue.pain*(p.tissue.stage<7?k?.26:1:k?1:.26)
     const drag=(p.tissue.free[1-k]-freed)*.26
     const smile=clamp(p.smile*(1+.38*shift-drag)+p.split*sign+.34*a.corners[k]*a.smile-.19*pain)
-    const frown=clamp(p.frown*(1-.28*shift)-p.split*sign+Number(p.prologue)*(.49-.059*sign)*(1-.68*p.attack.bite))
+    const frown=clamp(p.frown*(1-.28*shift)-p.split*sign+p.lobby*(.49-.059*sign)*(1-.68*p.attack.bite))
     const sorrow=clamp(p.grimace-frown*.1)
     const corner=clamp(.14*p.amount*shift+.38*p.strain+.22*smile)
     const purse=clamp((r?.purse??0)+a.purse)
@@ -209,7 +214,7 @@ export function facialActions(s:WorldState,p:FacePose) {
     add('AU06_CheekLift',.24*smile+.29*pain+.14*freed+.31*(r?.cheek??0)+.55*a.cheeks[k])
     add('AU07_Squint',attenuation*(.39*pain+.48*(r?.squint??0)+.21*frown+(.44+.15*sign)*(1-eyeShift)))
     add('AU09_NoseWrinkle',.48*(r?.sneer??0)+.19*corner)
-    add('AU10_UpperLip',(.68+.19*sign+.09*p.attack.bite)*Number(p.prologue)+.25*smile+.51*a.lift[k]+.37*(r?.lipCurl??0)+.26*(r?.teeth??0))
+    add('AU10_UpperLip',(.68+.19*sign+.09*p.attack.bite)*p.lobby+.25*smile+.51*a.lift[k]+.37*(r?.lipCurl??0)+.26*(r?.teeth??0))
     add('AU11_Nasolabial',.51*smile+.25*freed+.51*(r?.sneer??0)+.11*p.breath)
     add('AU12_Smile',.96*smile)
     add('AU13_SharpPull',.21*smile+.22*corner+.18*(r?.strain??0))
@@ -233,7 +238,7 @@ export function facialActions(s:WorldState,p:FacePose) {
   values.AU17_Chin=clamp(.31*p.frown+.21*(r?.lipCurl??0)+.46*a.chin+.19*a.lip)
   values.AU25_Part=clamp(.84*p.jaw+.11*p.smile)
   values.AU26_Drop=.92*p.jaw
-  values.AU27_Gape=clamp(.18*p.jaw+.28*p.eruption+.087*p.attack.bite*Number(p.prologue))
+  values.AU27_Gape=clamp(.18*p.jaw+.28*p.eruption+.087*p.attack.bite*p.lobby)
   values.Masseter=clamp(.59*p.strain+.18*p.breath)
   values.Rictus=.72*p.warp
   const clock=(p.t+(s.variation??0)*12)%32

@@ -1,4 +1,5 @@
 import {defineConfig} from 'vite'
+import {resolve} from 'node:path'
 import {createHash} from 'node:crypto'
 import {readdirSync,readFileSync} from 'node:fs'
 
@@ -12,6 +13,20 @@ export default defineConfig({
   // Keep isolated model inspectors independent of the dev HTML entry point.
   define:{'import.meta.env.WARD_DIGESTS':JSON.stringify(digests)},
   base: '/okorfuckyou/',
+  // Build the instrument as a second entry in the same graph so both
+  // contexts use one immutable copy of Three.js. Dev uses Vite's worker URL.
+  plugins:[{
+    name:'shared-instrument',
+    apply:'build',enforce:'pre',
+    resolveId(id){
+      if(id==='./vial.worker.ts?worker&url')return '\0instrument-url'
+    },
+    load(id){
+      if(id!=='\0instrument-url')return
+      const ref=this.emitFile({type:'chunk',id:resolve('src/vial.worker.ts'),name:'vial.worker'})
+      return 'export default import.meta.ROLLUP_FILE_URL_'+ref
+    }
+  }],
   worker: {format: 'es'},
   build: {target:'es2022',assetsInlineLimit: 0},
   server: {fs:{deny:['**/.env*','**/.git/**','**/*.local.*','**/test-results/**']}}

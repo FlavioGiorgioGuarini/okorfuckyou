@@ -78,6 +78,45 @@ test('nessun voto da timeout, fotogramma duplicato, segnale perso, mano sostitui
   assert.equal(gate.update([no2],500,false).progress,0)
 })
 
+// Mirror the actual palm geometry along with the model's label. Keep a
+// constant physical aspect ratio before cameraHands mirrors the 640×480 feed.
+function filmed(gesture:'yes'|'open',...labels:('Left'|'Right')[]) {
+  const raw=labels.map((label,i)=>pose(gesture).points.map(p=>({
+    x:(i?.42:.58)+(p.x-.26)*.65*(label==='Left'?1:-1),y:p.y*.65*4/3,z:p.z*.65,
+  })))
+  const hands=cameraHands(raw,640,480,labels.map(categoryName=>[{categoryName,score:.99}]))
+  assert.deepEqual(hands.map(h=>[h.side,h.anatomy,h.face,h.gesture]),
+    labels.map((label,i)=>[i?'right':'left',label,'palm',gesture]))
+  return hands
+}
+
+test('nello stesso lato la mano opposta non eredita i 400 ms di conferma',()=>{
+  const gate=new Gate(),first=filmed('yes','Left'),other=filmed('yes','Right')
+  until(gate,first,0,400)
+  const swapped=gate.update(other,450,false)
+  assert.equal(swapped.choice,undefined)
+  assert.equal(swapped.progress,0)
+  assert.equal(until(gate,other,500,400).choice,'yes')
+})
+
+test('il palmo opposto sullo stesso lato non sblocca il voto, quello di ritorno sì',()=>{
+  const gate=new Gate(),first=filmed('yes','Left')
+  assert.equal(until(gate,first,0,450).choice,'yes')
+  until(gate,filmed('open','Right'),500,150)
+  assert.equal(until(gate,first,700,450).choice,undefined)
+  until(gate,filmed('open','Left'),1200,150)
+  assert.equal(until(gate,first,1400,450).choice,'yes')
+})
+
+test('lo scambio di posizione fra due OK interrompe la conferma simultanea',()=>{
+  const gate=new Gate(),first=filmed('yes','Left','Right'),crossed=filmed('yes','Right','Left')
+  until(gate,first,0,650,true)
+  const swapped=gate.update(crossed,700,true)
+  assert.equal(swapped.choice,undefined)
+  assert.equal(swapped.progress,0)
+  assert.equal(until(gate,crossed,750,650,true).choice,'yes')
+})
+
 test('coppia simultanea senza credito parziale se una mano si apre o sparisce',()=>{
   for (const bad of [[],[yes],[yes,right],[yes,no2],[yes,uncertain]]) {
     const gate = new Gate()
