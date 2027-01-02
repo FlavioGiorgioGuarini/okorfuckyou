@@ -28,26 +28,47 @@ test('Dario · la piena arriva sul colpo, la schiuma ricade, il lembo rimane al 
   try{
     at(-.21)
     assert.ok(!flood.visible)
-    let peak=0,clearance=2
+    let peak=0,clearance=2,ferrule=1,bracket=1
+    const previous=new Vector3()
     for(let i=-16;i<=254;i++){
       const s=at(i/100)
       assert.ok(flood.visible&&sleeve.visible)
       const pos=sleeve.geometry.attributes.position
-      p.fromBufferAttribute(pos,7)
-      assert.ok(p.distanceTo(filterGrip(s))<.151)
+      const mount=filterGrip(s)
+      for(let j=0;j<pos.count;j++){
+        p.fromBufferAttribute(pos,j).sub(mount)
+        // The entire cotton strip, including its loose ends, clears
+        // the two steel discs and the larger end of the bracket.
+        ferrule=Math.min(ferrule,Math.hypot(p.x,p.y))
+        if(p.y>0)bracket=Math.min(bracket,Math.abs(p.x)-.032)
+        if(j<15)assert.ok(Math.abs(p.x)<1e-6&&Math.abs(p.y+.049)<1e-6&&Math.abs(p.z+.136)<.014)
+      }
       // The centre of the frayed edge follows the actual skinned cuff
       // until the pin tears out, then clears the retreating arm.
       p.fromBufferAttribute(pos,307)
       actor.body.getVertexPosition(11963,v).applyMatrix4(actor.frame.matrixWorld)
-      if(i<=10)assert.ok(p.distanceTo(v)<.003)
+      if(i<=10)assert.ok(p.distanceTo(v)<.0005)
       if(i>=19&&i<50)assert.ok(p.distanceTo(v)>.12)
+      p.sub(mount)
+      if(i>-16)assert.ok(p.distanceTo(previous)<.043)
+      previous.copy(p)
+      if(i===17)assert.ok(p.x<-.22)
+      if(i===53)assert.ok(p.x>.05)
+      if(i===170){
+        assert.ok(Math.abs(p.x)<.01&&p.y<-.34)
+        const hem=Array.from({length:15},(_,j)=>pos.getY(300+j))
+        assert.ok(Math.max(...hem)-Math.min(...hem)>.04)
+        const dye=sleeve.geometry.attributes.tint
+        assert.ok(dye.getZ(307)>.5&&dye.getZ(7)<0)
+      }
       if(i<0)assert.equal(spray.count,0)
       if(i>=50)assert.ok(!surge.visible)
       if(i>=130)assert.equal(spray.count,0)
       peak=Math.max(peak,spray.count)
       for(let j=0;j<spray.count;j++){
         p.fromArray(spray.instanceMatrix.array,16*j+12)
-        assert.ok(Number.isFinite(p.length())&&p.y>=-3.584*rail.vertical)
+        const length=v.fromArray(spray.instanceMatrix.array,16*j+4).length()
+        assert.ok(Number.isFinite(p.length())&&length>0&&p.y-length>=-3.584*rail.vertical)
       }
       if(!surge.visible||!witnessLens(s,cam,actor))continue
       cam.updateMatrixWorld(true)
@@ -60,6 +81,7 @@ test('Dario · la piena arriva sul colpo, la schiuma ricade, il lembo rimane al 
       }
     }
     assert.ok(clearance>.48)
+    assert.ok(ferrule>=.049-1e-6&&bracket>.015)
     assert.ok(peak>=130&&peak<=180)
     at(.17,true)
     assert.ok(flood.visible&&surge.visible&&!spray.visible)
@@ -75,6 +97,6 @@ test('Dario · la piena arriva sul colpo, la schiuma ricade, il lembo rimane al 
     assert.ok(!flood.visible)
     cast.draw(frame('result',2,4,1.06),undefined,cam,rail)
     assert.ok(!flood.visible)
-    t.diagnostic(JSON.stringify({peak,minSeparationNDC:clearance}))
+    t.diagnostic(JSON.stringify({peak,minSeparationNDC:clearance,ferrule,bracket}))
   }finally{cast.release()}
 })

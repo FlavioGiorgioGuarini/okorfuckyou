@@ -67,7 +67,11 @@ export async function sceneAsset(loader:import('three/addons/loaders/GLTFLoader.
   return loader.parseAsync(await assetBytes(path),path.slice(0,path.lastIndexOf('/')+1))
 }
 
-export async function textureAsset(loader:import('three').TextureLoader,path:string){
-  const url=URL.createObjectURL(new Blob([await assetBytes(path)],{type:'image/webp'}))
+export async function textureAsset(loader:import('three').TextureLoader,path:string,
+  decode?:(bytes:Blob)=>Promise<import('three').Texture|undefined>){
+  const bytes=new Blob([await assetBytes(path)],{type:'image/webp'})
+  const map=await decode?.(bytes)
+  if(map)return map
+  const url=URL.createObjectURL(bytes)
   try{return await loader.loadAsync(url)}finally{URL.revokeObjectURL(url)}
 }

@@ -14,6 +14,7 @@ import {
 } from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {catalogue,people,MOBILE} from '../story'
+import {prepareBatches,yieldTask} from '../textureWarmup'
 import type {WorldState} from '../world'
 import {reactionTiming} from '../reactions'
 import {servicePose} from './places'
@@ -306,27 +307,29 @@ const neutral=(m:MeshStandardMaterial,pulse:{value:number},bleed:{value:number})
 }
 
 export class Keepsakes extends Group{
+  readonly ready:Promise<void>
+  private closed=false
   private readonly models=new Map<Token,BufferGeometry>()
   private readonly steel=new MeshStandardMaterial({vertexColors:true,metalness:.34,roughness:.48,transparent:true})
   private readonly held=new Mesh<BufferGeometry,MeshStandardMaterial>(undefined,this.steel)
-  private readonly elia=new EliaLedger(this.steel)
-  private readonly wax=new RamiWax(this.steel)
+  private elia!:EliaLedger
+  private wax!:RamiWax
   private readonly packet=form('letter',true)
-  readonly dario=new DarioFilter()
-  readonly valerio=new ValerioWell()
-  readonly nadia=new NadiaVent()
-  readonly claudia=new ClaudiaCable()
-  readonly ernesto=new ErnestoPump()
-  readonly youssef=new YoussefTile()
-  readonly giada=new GiadaTape()
-  readonly samira=new SamiraShaft()
-  readonly guido=new GuidoBooth()
-  readonly irene=new IreneTill()
-  private readonly giulio=new GiulioShutter(this.steel)
-  private readonly marta=new MartaPortrait()
-  private readonly line=new EttoreLine()
-  private readonly lia=new LiaDrain()
-  private readonly ada=new AdaGlass()
+  dario!:DarioFilter
+  valerio!:ValerioWell
+  nadia!:NadiaVent
+  claudia!:ClaudiaCable
+  ernesto!:ErnestoPump
+  youssef!:YoussefTile
+  giada!:GiadaTape
+  samira!:SamiraShaft
+  guido!:GuidoBooth
+  irene!:IreneTill
+  private giulio!:GiulioShutter
+  private marta!:MartaPortrait
+  private line!:EttoreLine
+  private lia!:LiaDrain
+  private ada!:AdaGlass
   private readonly trolley=new Mesh(form('trolley'),this.steel)
   private readonly wheels:Mesh[]=[]
   private readonly seal=new Mesh(new CylinderGeometry(.027,.027,.014,17).rotateX(PI/2),
@@ -354,14 +357,41 @@ export class Keepsakes extends Group{
     super()
     this.name='Oggetti dei testimoni'
     this.visible=false
-    for(const person of catalogue){
+    this.ready=this.assemble()
+  }
+  // These high-detail instruments each build a distinct mechanical rig.
+  // Interleave them with GLB transfers, retaining the original draw order.
+  private async assemble(){
+    const closed=()=>this.closed
+    await yieldTask()
+    await prepareBatches<()=>void>([
+      ()=>this.elia=new EliaLedger(this.steel),
+      ()=>this.wax=new RamiWax(this.steel),
+      ()=>this.dario=new DarioFilter(),
+      ()=>this.valerio=new ValerioWell(),
+      ()=>this.nadia=new NadiaVent(),
+      ()=>this.claudia=new ClaudiaCable(),
+      ()=>this.ernesto=new ErnestoPump(),
+      ()=>this.youssef=new YoussefTile(),
+      ()=>this.giada=new GiadaTape(),
+      ()=>this.samira=new SamiraShaft(),
+      ()=>this.guido=new GuidoBooth(),
+      ()=>this.irene=new IreneTill(),
+      ()=>this.giulio=new GiulioShutter(this.steel),
+      ()=>this.marta=new MartaPortrait(),
+      ()=>this.line=new EttoreLine(),
+      ()=>this.lia=new LiaDrain(),
+      ()=>this.ada=new AdaGlass(),
+    ],build=>build(),closed)
+    await prepareBatches(catalogue,person=>{
       const key=part(person.id)[3]
       if(!this.models.has(key)){
         const shape=form(key)
         shape.computeBoundingBox()
         this.models.set(key,shape)
       }
-    }
+    },closed)
+    if(this.closed)return
     const axle=form('wheelset')
     for(const side of [-1,1])for(const front of [-1,1]){
       const wheel=new Mesh(axle,this.steel)
@@ -799,30 +829,31 @@ export class Keepsakes extends Group{
     }
   }
   dispose(){
-    this.elia.dispose()
-    this.wax.dispose()
+    this.closed=true
+    this.elia?.dispose()
+    this.wax?.dispose()
     this.packet.dispose()
     this.insert.dispose()
-    this.lia.dispose()
-    this.dario.dispose()
-    this.valerio.dispose()
-    this.nadia.dispose()
-    this.claudia.dispose()
-    this.ernesto.dispose()
-    this.youssef.dispose()
-    this.giada.dispose()
-    this.samira.dispose()
-    this.guido.dispose()
-    this.irene.dispose()
-    this.giulio.dispose()
-    this.marta.dispose()
-    this.line.dispose()
-    this.ada.dispose()
+    this.lia?.dispose()
+    this.dario?.dispose()
+    this.valerio?.dispose()
+    this.nadia?.dispose()
+    this.claudia?.dispose()
+    this.ernesto?.dispose()
+    this.youssef?.dispose()
+    this.giada?.dispose()
+    this.samira?.dispose()
+    this.guido?.dispose()
+    this.irene?.dispose()
+    this.giulio?.dispose()
+    this.marta?.dispose()
+    this.line?.dispose()
+    this.ada?.dispose()
     for(const mesh of this.models.values())mesh.dispose()
     this.steel.dispose()
     this.seal.geometry.dispose()
     this.seal.material.dispose()
     this.trolley.geometry.dispose()
-    this.wheels[0].geometry.dispose()
+    this.wheels[0]?.geometry.dispose()
   }
 }

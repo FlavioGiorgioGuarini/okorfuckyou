@@ -3,6 +3,7 @@ import {
   ShaderMaterial, Vector2, WebGLRenderer, WebGLRenderTarget,
 } from 'three'
 import {raster, type Limits} from './format'
+import {prepareBatches,staticMaps,yieldTask} from './textureWarmup'
 import type { Hand } from './tracking'
 import printFrame from './print.glsl?raw'
 import optics from './optics.glsl?raw'
@@ -54,17 +55,17 @@ export class World {
   private quad = new OrthographicCamera(-1,1,1,-1,.1,10)
   private noise = grainTexture()
   private bead = new Bead(this.noise)
-  private contacts = new Contacts(this.noise)
+  private contacts!:Contacts
   private alma = new Alma(this.noise)
   private mask = new Mask(this.noise)
   private double = new Mask(this.noise,true)
-  private cast = new Cast()
+  private cast!:Cast
   private assemblies=new Assemblies()
-  private chains = new Chains()
-  private gloves = new Gloves(this.noise)
-  private tunnel = new Corridor(this.noise)
-  private aftermath = new Aftermath(this.noise,this.gloves)
-  private prologue = new Prologue(this.noise)
+  private chains!:Chains
+  private gloves!:Gloves
+  private tunnel!:Corridor
+  private aftermath!:Aftermath
+  private prologue!:Prologue
   private lighting:Lighting
   private limits:Limits
   private cinema=false
@@ -81,6 +82,7 @@ export class World {
   // A later resize must never send its framebuffer, depth or texture to the new context.
   private primed=false
   private modelsReady=false
+  private disposed=false
   private invalidateTarget=()=>{
     this.primed=false
     this.idleKey=''
@@ -114,10 +116,8 @@ export class World {
     this.lighting=new Lighting(this.renderer,this.scene)
     this.double.visible=false
     this.mask.add(this.assemblies.throat)
-    this.scene.add(this.assemblies.bearing,this.tunnel,this.mask,this.chains,this.double,this.bead,this.cast)
     this.close.position.z=1
-    this.glass.add(this.alma,this.contacts)
-    this.foreground.add(this.gloves,this.alma.grip,this.aftermath,this.prologue)
+    this.glass.add(this.alma)
     this.near.position.z=this.quad.position.z=2
     const material=new ShaderMaterial({
       uniforms:this.uniforms,
@@ -145,9 +145,38 @@ export class World {
     this.post.add(new Mesh(new PlaneGeometry(2,2),material))
     this.resize()
     const model=(name:string)=>sceneAsset(new GLTFLoader(),import.meta.env.BASE_URL+'art/'+name+'.glb')
-    const castReady=Promise.all([this.cast.ready,model('v10/lettera'),model('v11/matilde'),model('v10/lea'),model('v12/ettore')])
-      .then(([,letter,head,lea,ettore])=>this.cast.fitMatilde(letter.scene,head.scene,lea.scene,ettore.scene))
-    this.ready=Promise.all([this.mask.ready,this.double.ready,this.alma.ready,castReady,this.assemblies.ready].map(task=>task.then(()=>loaded?.()))).then(()=>{this.cast.derma(this.alma.dermis);this.modelsReady=true})
+    const castReady=Promise.all([this.buildStage(),model('v10/lettera'),model('v11/matilde'),model('v10/lea'),model('v12/ettore')])
+      .then(([,letter,head,lea,ettore])=>{
+        if(!this.disposed)this.cast.fitMatilde(letter.scene,head.scene,lea.scene,ettore.scene)
+      })
+    const models=[this.mask.ready,this.double.ready,this.alma.ready,castReady,this.assemblies.ready]
+    this.ready=Promise.all(models.map(task=>task.then(()=>loaded?.()))).then(()=>{
+      if(this.disposed)return
+      this.cast.derma(this.alma.dermis)
+      this.modelsReady=true
+    })
+  }
+
+  // Build procedural geometry between browser tasks while the GLBs load.
+  private async buildStage(){
+    await yieldTask()
+    if(this.disposed)return
+    this.cast=new Cast()
+    this.tunnel=new Corridor(this.noise)
+    this.chains=new Chains()
+    this.scene.add(this.assemblies.bearing,this.tunnel,this.mask,this.chains,this.double,this.bead,this.cast)
+    await Promise.all([this.cast.ready,this.buildForeground()])
+  }
+
+  private async buildForeground(){
+    await yieldTask()
+    if(this.disposed)return
+    this.contacts=new Contacts(this.noise)
+    this.glass.add(this.contacts)
+    this.gloves=new Gloves(this.noise)
+    this.aftermath=new Aftermath(this.noise,this.gloves)
+    this.prologue=new Prologue(this.noise)
+    this.foreground.add(this.gloves,this.alma.grip,this.aftermath,this.prologue)
   }
 
   get motion(){return this.chains.motion}
@@ -182,6 +211,8 @@ export class World {
     this.near.updateProjectionMatrix()
   }
 
+  render(s:WorldState,warm?:false):boolean
+  render(s:WorldState,warm:true):Promise<boolean>
   render(s:WorldState,warm=false) {
     // Keep the lens on its settled mark. Breathing, eyelids and jaw use
     // the continuous game clock, independent of detections and tempo.
@@ -294,11 +325,40 @@ export class World {
     this.uniforms.bass.value=s.bass*calm
     this.uniforms.high.value=s.high*calm
     this.uniforms.fade.value=(cut?.32:.48*(1-smooth((s.shotAge??0)/3.2)))*final**4*(s.deaths===0?.41:s.deaths===15?-.61:-.24)
-    const renderer=this.renderer
     // The local water plane requires different shader programs on WebKit.
     // Warm their actual lit pass during calibration (and after a lost
     // context), in a single offscreen pixel discarded before presentation.
-    if(!this.primed&&this.modelsReady&&(warm||s.phase==='calibration'||s.phase==='menu'||s.phase==='play')){
+    if(warm)return this.firstFrame(s,cut,hands)
+    if(!this.primed&&this.modelsReady&&(s.phase==='calibration'||s.phase==='menu'||s.phase==='play')){
+      this.primeStage(s,cut,false)
+      this.primeGlass(s)
+      this.primed=true
+    }
+    this.present(hands)
+    return true
+  }
+
+  // The actual depth variants, skinned geometry and lighting combinations
+  // first materialize during rendering. Keep these transfers off the same
+  // browser task and present only after all three passes have finished.
+  private async firstFrame(s:WorldState,cut:ReturnType<typeof shot>,hands:boolean){
+    for(const pass of [()=>this.primeStage(s,cut,true),()=>this.primeGlass(s),()=>this.primeGloves(s)]){
+      await yieldTask()
+      if(this.disposed)return false
+      pass()
+    }
+    await yieldTask()
+    if(this.disposed)return false
+    this.primed=true
+    this.present(hands)
+    return true
+  }
+
+  private primeStage(s:WorldState,cut:ReturnType<typeof shot>,warm:boolean){
+    const cam=this.camera,renderer=this.renderer
+    this.target.scissorTest=true
+    this.target.scissor.set(0,0,1,1)
+    try{
       this.double.visible=true
       this.double.draw(s)
       this.double.position.set(0,0,-6)
@@ -307,35 +367,47 @@ export class World {
       // lit pass. Its first visible appearance is otherwise in ward two.
       if(warm)this.assemblies.draw({...s,phase:'play',stage:1,dt:0})
       this.cast.warm(true)
-      this.target.scissorTest=true
-      this.target.scissor.set(0,0,1,1)
       renderer.setRenderTarget(this.target)
       renderer.clear()
       renderer.render(this.scene,this.camera)
+    }finally{
+      this.target.scissorTest=false
       this.cast.warm(false)
       if(warm)this.assemblies.draw(s)
       this.cast.draw(s,cut,cam,this.tunnel.rail)
-      this.alma.draw({...s,phase:'ending',deaths:0,progress:.075},cam.aspect,this.gloves.cuffs)
-      renderer.render(this.glass,this.close)
-      this.alma.draw(s,cam.aspect,this.gloves.cuffs)
-      // Upload the articulated skin and its program before the first
-      // landmark arrives, with no synthetic gesture or visible glove.
-      if(warm){
-        this.gloves.draw({...s,phase:'replay',hands:[],dt:0},cam.aspect)
-        renderer.clearDepth()
-        renderer.render(this.foreground,this.near)
-        this.gloves.draw(s,cam.aspect)
-      }
-      this.target.scissorTest=false
       this.double.visible=reflects(s,cut)
       if(this.double.visible){
         this.double.draw({...s,time:s.time+.371})
         this.double.look(cam.position)
       }
-      this.primed=true
     }
-    this.present(hands)
-    return true
+  }
+
+  private primeGlass(s:WorldState){
+    this.target.scissorTest=true
+    this.target.scissor.set(0,0,1,1)
+    try{
+      this.alma.draw({...s,phase:'ending',deaths:0,progress:.075},this.camera.aspect,this.gloves.cuffs)
+      this.renderer.setRenderTarget(this.target)
+      this.renderer.render(this.glass,this.close)
+    }finally{
+      this.target.scissorTest=false
+      this.alma.draw(s,this.camera.aspect,this.gloves.cuffs)
+    }
+  }
+
+  private primeGloves(s:WorldState){
+    this.target.scissorTest=true
+    this.target.scissor.set(0,0,1,1)
+    try{
+      this.gloves.draw({...s,phase:'replay',hands:[],dt:0},this.camera.aspect)
+      this.renderer.setRenderTarget(this.target)
+      this.renderer.clearDepth()
+      this.renderer.render(this.foreground,this.near)
+    }finally{
+      this.target.scissorTest=false
+      this.gloves.draw(s,this.camera.aspect)
+    }
   }
 
   stats(){
@@ -367,17 +439,36 @@ export class World {
     // Three traverses invisible descendants too. Compile against the same
     // lighting and render target as the subsequent real passes.
     const r=this.renderer
+    const closed=()=>this.disposed
+    if(closed())return
     const previous=r.getRenderTarget()
     try{
       r.setRenderTarget(this.target)
+      const maps=staticMaps([this.scene,this.glass,this.foreground],
+        [this.mask.skinTexture,this.double.skinTexture,this.alma.dermis])
       await r.compileAsync(this.scene,this.camera)
+      if(closed())return
+      progress?.(.2)
+      await prepareBatches(maps,tex=>r.initTexture(tex),closed)
+      if(closed())return
       progress?.(.55)
-      await Promise.all([r.compileAsync(this.glass,this.close),r.compileAsync(this.foreground,this.near)])
-      progress?.(.85)
+      // Three gathers lights only below visible parents. Alma carries the
+      // three directionals used in the closeup, hidden on the entry screen.
+      const visible=this.alma.visible
+      this.alma.visible=true
+      try{
+        await Promise.all([r.compileAsync(this.glass,this.close),r.compileAsync(this.foreground,this.near)])
+      }finally{this.alma.visible=visible}
+      if(closed())return
+      progress?.(.7)
       r.setRenderTarget(null)
       await r.compileAsync(this.post,this.quad)
+      // Three defers driver diagnostics and uniform discovery until first use.
+      // Keep those checks enabled, spread across tasks before the warm pass.
+      await prepareBatches(r.info.programs??[],program=>program.getUniforms(),closed)
+      if(closed())return
       progress?.(1)
-    }finally{r.setRenderTarget(previous)}
+    }finally{if(!closed())r.setRenderTarget(previous)}
   }
 
   async finishFrame(){
@@ -396,15 +487,16 @@ export class World {
   }
 
   dispose() {
+    this.disposed=true
     this.canvas.removeEventListener('webglcontextlost',this.invalidateTarget)
     this.lighting.dispose()
     this.assemblies.release()
-    this.cast.release()
+    this.cast?.release()
     this.alma.dispose()
     this.mask.release()
     this.double.release()
-    this.chains.release()
-    this.tunnel.release()
+    this.chains?.release()
+    this.tunnel?.release()
     for (const scene of [this.scene,this.glass,this.foreground,this.post]) scene.traverse(node=>{
       if('geometry' in node && 'material' in node) {
         const mesh=node as Mesh

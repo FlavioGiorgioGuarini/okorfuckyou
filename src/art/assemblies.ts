@@ -1,5 +1,6 @@
 import {people} from '../story'
 import {sceneAsset} from '../asset'
+import {decodeMap} from '../textureWarmup'
 import { Group, Mesh, MeshStandardMaterial, Texture, TextureLoader, Vector3 } from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import type {WorldState} from '../world'
@@ -25,10 +26,24 @@ export class Assemblies {
 
   private async load(file:string,parent:Group){
     const skin=parent===this.throat
-    // Embedded maps must pass through img-src. ImageBitmapLoader fetches
-    // object URLs and would violate the game's same-origin connect-src.
+    // Both sealed GLBs embed one PNG per sampler. Decode their verified
+    // buffer views directly, without ImageBitmapLoader fetching blob: URLs.
+    // The existing img-src fallback still works under the same CSP.
     const loader=new GLTFLoader().register(parser=>{
       parser.textureLoader=new TextureLoader(loader.manager)
+      const original=parser.loadImageSource.bind(parser)
+      parser.loadImageSource=async(index,via)=>{
+        const source=parser.json.images[index]
+        if(source.bufferView!==undefined&&source.mimeType==='image/png'){
+          const bytes=await parser.getDependency('bufferView',source.bufferView)
+          const map=await decodeMap(new Blob([bytes],{type:source.mimeType}))
+          if(map){
+            map.userData.mimeType=source.mimeType
+            return map
+          }
+        }
+        return original(index,via)
+      }
       return {name:'OKOFY_embedded_maps'}
     })
     const {scene}=await sceneAsset(loader,import.meta.env.BASE_URL+'art/v6/'+file+'.glb')

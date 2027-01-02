@@ -1,12 +1,13 @@
 import {sceneAsset} from '../asset'
 import {
-  Bone,Group,Mesh,type Object3D,type MeshStandardMaterial,ShaderMaterial,Skeleton,SkinnedMesh,Vector3,type PerspectiveCamera,type Texture
+  Bone,Group,Mesh,type Object3D,type MeshStandardMaterial,ShaderMaterial,Skeleton,SkinnedMesh,Vector3,Vector4,type PerspectiveCamera,type Texture
 } from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {people, CHOICES} from '../story'
 import {roomAt} from './route'
 import {part,serial,signature} from './castScore'
 import {rhythm,contraction} from './castPulse'
+import {lastWord,sockets,splash} from './portraitReflex'
 import {Trauma} from './trauma'
 import {VeraNeedle} from './vera'
 import {Flood} from './flood'
@@ -163,7 +164,7 @@ export class Cast extends Group{
   private castKey?:object
   private readonly heads=new Map<string,Object3D>()
   private readonly portraits=new Map<string,Mesh>()
-  private readonly throatSpray={value:-1}
+  private readonly faceCues=new Map<string,Vector4>()
   private readonly steps=new Footfalls()
   private readonly lever=new SumpLever()
   private readonly supports=new WardSupports()
@@ -174,10 +175,10 @@ export class Cast extends Group{
     super()
     this.name='Oltre_la_soglia'
     this.visible=false
-    this.keepsakes.add(this.vera)
     this.add(this.set,this.steps,this.lever,this.supports,this.keepsakes,this.trauma,this.flood,this.organThread,this.wire)
     const asset=sourceScene?Promise.resolve({scene:sourceScene}):sceneAsset(new GLTFLoader(),import.meta.env.BASE_URL+'art/v9/cast.glb')
-    this.ready=asset.then(({scene})=>{
+    this.ready=Promise.all([asset,this.keepsakes.ready]).then(([{scene}])=>{
+      if(!this.closed)this.keepsakes.add(this.vera)
       const source=scene.getObjectByName('Ward') as SkinnedMesh
       if(!source?.skeleton||source.morphTargetInfluences?.length!==5)throw new Error('Armatura dei superstiti incompleta')
       const mesh=(name:string)=>scene.getObjectByName(name) as SkinnedMesh
@@ -278,7 +279,9 @@ export class Cast extends Group{
     this.castKey=undefined
     this.costumes()
   }
-  private sculpt(id:string,head:Object3D){
+  private sculpt(id:keyof typeof sockets,head:Object3D){
+    const reflex=new Vector4(-1,0,0,0)
+    this.faceCues.set(id,reflex)
     const first=id==='V001',fitted=id==='V007'
     this.heads.set(id,head)
     this.add(head)
@@ -322,12 +325,12 @@ export class Cast extends Group{
       mat.transparent=true
       mat.customProgramCacheKey=()=>fitted?'switchboard':'portraits'
       mat.onBeforeCompile=shader=>{
-        if(fitted){
-          shader.uniforms.contactTime=this.throatSpray
-          shader.vertexShader='varying vec3 skinAt;\n'+shader.vertexShader.replace(
-            '#include <begin_vertex>','#include <begin_vertex>\n skinAt=position;')
-          shader.fragmentShader='varying vec3 skinAt; uniform float contactTime;\n'+shader.fragmentShader
-        }
+        shader.uniforms.reflex={value:reflex}
+        shader.uniforms.socket={value:new Vector4(...sockets[id])}
+        shader.uniforms.neckHit={value:first||fitted?1:0}
+        shader.vertexShader='varying vec3 skinAt; uniform vec4 reflex,socket;\n'+shader.vertexShader.replace(
+          '#include <morphtarget_vertex>','#include <morphtarget_vertex>\n'+lastWord)
+        shader.fragmentShader='varying vec3 skinAt; uniform vec4 reflex; uniform float neckHit;\n'+shader.fragmentShader
         shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
           #include <map_fragment>
           diffuseColor.rgb=vec3(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))*.78);
@@ -339,34 +342,16 @@ export class Cast extends Group{
           outgoingLight=outgoingLight*.71+(.095+.43*lamp)*diffuseColor.rgb+vec3(.026*gloss);
           #include <opaque_fragment>
         `)
-        if(fitted)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-          // The cord tears on one side. Track the backsplatter on the skin
-          // in undeformed coordinates even when the head twists away.
-          if(contactTime>0. && skinAt.z>.014 && skinAt.y<.122){
-            vec2 uv=skinAt.xy+vec2(.34*skinAt.z,.013*skinAt.x);
-            vec2 cell=uv*137.;
-            float seed=fract(sin(dot(floor(cell),vec2(12.13,73.47)))*747.7);
-            float flight=contactTime*1.67-skinAt.y;
-            float roll=smoothstep(.15,.83,contactTime)*seed;
-            vec2 d=fract(cell)-.5+vec2(.31*cos(seed*42.),.34*roll);
-            float fleck=(1.-smoothstep(.055,.085+.242*seed,length(d*vec2(1.,.87))))*step(.52,seed);
-            float jaw=skinAt.y+.22*skinAt.x+.004*sin(331.*uv.x)+.008*seed;
-            float coat=1.-smoothstep(.022,.048,jaw);
-            float scatter=1.-smoothstep(.048,.116,jaw);
-            float wet=max(coat,scatter*fleck)*smoothstep(.0,.049,flight)*smoothstep(.014,.047,skinAt.z);
-            vec3 tint=vec3(.091+.26*lamp,.001,.006)+vec3(.13*gloss+.034*seed*seed);
-            outgoingLight=mix(outgoingLight,tint,wet);
-          }
-          #include <opaque_fragment>
-        `)
+        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',splash)
       }
       child.frustumCulled=false
     })
   }
   private expression(id:number,u:ShaderMaterial['uniforms'],opacity:number,release=0){
-    if(people[id]?.id==='V007')this.throatSpray.value=u.stainAge.value
     const face=this.portraits.get(people[id]?.id)
     if(!face)return
+    const cue=u.finalReflex.value
+    this.faceCues.get(people[id].id)!.set(u.stainAge.value,cue.x,cue.y,cue.z)
     const d=face.morphTargetDictionary!,m=face.morphTargetInfluences!
     if(m&&d){
       if(d.Slack!==undefined)m[d.Slack]=release
@@ -391,6 +376,8 @@ export class Cast extends Group{
     actor.pose(p)
     const u=(actor.body.material as ShaderMaterial).uniforms
     u.stainAge.value=-1
+    u.surge.value=0
+    u.finalReflex.value.set(0,0,0,0)
     u.reveal.value=p.opacity
     u.focus.value=p.focus??0
     u.flip.value=reverse?-1:1
@@ -493,6 +480,17 @@ export class Cast extends Group{
           eye.w=max(eye.w,tension*.78*drawBreath)
           if(id!=='V022')effort.x=min(1,effort.x+tension*(.36*drawBreath-.12*spasm))
           effort.z+=.24*dying*eased+.19*tension*drawBreath
+          // The eyes find the player once, just before the second pulse.
+          // An attempt to speak follows, then one corner of the mouth
+          // releases early. These cues are absolute, even after a seek.
+          const seek=span(local,.088,beats.second-.022,beats.second+.028,beats.third)*eased*(1-lost)
+          const answer=span(local,beats.second-.049,beats.second+.055,beats.second+.083,beats.third+.096)*eased*(1-lost)
+          const catchBreath=span(local,beats.third-.116,beats.third-.008,beats.third+.028,beats.third+.177)*eased*(1-lost)
+          const sign=beats.reach<0?-1:1
+          eye.y+=(.09*sign-eye.y)*seek*.92
+          eye.z+=(.042-eye.z)*seek*.84
+          if(id!=='V022')effort.x=max(0,effort.x*(1-.53*answer)+.13*catchBreath)
+          u.finalReflex.value.set(seek,answer,sign*catchBreath,id==='V022'?0:1)
         }
         this.expression(s.stage,u,pose.opacity,r.dead?ramp(local,.4,.92):0)
       }

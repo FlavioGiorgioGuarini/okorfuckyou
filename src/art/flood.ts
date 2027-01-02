@@ -1,5 +1,5 @@
 import {
-  BufferAttribute,BufferGeometry,Color,DoubleSide,DynamicDrawUsage,Group,InstancedMesh,
+  BufferAttribute,BufferGeometry,Color,DynamicDrawUsage,Group,InstancedMesh,
   Matrix4,Mesh,Quaternion,ShaderMaterial,SphereGeometry,Vector3
 } from 'three'
 import {people} from '../story'
@@ -7,12 +7,13 @@ import type {WorldState} from '../world'
 import {reactionTiming} from '../reactions'
 import {ramp,type Player} from './castMotion'
 import {servicePose} from './places'
-import {filterGrip,filterGripRadius} from './castBay'
+import {TornCuff} from './tornCuff'
+import {filterGrip} from './castBay'
 
 const {sin,cos,PI,max,min,exp}=Math
 const seed=(i:number)=>{const a=sin(72.227*i+3.89)*1153.47;return a-Math.floor(a)}
 const gravity=9.81,flight=.168
-const rings=39,sides=13,folds=15,rows=21,particles=180
+const rings=39,sides=13,particles=180
 const directions=Array.from({length:sides},(_,i)=>[cos(2*PI*i/sides),sin(2*PI*i/sides)])
 const drops=Array.from({length:particles},(_,i)=>{
   const age=.478*(i/particles)**1.37
@@ -50,11 +51,21 @@ function wash(){
       #endif
       void main(){
         #ifdef USE_INSTANCING
-          vec4 p=instanceMatrix*vec4(position,1.);
           mat3 m=mat3(instanceMatrix);
-          n=m*(normal/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])));
+          vec3 size2=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
+          // A fast collision draws a thin tail behind the rounded head.
+          // Transform the surface normal with the same taper and stretch.
+          float k=.32*smoothstep(1.05,9.,size2.y/size2.x);
+          float taper=1.+k*position.y;
+          vec3 bead=position;
+          bead.xz*=taper;
+          vec3 curved=normal;
+          curved.xz/=taper;
+          curved.y-=k*(1.-position.y*position.y)/taper;
+          vec4 p=instanceMatrix*vec4(bead,1.);
+          n=m*(curved/size2);
           foam=vec2(.38,.93)*instanceColor.r;
-          parcel=vec3(0.);
+          parcel=vec3(0.,0.,-1.);
         #else
           vec4 p=vec4(position,1.);
           n=normal;
@@ -72,6 +83,12 @@ function wash(){
         float edge=pow(1.-clamp(dot(N,V),0.,1.),2.);
         float glint=pow(max(0.,dot(N,normalize(V+L))),25.);
         float lit=.43+.57*max(0.,dot(N,L));
+        if(parcel.z<-.5){
+          float bounce=pow(max(0.,dot(N,normalize(V-L))),10.);
+          float shine=.65*edge+.86*glint+.33*bounce;
+          gl_FragColor=vec4(vec3(.109+.27*lit+shine),foam.y*min(1.,.34+shine));
+          return;
+        }
         float s=parcel.x*38.+parcel.y*73.;
         float a=parcel.z*68.;
         float eddy=sin(s+.75*sin(a*2.7))+.8*sin(s*2.37+a)+.48*cos(5.2*s-a*4.4);
@@ -81,37 +98,12 @@ function wash(){
       }`
   })
 }
-function rag(){
-  const material=new ShaderMaterial({
-    side:DoubleSide,
-    vertexShader:`
-      attribute vec3 tint;
-      varying vec3 n,f;
-      void main(){
-        n=normal;f=tint;
-        gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader:`
-      varying vec3 n,f;
-      void main(){
-        vec3 N=normalize(n)*(gl_FrontFacing?1.:-1.);
-        float weave=.127+.012*cos(223.*f.x)+.019*sin(309.*f.y);
-        float seam=1.-.53*smoothstep(.74,.97,abs(f.x));
-        float wet=smoothstep(.52,.81,f.z+.12*sin(48.*f.x+f.y*9.));
-        float light=.42+.53*max(0.,dot(N,normalize(vec3(-.25,.84,.49))));
-        gl_FragColor=vec4(mix(vec3(weave*seam),vec3(.204,.004,.005),wet)*light,1.);
-      }`
-  })
-  material.forceSinglePass=true
-  return material
-}
-
 /** Dario's bypass opens under the sump. The leading wave reaches the
  * sleeve at the sound cue, then fragments fly independently of the fall. */
 export class Flood extends Group{
   readonly surge=new Mesh(sheet(sides,rings,true),wash())
-  readonly spray=new InstancedMesh(new SphereGeometry(1,7,5),this.surge.material,particles)
-  readonly sleeve=new Mesh(sheet(folds,rows,false),rag())
+  readonly spray=new InstancedMesh(new SphereGeometry(1,12,8),this.surge.material,particles)
+  readonly sleeve=new TornCuff()
   private readonly origin=new Vector3()
   private readonly impact=new Vector3()
   private readonly grip=new Vector3()
@@ -131,7 +123,6 @@ export class Flood extends Group{
     this.visible=false
     this.surge.name='Sfogo_del_filtro'
     this.spray.name='Schiuma'
-    this.sleeve.name='Lembo_della_manica'
     const light=new Color()
     for(let i=0;i<particles;i++)this.spray.setColorAt(i,light.setScalar(.68+.32*seed(i+793)))
     this.spray.instanceMatrix.setUsage(DynamicDrawUsage)
@@ -192,51 +183,18 @@ export class Flood extends Group{
       p.x+=dx*dt
       p.y+=(dy-.5*gravity*dt)*dt
       p.z+=dz*dt
-      if(p.y<deck+r)continue
       const scale=r*(1-ramp(dt,.54*life,life))
+      const length=scale*(1+4.3*exp(-dt*11))
+      if(scale<1e-6||p.y<deck+length)continue
       v.set(dx,dy-gravity*dt,dz).normalize()
       q.setFromUnitVectors(up,v)
-      w.set(scale,scale*(1+4.3*exp(-dt*11)),scale)
+      w.set(scale,length,scale)
       transform.compose(p,q,w)
       this.spray.setMatrixAt(active++,transform)
     }
     this.spray.count=active
     this.spray.visible=active>0
     if(active)this.spray.instanceMatrix.needsUpdate=true
-  }
-  private tear(t:number,calm:boolean){
-    const {position,tint}=this.sleeve.geometry.attributes
-    const {p,grip,cuff}=this
-    const loose=max(0,t-.11),pull=ramp(t,.102,.164),settle=ramp(t,.107,.416)
-    const kick=sin(21*loose)*exp(-6*loose)*(calm?.054:.162)
-    const spread=.045+.011*pull
-    // The hem hooks under the rear ferrule. The wrist draws the cloth
-    // tight, then the torn cotton snaps back and swings under its own weight.
-    grip.z-=.137
-    grip.y-=filterGripRadius+.013
-    cuff.x+=(grip.x-.311-cuff.x)*pull
-    cuff.y+=(grip.y-.137-cuff.y)*pull
-    cuff.z+=(grip.z+.023-cuff.z)*pull
-    cuff.x+=(grip.x+.009+kick-cuff.x)*settle
-    cuff.y+=(grip.y-.357+.06*Math.abs(kick)-cuff.y)*settle
-    cuff.z+=(grip.z+.036+.43*kick-cuff.z)*settle
-    for(let j=0;j<folds;j++){
-      const f=2*j/(folds-1)-1
-      const fray=(.124*seed(j+113)-.064)*pull
-      for(let i=0;i<rows;i++){
-        const at=i*folds+j,u=i/(rows-1)
-        const pinch=.54+.53*ramp(u,0,.4)
-        const crease=sin(10*f+u*3.1)*.008+.004*sin(23*f-6*u)
-        p.lerpVectors(grip,cuff,u+fray*ramp(u,.76,1))
-        p.x+=f*spread*pinch+kick*u*(1-u)*2
-        p.z+=crease+.042*f*(1-settle)+.042*u*(1-u)*sin(9*u+3*t)*pull
-        p.y-=.14*(1-pull)*u*(1-u)
-        position.setXYZ(at,p.x,p.y,p.z)
-        tint.setXYZ(at,f,u,pull*(u+.19*seed(j+2)-.29*seed(at)))
-      }
-    }
-    position.needsUpdate=tint.needsUpdate=true
-    this.sleeve.geometry.computeVertexNormals()
   }
   draw(actor:Player,s:WorldState,deck:number){
     const dead=people[s.stage].id==='V008'&&s.phase==='result'&&s.torn.includes(s.stage)
@@ -256,11 +214,11 @@ export class Flood extends Group{
     this.impact.z+=.014
     // The hem starts on the rear seam of the rolled cuff. Its binding
     // is in forearm space, so pronating the wrist cannot slip the tear.
-    this.cuff.set(-.026,-.218,.076).applyQuaternion(elbowL.q).add(elbowL.p)
+    this.cuff.set(-.0266,-.2181051,.0761).applyQuaternion(elbowL.q).add(elbowL.p)
       .multiply(frame.scale).applyQuaternion(frame.quaternion).add(frame.position)
     this.wave(t,s.reduced)
     this.scatter(t,deck,s.reduced)
-    this.tear(t,s.reduced)
+    this.sleeve.draw(t,s.reduced,this.grip,this.cuff)
     this.last.copy(this.impact)
     this.clock=t
   }

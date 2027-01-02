@@ -1,4 +1,5 @@
 import {sceneAsset,textureAsset} from '../asset'
+import {decodeMap} from '../textureWarmup'
 import {
  AmbientLight,DirectionalLight,Group,Mesh,MeshStandardMaterial,
  ShaderMaterial,TextureLoader,Texture,Vector3,Vector4,Matrix3,BufferAttribute,SphereGeometry,type Object3D,type SkinnedMesh
@@ -258,7 +259,7 @@ export class AlmaRig extends Group{
     const base=import.meta.env.BASE_URL+'art/alma/'
     const [gltf,tex]=await Promise.all([
       sceneAsset(new GLTFLoader(),import.meta.env.BASE_URL+'art/v7/alma.glb'),
-      textureAsset(new TextureLoader(),base+'alma-derma.webp')
+      textureAsset(new TextureLoader(),base+'alma-derma.webp',decodeMap)
     ])
     if(this.disposed){
       tex.dispose()

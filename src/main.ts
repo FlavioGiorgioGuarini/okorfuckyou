@@ -430,9 +430,18 @@ function advance(){
   if(next.phase==='play')stage++
   change(next.phase)
 }
+let nextDraw=0
+// On a congested renderer race a single scheduled frame against the
+// compositor. The usual tick still samples Web Audio and owns the cut.
+function wakeImpact(){
+  if(paused||resume||unavailable||phase!=='scare'||!sequence?.event?.final)return
+  cancelAnimationFrame(nextDraw)
+  pacer.reset()
+  tick(Math.max(last,performance.now()))
+}
 function tick(now:number){
   if(unavailable)return
-  requestAnimationFrame(tick)
+  nextDraw=requestAnimationFrame(tick)
   if(paused||!pacer.admit(now,quality<=.51))return
   const raw=last?(now-last)*.001:0
   last=now
@@ -465,7 +474,7 @@ function tick(now:number){
     }else stableWindows=0
     measured=0;frames=0
   }
-  let progress=0
+  let progress=0,contact=false
   if(phase==='intro') progress=runIntro()
   else if(phase==='result'){
     if(age>=sequence!.now.duration)advance()
@@ -478,10 +487,12 @@ function tick(now:number){
     const event=sequence!.sample(age+lead)!
     eventState(event)
     sound.event(current!,data.torn)
-    if(event.age>=event.duration)advance()
-    else {
+    if(event.age>=event.duration){
+      contact=event.final
+      advance()
+    }else {
       progress=event.age/event.duration
-      if(event.final&&display.yieldToImpact(performance.now(),event.impact-event.age))return
+      if(event.final&&display.yieldToImpact(performance.now(),event.impact-age,wakeImpact))return
     }
   }else if(phase==='ending'){
     if(age>=24)advance()
@@ -497,7 +508,7 @@ function tick(now:number){
     display.yieldToCamera(start))return
   // Protect scheduled caption changes from a blocking draw. A silent
   // ending has no audio alarm, and the final impact always has priority.
-  if(!resume&&phase==='ending'&&age>.76&&nextAlarm>=0){
+  if(!resume&&phase==='ending'&&!contact&&nextAlarm>=0){
     const t=sound.recallPosition()
     if(t!==undefined&&display.yieldToCaption(start,nextAlarm,recallTime(finalTrack,nextAlarm)-t-display.lead))return
   }
@@ -606,8 +617,9 @@ async function boot(){
     // No camera permission or unpainted menu between the final asset
     // and the warm-up. Prepare the real programs, including submerged actors.
     await paint()
-    lastDraw={...data,...sound.levels(),stage,phase:'entry',progress:0,hands:[],time:0,dt:0,quality,reduced:true,shotAge:7}
-    world.render(lastDraw,true)
+    const first:WorldState={...data,...sound.levels(),stage,phase:'entry',progress:0,hands:[],time:0,dt:0,quality,reduced:true,shotAge:7}
+    await withDeadline(world.render(first,true),30000)
+    lastDraw=first
     complete('draw')
     await withDeadline(world.finishFrame(),30000)
     if(!paused)void sound.unlock().catch(()=>{})

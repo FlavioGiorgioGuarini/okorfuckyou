@@ -15,13 +15,16 @@ export class Presentation {
   private reserveUntil=0
   private peak=0
   private contactUntil=0
+  private impactTimer?:ReturnType<typeof setTimeout>
+  private impactDeadline=0
   private caption=-1
   private captionUntil=0
 
   reset(){
+    this.release()
     this.interval=this.cost=this.lastFrame=this.lastInput=0
-    this.caption=-1;this.captionUntil=this.peak=this.contactUntil=0
-    this.criticalUntil=this.quietUntil=this.congestedUntil=this.windowEnd=this.refreshBy=this.reserveUntil=0
+    this.caption=-1;this.captionUntil=this.peak=0
+    this.criticalUntil=this.quietUntil=this.congestedUntil=0
   }
 
   measure(start:number,end:number){
@@ -50,12 +53,25 @@ export class Presentation {
   /** A backed-up driver must be able to drain before the last attack
    * hands the clock over to the first name. Only coalesce preparatory
    * draws, never a contact or any part of the epilogue. */
-  yieldToImpact(now:number,remaining:number){
+  yieldToImpact(now:number,remaining:number,wake?:()=>void){
     if(!(remaining>0)||this.interval<62&&this.cost<35)return false
-    const reserve=Math.min(210,Math.max(this.peak-32,this.interval*.86))
-    if(remaining*1000>reserve)return false
+    const ms=remaining*1000
+    // The compositor can hold rAF even after submissions stop. Arrange a
+    // second chance to sample the clock before the final two slow draws.
+    // A quantised audio clock can wake us early. Bound any retries.
+    if(wake&&ms<=420&&this.impactTimer===undefined){
+      if(!this.impactDeadline)this.impactDeadline=now+ms+32
+      if(now+ms<=this.impactDeadline)this.impactTimer=setTimeout(()=>{
+        this.impactTimer=undefined
+        wake()
+      },Math.max(4,Math.ceil(ms)+2))
+    }
+    const reserve=Math.min(210,Math.max(this.peak-32,this.interval*1.35))
+    if(ms>reserve)return false
     if(!this.contactUntil)this.contactUntil=now+reserve
-    if(now>=this.contactUntil)return false
+    // Keep an early alarm from submitting a blocking draw a few ms
+    // before contact. A stalled transport releases both windows.
+    if(now>=this.contactUntil&&now>=this.impactDeadline)return false
     this.lastFrame=0
     return true
   }
@@ -104,7 +120,9 @@ export class Presentation {
   }
 
   release(){
-    this.contactUntil=0
+    if(this.impactTimer!==undefined)clearTimeout(this.impactTimer)
+    this.impactTimer=undefined
+    this.contactUntil=this.impactDeadline=0
     this.windowEnd=this.refreshBy=this.reserveUntil=0
     this.lastInput=0
   }

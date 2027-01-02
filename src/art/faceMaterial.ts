@@ -262,6 +262,7 @@ export class FacialMaterials {
   private readonly patch={value:new Vector4(0,0,1,1)}
   private readonly gesture={value:new Vector4()}
   private readonly dermis:ReturnType<typeof dermis>
+  get skinTexture(){return this.dermis.uniform.value}
   readonly ready:Promise<void>
   private maps=surfaceMaps()
   private eyes=sclera()

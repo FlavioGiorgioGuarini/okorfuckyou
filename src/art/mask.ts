@@ -20,6 +20,7 @@ export function faceLod(s:WorldState) {
 export class Mask extends Group {
   readonly ready:Promise<void>
   get anchors(){return this.tissues.anchors}
+  get skinTexture(){return this.materials.skinTexture}
   private readonly materials=new FacialMaterials()
   private readonly tissues:Tissues
   private readonly jaws:Jaws

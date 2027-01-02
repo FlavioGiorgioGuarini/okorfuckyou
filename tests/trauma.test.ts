@@ -35,6 +35,9 @@ test('Sangue vincolato al corpo, distacco, soglia e pulizia in ogni cambio di in
         assert.equal(drops.visible,dt>0,person.id)
         if(dt<0)continue
         assert.ok(u.stainAge.value>0)
+        const cue=u.finalReflex.value
+        assert.ok([cue.x,cue.y,cue.z].every(x=>Number.isFinite(x)&&Math.abs(x)<=1))
+        if(dt===.29)assert.ok(cue.x+cue.y+Math.abs(cue.z)>0,person.id)
         assert.ok(drops.count>0&&drops.count<=252)
         for(let i=0;i<drops.count;i++){
           drops.getMatrixAt(i,m)
@@ -95,6 +98,8 @@ test('Sangue vincolato al corpo, distacco, soglia e pulizia in ogni cambio di in
       assert.equal(drops.visible,false)
       assert.equal(drops.flow.geometry.drawRange.count,0)
       assert.equal(u.stainAge.value,-1)
+      assert.equal(u.finalReflex.value.lengthSq(),0)
+      assert.equal(u.surge.value,0)
       cast.draw(frame('play',stage,0,.4),undefined,camera,rail)
       assert.equal(drops.visible,false)
       assert.equal(drops.flow.geometry.drawRange.count,0)

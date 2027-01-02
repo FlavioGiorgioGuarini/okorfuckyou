@@ -60,18 +60,24 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
   private transform=new Matrix4()
   private tint=new Color()
   constructor(){
-    super(new SphereGeometry(1,8,6),new ShaderMaterial({
+    super(new SphereGeometry(1,14,10),new ShaderMaterial({
       vertexShader:`
         varying vec3 normalV,eye,ink;
         varying float deposit;
         void main(){
           mat3 m=mat3(instanceMatrix);
-          vec3 n=normal/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
-          normalV=normalize(m*n);
-          // Pressure stretches the leading drop, pinching the trailing end.
+          vec3 scales2=max(vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])),vec3(1.e-14));
+          float ratio=scales2.y/scales2.x;
+          // Carry the normal through the taper as well as the anisotropic
+          // scale. Specular highlights should curl around the leading end.
+          float tension=smoothstep(1.7,7.,ratio);
+          float taper=1.+tension*(.47*position.y-.26);
           vec3 bead=position;
-          float ratio=dot(m[1],m[1])/max(.00000001,dot(m[0],m[0]));
-          bead.xz*=mix(1.,.79+.41*position.y,smoothstep(1.7,7.,ratio));
+          bead.xz*=taper;
+          vec3 n=normal;
+          n.xz/=taper;
+          n.y-=.47*tension*dot(n.xz,position.xz);
+          normalV=normalize(m*(n/scales2));
           // The compressed footprints open unevenly along the grout.
           deposit=1.-smoothstep(.07,.55,ratio);
           if(deposit>0.){
@@ -94,7 +100,7 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
           float gloss=pow(max(0.,dot(n,normalize(v+l))),32.);
           float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
           float strip=smoothstep(.86,.99,abs(dot(reflect(-v,n),vec3(.26,.65,.71))));
-          gl_FragColor=vec4(vec3(.12*strip*deposit)+ink*(.39+.65*max(0.,dot(n,l)))+vec3(.35*gloss+.032*rim),1.);
+          gl_FragColor=vec4(vec3(.12*strip*deposit)+ink*(.39+.65*max(0.,dot(n,l)))+vec3(.236*gloss+.021*rim),1.);
         }`
     }),bursts*count)
     this.add(this.flow,this.plume)
@@ -167,7 +173,7 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
     if(shredder){
       bladeContact(this.point,age,deck)
       this.flow.draw(age,this.point,Math.PI,0,pressure,false,deck,1.42,fan,beat)
-    }else this.flow.draw(age,this.point,yaw,side,pressure,breath,deck,pitch,fan,beat)
+    }else this.flow.draw(age,this.point,yaw,side,pressure,breath,deck,pitch,fan,beat,submerged)
     for(let k=0;k<this.active;k++){
       const dt=age-times[k],p=this.roots[k]
       const bearing=this.bearings[k]
@@ -194,7 +200,11 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
             land=t
           }
         }
-        const t=min(dt,land),r=beat.width*(heavy?.009+.006*e:(.0023+.0087*e*e)*(j<7?1.13:.73))*(k<11?1:.74)
+        const t=min(dt,land)
+        const r=beat.width*(heavy?.006+.008*e*e:(.0016+.0088*e*e)*(j<7?1.02:.68))*(k<11?1:.74)
+        // The narrow opening at the lips throws longer, finer drops.
+        // Leave the accumulated volume on the floor and glass intact.
+        const airborne=r*(breath?(heavy?.44+.18*a:.53+.19*b):1)
         const travel=submerged?drift(t):t
         this.pos.set(p.x+travel*vx,p.y+t*(vy-.5*fall*t),p.z+travel*vz)
         const fade=1-clamp((age-1.42-h*.36)*1.6)
@@ -210,13 +220,22 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
           this.size.set(stain,.0024,stain*(1+(heavy?.44:.97)*b))
           this.q.setFromAxisAngle(up,theta)
         }else if(!onGlass){
-          const stretch=1+min(t*55,1)*(j<7?4.7:1.65)*max(0,1-1.9*t)*power
-          this.axis.set(vx,vy-fall*t,vz).normalize()
+          const drag=submerged?Math.exp(-6.3*t):1
+          // The finest drops round off first. At contact compress the
+          // leading end against the floor before it spreads into a stain.
+          const stretch=1+min(t*55,1)*(j<7?4.7:1.65)*max(0,1-1.9*t)*power*drag*(.28+.85*e)*(breath?1.62:1)
+          this.axis.set(vx*drag,vy-fall*t,vz*drag).normalize()
           this.q.setFromUnitVectors(up,this.axis)
-          this.size.set(r*fade,r*stretch*fade,r*fade)
+          const beadRadius=airborne*fade,dy=this.axis.y
+          const lateral=1.21*beadRadius*sqrt(max(0,1-dy*dy))
+          const reach=Math.hypot(stretch*beadRadius*dy,lateral)
+          const room=max(0,this.pos.y-floor)
+          const squeeze=clamp(room/Math.max(.000001,reach))
+          this.size.set(beadRadius,max(.0001,squeeze*beadRadius*stretch),beadRadius)
+          this.pos.y=max(this.pos.y,floor+Math.hypot(this.size.y*dy,lateral)+.0001)
         }
         this.setMatrixAt(at,this.transform.compose(this.pos,this.q,this.size))
-        this.setColorAt(at++,this.tint.setRGB((dt<land&&!onGlass?.16:.068)+.31*h/(1+dt*6),.0014,.0033))
+        this.setColorAt(at++,this.tint.setRGB((dt<land&&!onGlass?.097:.052)+.238*h/(1+dt*6),.0014,.0033))
       }
     }
     if(submerged)this.plume.flush()

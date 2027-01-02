@@ -3,6 +3,7 @@ import {test} from 'node:test'
 import {Sound} from '../src/audio.ts'
 import {plan} from '../src/events.ts'
 import {recallFrame,recallTime} from '../src/sound/recall.ts'
+import {Presentation} from '../src/sound/presentation.ts'
 
 function rehearsal(mask:number,available=14){
   const sound=new Sound()
@@ -55,6 +56,44 @@ test('Primo disegno oltre la prima sillaba · tutti i ricordi restano sul campio
       assert.equal(row.at,start+recallTime(track,i))
     }
   }
+})
+
+test('Pacifist · un rAF in ritardo di 259 ms non trascina il contatto e il primo nome',t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const {ctx,start,sound,frame,track,lost,onsets}=rehearsal(0)
+  const view=new Presentation()
+  // SwiftShader. A 121 ms median interval, then no rAF until 259.37 ms
+  // after the impact. The first object sounds at 111.94 ms, 147.43 ms
+  // before that late frame. Web Audio and the task queue keep running.
+  for(let i=1;i<=16;i++)view.measure(i*121.4,i*121.4+33)
+  const contacts:number[]=[]
+  const draw=()=>{
+    const age=sound.eventTime(frame.kind,frame.impact+ctx.currentTime-start)
+    if(age<frame.impact){
+      view.yieldToImpact(ctx.currentTime*1000,frame.impact-age,draw)
+      return
+    }
+    contacts.push(ctx.currentTime)
+    view.release()
+    sound.play(track)
+    sound.cinematic(0,lost)
+  }
+  ctx.currentTime=start-.14
+  draw()
+  ctx.currentTime=start-.01
+  t.mock.timers.tick(130)
+  assert.equal(contacts.length,0)
+  ctx.currentTime=start+.006
+  t.mock.timers.tick(16)
+  ctx.currentTime=onsets[0].at
+  const at=sound.recallPosition()
+  assert.ok(at!==undefined,'Il trasporto deve essere già passato al finale')
+  assert.equal(recallFrame(track,at,view.lead,-1,-1).next,0)
+  ctx.currentTime=start+.25937
+  t.mock.timers.tick(254)
+  assert.deepEqual(contacts,[start+.006])
+  assert.equal(onsets.length,15)
+  for(const [i,row] of onsets.entries())assert.equal(row.at,start+recallTime(track,i))
 })
 
 test('Un caricamento parziale rinvia solo i campioni mancanti. Pausa e ripresa non li duplicano',()=>{

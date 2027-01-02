@@ -114,7 +114,7 @@ export function knuckles(mesh:SkinnedMesh){
 }
 
 const shared=`
-  uniform vec4 form,expression,effort,features;
+  uniform vec4 form,expression,effort,features,finalReflex;
   uniform float letterGrip;
   uniform vec4 cutSite;
   uniform float stainAge,surge;
@@ -171,6 +171,7 @@ const vertex=`
       // The cornea stays put. Each eyelid follows the sagittal arc
       // through the blink and stops at the common tear line.
       float closed=clamp(expression.x+.12*squint+.059+.32*effort.y+.027*sideAge,0.,1.);
+      closed=clamp(closed+.151*side*finalReflex.z,0.,1.);
       if(abs(_cloth.x-26.)<.1)transformed.z-=.00084*closed;
       if(abs(_cloth.x-17.5)<.51){
         float u=uv.x;
@@ -240,6 +241,15 @@ const vertex=`
         +(.0042*sideAge-.0021*form.y+.0031*squint+.0052*effort.z)*frown
         -(.0015+.002*sideShape+.0048*squint)*lip+.0031*chin*sideShape;
       transformed.z+=face*(.0045*cheek*sideShape+.004*chin*form.z);
+      // Raise the inner brow alone, then pull the lower lip in against
+      // the teeth. Move both margins together near the corners.
+      float appeal=finalReflex.x+.53*finalReflex.y;
+      float inner=falloff((a-.014)/.016);
+      transformed.y+=appeal*(.0038*inner-.0014)*frown;
+      transformed.x-=side*.0019*inner*frown*appeal;
+      float lastWord=finalReflex.w*(finalReflex.y+.74*side*finalReflex.z);
+      transformed.y-=lastWord*.0035*lip*(1.-dental);
+      transformed.z-=lastWord*.0017*mouth*(1.-dental);
       ${faceRelief}
     }
     // Upper-back curvature, a fuller thorax or a narrow waist change
@@ -708,10 +718,43 @@ const fragment=`
       vec2 bead=fract(cell)-.5+.39*(vec2(hash(floor(cell)+.734),hash(floor(cell)-3.291))-.5);
       float spit=1.-smoothstep(.013,.064+.209*scatter,length(bead*vec2(1.12,.84)));
       spit*=step(.706,scatter)*(1.-smoothstep(.096,.31,d))*smoothstep(.0,.1,time);
+      // A mouth injury wets the lip and runs under the chin. Separate
+      // the broken spray on the cheek from the continuous stream below.
+      float cheekMask=smoothstep(.012,.049,abs(rest.x))*
+        smoothstep(1.572,1.608,rest.y+.012*grainShift);
+      float bridge=smoothstep(1.608,1.633,rest.y+.008*grainShift);
+      poolMask*=1.-mouth*max(cheekMask,bridge)*(1.-smoothstep(.59,.83,capillary));
       float cover=max(poolMask,max(drip,spit));
       cover*=smoothstep(-.037,.044,rest.z)*(1.-smoothstep(.11,.21,uv.y));
       float brow=smoothstep(1.62,1.659,rest.y+.024*grainShift);
       cover=mix(cover,.34*spit,brow);
+      // A fitted jaw can extend a little below its cast neck. Carry
+      // the transfer under that seam, right round the throat.
+      if(portrait>1.5&&throat>.5){
+        float band=smoothstep(1.472,1.505,rest.y)*(1.-smoothstep(1.546,1.581,rest.y+.013*grainShift));
+        cover=max(cover,band*draw*(1.-smoothstep(.047,.075,abs(rest.x)))*(.48+.48*capillary));
+      }
+      // The fine fraction arrives later than the initial spill. Anchor
+      // each fleck to the cheek or brow, and let the heaviest ones run.
+      if(rest.y>1.515&&skin>.5&&rest.z>.01){
+        float side=sign(cutSite.x);
+        vec2 faceUV=vec2(side*rest.x+.33*rest.z,rest.y);
+        vec2 grid=faceUV*vec2(91.,69.)+identity;
+        vec2 square=floor(grid);
+        float mass=hash(square);
+        vec2 delta=fract(grid)-.5+.47*(vec2(hash(square+.732),hash(square-1.42))-.5);
+        float arrival=.013+.18*max(0.,uv.y)+.066*hash(square+1.91);
+        float wet=smoothstep(arrival,arrival+.029,time);
+        float slide=.24*smoothstep(.91,1.,mass)*smoothstep(arrival+.02,arrival+.48,time);
+        delta.y+=min(.19,slide);
+        delta.x-=.42*delta.y;
+        float hit=length(delta*vec2(1.08,.81));
+        float splash=1.-smoothstep(.02,.067+mass*mass*mass*.16,hit);
+        float halo=1.-smoothstep(.046,.133,abs(faceUV.x-.052+.26*(rest.y-1.62)));
+        float arrivalMask=smoothstep(.018,.064,rest.z)*(1.-smoothstep(1.635,1.724,rest.y));
+        float drops=step(.921-.244*halo-.051*throat,mass)*splash*wet*arrivalMask;
+        cover=max(cover,drops);
+      }
       cover*=1.-min(1.,eye+lid+brows);
       cover*=1.-.7*smoothstep(.15,.193,abs(rest.x))*(1.-smoothstep(1.19,1.44,rest.y));
       // A ragged crushed opening, a narrower transverse break, or
@@ -726,7 +769,7 @@ const fragment=`
       // The swollen lower lip takes a narrow highlight. As the seam
       // opens, darken the opposite bevel and keep the thread rough.
       float slope=sign(crossCut)*lip;
-      float glint=max(0.,slope)*(.21+.79*fibre);
+      float glint=max(0.,slope)*(.12+.68*fibre);
       float seep=(1.-smoothstep(.0,.072,slash))*(.48+.52*n)*surge;
       vec3 bent=normalize(N+vec3(bias,-1.,0.)*slope*.61);
       spec=mix(spec,pow(max(0.,dot(normalize(V+L),bent)),37.),lip);
@@ -734,7 +777,11 @@ const fragment=`
       fresh*=.94-.32*poolMask+.23*drip+.15*capillary+.61*seep+.23*min(0.,slope);
       vec3 clot=vec3(fresh,.002,.006)*(.37+.63*wetness)*(1.-deep*.89);
       clot+=vec3(.27*spec+.052*rim+.037*smoothstep(.72,.94,capillary))*(1.-deep)*wetness;
-      clot+=vec3(.31,.14,.12)*glint*wetness;
+      clot+=vec3(.27,.094,.069)*glint*wetness;
+      // Preserve the weave through the soaked areas. Keep small droplets
+      // glossy longer than the surrounding fabric.
+      clot*=.68+.21*fibre+.21*capillary;
+      clot+=vec3(.068,.028,.023)*smoothstep(.81,.98,n)*wetness*head;
       clot+=vec3(.124,.041,.035)*head*drip*wetness;
       surface=mix(surface,clot,clamp(1.37*cover,0.,1.));
     }
@@ -758,7 +805,7 @@ export function robe(id:number){
   const [, ,shirt,trousers,hair]=wardrobe[id]
   return new ShaderMaterial({
     vertexShader:vertex,fragmentShader:fragment,side:DoubleSide,transparent:true,forceSinglePass:true,
-    uniforms:{letterGrip:{value:0},stainAge:{value:-1},surge:{value:0},cutSite:{value:new Vector4()},portrait:{value:0},albedo:{value:new Vector3(shirt,trousers,hair)},focus:{value:0},flip:{value:1},reveal:{value:1},identity:{value:id*.773},
+    uniforms:{letterGrip:{value:0},stainAge:{value:-1},finalReflex:{value:new Vector4(0,0,0,0)},surge:{value:0},cutSite:{value:new Vector4()},portrait:{value:0},albedo:{value:new Vector3(shirt,trousers,hair)},focus:{value:0},flip:{value:1},reveal:{value:1},identity:{value:id*.773},
       gauntlet:{value:id===1?1:id===4?2:id===11?3:id===6?4:0},
       form:{value:new Vector4(...portraits[id])},expression:{value:new Vector4()},effort:{value:new Vector4()},features:{value:new Vector4(0,0,0,0)},
       silhouette:{value:new Vector4(role[id][2],Number(longCoat(id)),0,0)},

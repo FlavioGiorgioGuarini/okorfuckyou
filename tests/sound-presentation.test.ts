@@ -168,6 +168,43 @@ test('Pacifist · coda grafica prima del contatto, mai sul contatto o su una GPU
   assert.ok(!view.yieldToImpact(3500,.075))
 })
 
+test('Contatto finale · il disegno ordinario, il cambio di scena e la pausa cancellano ogni risveglio',t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const view=new Presentation()
+  let wakes=0
+  const draw=()=>{wakes++}
+  for(let i=1;i<=35;i++)view.measure(i*33.33,i*33.33+9)
+  assert.ok(!view.yieldToImpact(1200,.023,draw))
+  t.mock.timers.tick(100)
+  assert.equal(wakes,0)
+  for(let i=1;i<=16;i++)view.measure(1200+i*131,1200+i*131+42)
+  for(const stop of ['release','reset'] as const){
+    assert.ok(view.yieldToImpact(3400,.1,draw))
+    view[stop]()
+    t.mock.timers.tick(300)
+    assert.equal(wakes,0)
+  }
+})
+
+test('Contatto finale · se il clock audio si ferma non si accumulano timer o disegni sospesi',t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const view=new Presentation()
+  for(let i=1;i<=12;i++)view.measure(i*120,i*120+62)
+  let wakes=0
+  const draw=()=>{wakes++}
+  for(let i=0;i<80;i++){
+    const now=1500+4*i
+    const held=view.yieldToImpact(now,.008,draw)
+    if(i===0)assert.ok(held)
+    if(i>52)assert.ok(!held)
+    t.mock.timers.tick(4)
+  }
+  assert.ok(wakes>0&&wakes<=4)
+  const snapshot=wakes
+  t.mock.timers.tick(1000)
+  assert.equal(wakes,snapshot)
+})
+
 test('Mani a 10 Hz e disegno fluido. La conferma non congela il 3D per 790 ms',()=>{
   const view=new Presentation()
   for(let i=1;i<=180;i++){

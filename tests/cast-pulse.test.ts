@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import {strict as assert} from 'node:assert'
 import {Vector3} from 'three'
 import {catalogue} from '../src/campaign'
-import {Flow} from '../src/art/flow'
+import {Flow,stations} from '../src/art/flow'
 import {part} from '../src/art/castScore'
 import {rhythm,contraction} from '../src/art/castPulse'
 import {injury} from '../src/art/trauma'
@@ -47,7 +47,8 @@ test('Tre cadenze di rendering e cento interpreti, la geometria dei getti segue 
           const n=g.drawRange.count
           assert.ok(n>=0&&n<=g.index!.count)
           if(t===1.5)assert.equal(n,0,id)
-          const num=n/6/20*21*3
+          const num=n/6/(stations-1)*stations*3
+          assert.ok(Number.isInteger(num))
           const sample=frames.get(t)
           if(!sample)frames.set(t,new Float32Array(xyz.array.slice(0,num)))
           else{
