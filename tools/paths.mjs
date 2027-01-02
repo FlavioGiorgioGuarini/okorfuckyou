@@ -23,6 +23,14 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    window.cameraLimit=limit
  },{software,limit:MAX_GAP})
  await page.addInitScript(testHands,process.env.QA_REALTIME==='1')
+ // On CPU-only runners the game and the I420 camera compete for the same
+ // compositor. Leave a frame free for video delivery between draws while
+ // awaiting a vote. Keep native timestamps, the video callback, MAX_GAP
+ // and the hold windows intact. Full rate resumes on the first result.
+ if(software&&process.env.QA_REALTIME==='1'){
+   console.log('SwiftShader · attesa voto a massimo 8 FPS, webcam I420 a 25 Hz, orologio reale')
+   await page.addInitScript(paceSoftwareDraws)
+ }
  await load(page)
  if(cuts||software||process.env.QA_LIGHT==='1'){
    if(!software||cuts)await page.check('#calm')
@@ -286,6 +294,30 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    })))
    throw e
  }finally{await page.close()}
+}
+
+export function paceSoftwareDraws(){
+  const frame=window.requestAnimationFrame.bind(window)
+  const cancel=window.cancelAnimationFrame.bind(window)
+  const pending=new Map()
+  window.requestAnimationFrame=callback=>{
+    if(document.body?.dataset.phase!=='play')return frame(callback)
+    const due=performance.now()+125
+    const id=frame(function present(time){
+      if(document.body?.dataset.phase==='play'&&time<due){
+        pending.set(id,frame(present))
+        return
+      }
+      pending.delete(id)
+      callback.call(window,time)
+    })
+    pending.set(id,id)
+    return id
+  }
+  window.cancelAnimationFrame=id=>{
+    cancel(pending.get(id)??id)
+    pending.delete(id)
+  }
 }
 
 export function testHands(realtime){
