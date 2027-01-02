@@ -2,6 +2,8 @@ import {
   Color, DynamicDrawUsage, InstancedMesh, Matrix4, Quaternion,
   ShaderMaterial, SphereGeometry, Vector3, type Vector4
 } from 'three'
+import {rhythm} from './castPulse'
+import {hitAdaGlass} from './adaGlass'
 import {Flow} from './flow'
 import {part,signature} from './castScore'
 import type {Player} from './castMotion'
@@ -13,9 +15,6 @@ const bursts=14, count=18
 const clamp=(x:number)=>max(0,min(1,x))
 const unit=(i:number)=>{const a=sin(i*137.174+9.32)*7314.372;return a-Math.floor(a)}
 const drops=Array.from({length:bursts*count},(_,i)=>[unit(i),unit(i+316),unit(i+22),unit(i+63),unit(i+108)])
-// Each group is ejected during the contraction that follows the blow.
-// Secondary pulses are weaker and break into beads closer to the body.
-const times=[0,.014,.026,.043,.061,.084,.114,.163,.246,.274,.32,.412,.631,.847]
 
 export function injury(id:string){
   const kind=part(id)[6],direction=signature(id,2)>.5?1:-1
@@ -30,7 +29,7 @@ export function injury(id:string){
   const spread=kind==='drown'?.27:crush?.71:.43
   const fan=(crush?1.63:breath?.73:neck?1.18:.93)*(.88+.26*signature(id,37))
   const bias=(signature(id,38)-.5)*.49
-  return {x,y,z,joint,pressure,direction,spread,breath,neck,fan,bias}
+  return {x,y,z,joint,pressure,direction,spread,breath,neck,fan,bias,beat:rhythm(id)}
 }
 
 /** World space from the instant each pulse detaches. The point on the skin
@@ -42,8 +41,8 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
   private clock=-1
   private active=0
   private spec=injury('V001')
-  private roots=times.map(()=>new Vector3())
-  private readonly bearings=times.map(()=>new Vector3())
+  private roots=this.spec.beat.times.map(()=>new Vector3())
+  private readonly bearings=this.spec.beat.times.map(()=>new Vector3())
   private readonly basis=new Vector3()
   private readonly previousBasis=new Vector3()
   private point=new Vector3()
@@ -111,7 +110,8 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
       this.actorId=id
       this.spec=injury(id)
     }
-    const {x,y,z,joint,pressure,direction,spread,breath,neck,fan,bias}=this.spec
+    const {x,y,z,joint,pressure,direction,spread,breath,neck,fan,bias,beat}=this.spec
+    const times=beat.times
     site.set(x,y,z,pressure)
     if(age<0||reduced){this.reset();return}
     const origin=actor.joints[joint]
@@ -136,36 +136,38 @@ export class Trauma extends InstancedMesh<SphereGeometry,ShaderMaterial>{
     this.visible=true
     let at=0
     const side=direction*(breath?.57:neck?.81:.91)*(.96+.38*bias)
-    this.flow.draw(age,this.point,yaw,side,pressure,breath,deck,pitch,fan)
+    this.flow.draw(age,this.point,yaw,side,pressure,breath,deck,pitch,fan,beat)
     for(let k=0;k<this.active;k++){
       const dt=age-times[k],p=this.roots[k]
       const bearing=this.bearings[k]
       const azimuth=Math.atan2(bearing.x,bearing.z)
-      const power=pressure*(k<7?1-.07*k:k<9?.36:k<12?.57:.25)
+      const power=pressure*beat.power[k]
+      const sweep=k<8?beat.reach*(k/7)**2:k<11?beat.reach:-.23*beat.reach
       for(let j=0;j<count;j++){
         const [a,b,c,e,h]=drops[k*count+j]
         const speed=(1.34+2.35*a)*power
-        const theta=azimuth+side+(b-.5)*spread*(j<7?.38:2.9)+.16*sin(1.7*k)
+        const theta=azimuth+side*(1+sweep)+(b-.5)*spread*(j<7?.38:2.9)+.16*sin(1.7*k)
         const vx=sin(theta)*speed,vz=cos(theta)*speed
-        const vy=power*((breath?-.51:neck?.67:.35)+bearing.y+(c-.5)*(j<7?.93:3.64)*fan)
+        const vy=power*((breath?-.51:neck?.67:.35)+bearing.y+(k<11?beat.lift:-.39)+(c-.5)*(j<7?.93:3.64)*fan)
         const land=(vy+sqrt(vy*vy+2*fall*max(0,p.y-deck)))/fall
-        const t=min(dt,land),r=(.0023+.0087*e*e)*(j<7?1.13:.73)
+        const t=min(dt,land),r=beat.width*(.0023+.0087*e*e)*(j<7?1.13:.73)*(k<11?1:.74)
         this.pos.set(p.x+t*vx,p.y+t*(vy-.5*fall*t),p.z+t*vz)
         const fade=1-clamp((age-1.42-h*.36)*1.6)
         if(fade<.003)continue
-        if(dt>=land){
+        const onGlass=id==='V029'&&hitAdaGlass(actor,deck,p,vx,vy,vz,fall,dt,land,r*fade,this.pos,this.q,this.size)
+        if(!onGlass&&dt>=land){
           const stain=r*(1+clamp((dt-land)*9)*(1.23+a*3.3))*fade
           this.pos.y=deck+.006+h*.004
           this.size.set(stain,.0024,stain*(1+.58*b))
           this.q.identity()
-        }else{
+        }else if(!onGlass){
           const stretch=1+min(t*55,1)*(j<7?4.7:1.65)*max(0,1-1.9*t)*power
           this.axis.set(vx,vy-fall*t,vz).normalize()
           this.q.setFromUnitVectors(up,this.axis)
           this.size.set(r*fade,r*stretch*fade,r*fade)
         }
         this.setMatrixAt(at,this.transform.compose(this.pos,this.q,this.size))
-        this.setColorAt(at++,this.tint.setRGB((dt<land?.16:.068)+.31*h/(1+dt*6),.0014,.0033))
+        this.setColorAt(at++,this.tint.setRGB((dt<land&&!onGlass?.16:.068)+.31*h/(1+dt*6),.0014,.0033))
       }
     }
     this.count=at

@@ -295,6 +295,25 @@ export class Machinery extends Ink{
     this.disc([x,y,.138],.117,.117,value,7)
     this.drip(.49,.41,.162,this.dead?1.26*hold(u,.12,1.84):0,.91,.026)
   }
+  // In Rami's ward the letter belongs in his hand. Give the refrigeration
+  // unit a frosted bank of fins. Ice retreats on rescue or grows on loss,
+  // always rooted on the bottom lip and clear of the packet at his feet.
+  private coldStore(){
+    const chill=this.dead?hold(this.beat,-.17,.54):0
+    const thaw=this.dead?0:hold(this.beat,-.41,.84)
+    this.slab(0,.15,-.065,.61,.41,.068,.129)
+    for(const d of [-1,1]){
+      this.slab(0,.15+d*.374,.072,.63,.039,.096,.28)
+      this.slab(d*.586,.15,.076,.031,.335,.072,.23)
+      for(const h of [-1,1])this.disc([d*.571,.15+h*.376,.174],.024,.024,.41,7)
+    }
+    for(let i=0;i<13;i++){
+      const x=.086*(i-6),phase=sin(i*4.371)
+      this.slab(x,.15,.066,.013,.332,.068,.256+.086*phase+.21*chill)
+      const length=(.14+.089*phase+.12*chill)*(1-.97*thaw)
+      this.tube([x,-.263,.113],[x+.013*phase,-.263-length,.126],.032,.79,.003,6)
+    }
+  }
   private packet(){
     const u=this.beat
     const bow=hold(u,-.18,.19)
@@ -611,7 +630,10 @@ export class Machinery extends Ink{
       case 2:this.lift();break
       case 3:this.respirator();break
       case 4:this.steam();break
-      case 5:this.packet();break
+      case 5:
+        if(!memory&&people[index].id==='V036')this.coldStore()
+        else this.packet()
+        break
       case 6:this.press();break
       case 7:this.organ();break
       case 8:this.theatre();break

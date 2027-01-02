@@ -42,7 +42,7 @@ export function witnessWindow(s:WorldState){
   const id=people[i].id
   // Leave the sound and suture on their exact clocks. Let the audience see
   // the resisting movement before the first pulse, including both clamps.
-  const start=dead?(id==='V092'?-.34:id==='V022'?-.47:id==='V050'?-.36:id==='V057'?-.32:id==='V001'?-.162:-.128):.514
+  const start=dead?(id==='V078'?-.29:id==='V092'?-.34:id==='V022'?-.47:id==='V050'?-.36:id==='V057'?-.32:id==='V001'?-.162:-.128):.514
   const end=Math.min(bearings[people[i].wardId][5],(dead?2.055:2.41)-reactionTiming(i,dead))
   if(u<start||u>end)return
   return {dead,t:smooth((u-start)/(end-start))}
@@ -92,6 +92,15 @@ export function witnessLens(s:WorldState,camera:PerspectiveCamera,actor?:Player)
     p[0]*=magnification
     p[5]*=magnification
     p[9]+=.072*close-.106*rise
+  }
+  if(person.id==='V036'){
+    const u=(s.shotAge??3.5*s.progress)-reactionTiming(s.stage,dead)
+    // Keep his eyes in the top of the frame as the packet hits the floor.
+    const follow=dead?smooth((u-.183)/.46):0
+    p[0]*=.91-.54*follow
+    p[5]*=.91-.54*follow
+    p[8]+=.18*d
+    p[9]-=dead?.11+.61*follow:.112
   }
   if(person.id==='V085'&&dead){
     // Widen from the face to include the first bounce of the mask.

@@ -6,6 +6,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {people, CHOICES} from '../story'
 import {roomAt} from './route'
 import {part,serial,signature} from './castScore'
+import {rhythm,contraction} from './castPulse'
 import {Trauma} from './trauma'
 import {VeraNeedle} from './vera'
 import {Flood} from './flood'
@@ -441,6 +442,10 @@ export class Cast extends Group{
           // This is the last blink. Look for the player, flinch on contact,
           // then release the eyelids at a different rate from the jaw.
           const id=people[s.stage].id
+          const beats=rhythm(id)
+          const drawBreath=contraction(beats,local+.038)*eased
+          const spasm=contraction(beats,local-.019)*eased
+          u.surge.value=spasm
           const strain=signature(id,22),late=signature(id,25)
           const guard=span(local,-.032,.04+.037*rate,.091+.06*rate,.21+.095*strain)
           const lost=ramp(local,.39+.36*late,.85+.42*late)
@@ -452,7 +457,11 @@ export class Cast extends Group{
           eye.z=eye.z*(1-lost)+(.67+.34*late)*lost
           eye.w=max(eye.w*(1-lost),guard*eased)
           if(id!=='V022')effort.x=min(1,effort.x+.31*dying*eased+.19*lost)
-          effort.z+=.24*dying*eased
+          const tension=(1-lost)*(1-.45*guard)
+          eye.x=max(eye.x,tension*.56*spasm)
+          eye.w=max(eye.w,tension*.78*drawBreath)
+          if(id!=='V022')effort.x=min(1,effort.x+tension*(.36*drawBreath-.12*spasm))
+          effort.z+=.24*dying*eased+.19*tension*drawBreath
         }
         this.expression(s.stage,u,pose.opacity,r.dead?ramp(local,.4,.92):0)
       }

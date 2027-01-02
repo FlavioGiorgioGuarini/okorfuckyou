@@ -12,6 +12,9 @@ import {ramp,span,type Player,type Pose} from './castMotion'
 import {wardPose,earlyRelease,paper,pages,releaseDelay} from './castBay'
 import {gripDepth} from './castWrists'
 import {Linen} from './castLinen'
+import {EliaLedger} from './eliaLedger'
+import {RamiWax} from './ramiWax'
+import {AdaGlass} from './adaGlass'
 import {SiroMask} from './siroMask'
 
 const {PI,sin,cos,min,max}=Math
@@ -22,7 +25,7 @@ type Shape=Token|'trolley'|'wheelset'
 
 /** One indexed buffer per keepsake. All dimensions in metres. Only the
  * held object draws, and the same buffers travel through the second run. */
-function form(key:Shape){
+function form(key:Shape,fracture=false){
   const sections:BufferGeometry[]=[]
   function add(g:BufferGeometry,albedo:number){
     const c=new BufferAttribute(new Float32Array(g.attributes.position.count*3).fill(albedo),3)
@@ -186,8 +189,8 @@ function form(key:Shape){
       if(key==='letter'||key==='mail'){
         box(0,0,0,.264,.155,.014,bone)
         for(const d of [-1,1])box(.065*d,.025,.009,.157,.005,.003,.17,d*.55)
-        disc(0,-.012,.013,.022,.008,.064)
-        loop(0,-.012,.019,.015,.002,tin)
+        disc(0,-.012,fracture?.011:.013,fracture?.0155:.022,.008,.064)
+        loop(0,-.012,fracture?.016:.019,fracture?.011:.015,.002,tin)
       }else{
         box(0,0,-.014,.246,.227,.029,key==='recipes'?.36:.064)
         if(key==='book'||key==='score'||key==='register'){
@@ -290,6 +293,10 @@ export class Keepsakes extends Group{
   private readonly models=new Map<Token,BufferGeometry>()
   private readonly steel=new MeshStandardMaterial({vertexColors:true,metalness:.34,roughness:.48,transparent:true})
   private readonly held=new Mesh<BufferGeometry,MeshStandardMaterial>(undefined,this.steel)
+  private readonly elia=new EliaLedger(this.steel)
+  private readonly wax=new RamiWax(this.steel)
+  private readonly packet=form('letter',true)
+  private readonly ada=new AdaGlass()
   private readonly trolley=new Mesh(form('trolley'),this.steel)
   private readonly wheels:Mesh[]=[]
   private readonly seal=new Mesh(new CylinderGeometry(.027,.027,.014,17).rotateX(PI/2),
@@ -332,6 +339,9 @@ export class Keepsakes extends Group{
     }
     this.held.geometry.dispose()
     this.held.geometry=this.models.get('keys')!
+    this.packet.computeBoundingBox()
+    this.held.add(this.elia,this.wax)
+    this.add(this.ada)
     this.add(this.held,this.trolley,this.seal)
     this.trolley.name='Stazione mobile · telaio e quattro ruote'
   }
@@ -406,6 +416,8 @@ export class Keepsakes extends Group{
     this.held.geometry=this.models.get(key)!
     this.held.scale.setScalar(1)
     this.steel.opacity=opacity
+    this.elia.visible=false
+    this.wax.visible=this.ada.visible=false
     this.trolley.visible=this.seal.visible=false
     if(this.envelope)this.envelope.visible=false
     return this.held
@@ -440,6 +452,10 @@ export class Keepsakes extends Group{
     if(item.geometry instanceof Linen)item.geometry.flex(0,quiet)
     item.position.copy(this.locate(actor,d))
     item.rotation.set(-.14+rocking-.37*left,actor.frame.rotation.y-.22*d,.11*d+rocking+pitch*left)
+    if(id==='V043'&&!dead){
+      item.rotation.x+=.34*left
+      item.rotation.z-=.18*left
+    }
     if(key==='watch'||key==='coin'||key==='wheel'||key==='fan'){
       item.rotateZ(s.time*quiet*(key==='coin'?1.66:key==='watch'?-.55:2.33))
     }
@@ -495,6 +511,12 @@ export class Keepsakes extends Group{
           this.throwAxis.setLength(crush?.374:.245)
         }
         this.sizeAtRelease.copy(item.scale)
+        if(id==='V043')this.elia.prime(release,s.reduced,time=>{
+          item.position.copy(this.origin)
+          item.quaternion.copy(this.rotationAtRelease)
+          this.airborne(key,time,d,0,s.reduced?.32:1,false,false)
+          return item
+        })
         this.dropId=id
         this.dropTake=s.introId
         this.dropReduced=s.reduced
@@ -524,6 +546,38 @@ export class Keepsakes extends Group{
     return -min(a.x*l.x,a.x*h.x)-min(a.y*l.y,a.y*h.y)-min(a.z*l.z,a.z*h.z)
   }
 
+  // Shared trajectory also sampled at the instant a bead separates, even
+  // if replay seeks past the moment of detachment.
+  private airborne(key:Token,t:number,d:number,deck:number,quiet:number,light:boolean,sheet:boolean){
+    const item=this.held
+    const depth=max(0,this.origin.y)
+    const gravity=key==='cloth'?2.63:light?1.39:4.905
+    const flight=Math.sqrt(max(.00001,depth)/gravity)
+    const air=min(t,flight)
+    const settle=ramp(air,0,flight+.001)
+    const drift=light?.21*sin(air*4.28):.084
+    if(item.geometry instanceof Linen){
+      item.geometry.flex(.94*air/flight,quiet)
+      item.position.x+=d*(.28*air+.038*quiet*sin(10*air))
+      item.rotateX(.25*quiet*sin(15*air))
+      item.rotateY(.45*quiet*sin(10*air))
+    }else if(sheet){
+      // The leading edge tips out of the grip. Drift to the outside of
+      // the releasing arm instead of crossing the mouth on the way down.
+      item.position.x+=d*air*(.32+.14*quiet)
+      item.rotateX(.45*quiet*ramp(air,0,.24))
+    }else item.position.x-=settle*d*(.136+quiet*drift)
+    item.position.z+=.27*air
+    // The wrist knocks the sheet outwards once. Air drag dissipates
+    // the impulse. Neither hand can pull it back, even on a seek.
+    if(pages.has(key))item.position.addScaledVector(this.throwAxis,1-Math.exp(-6.6*air))
+    item.rotateZ(quiet*settle*(light?.45*sin(air*4.3):1.24*d))
+    // Settle flat in world space with the original bearing preserved.
+    const normal=this.cotton.copy(zAxis).applyQuaternion(item.quaternion)
+    this.handleQ.setFromUnitVectors(normal,yAxis).multiply(item.quaternion)
+    item.quaternion.slerp(this.handleQ,ramp(air,flight*.44,flight))
+    item.position.y=max(deck+this.clearance(item.geometry instanceof Linen),item.position.y-gravity*air*air)
+  }
   private tumble(t:number,deck:number,quiet:number){
     const item=this.held
     const yaw=-.45,impact=Math.sqrt(max(.00001,(this.origin.y-.111*item.scale.y)/4.905))
@@ -549,6 +603,12 @@ export class Keepsakes extends Group{
     const u=s.phase==='result'?(s.shotAge??3.5*s.progress)-reactionTiming(s.stage,dead):-5
     const quiet=s.reduced?.32:1
     const item=this.show(key,p.opacity)
+    if(id==='V029'){this.ada.draw(s,actor,p,deck,item);return}
+    if(id==='V036'){
+      item.geometry=this.packet
+      item.scale.set(1.37,1.37,1)
+    }
+    if(id==='V043')item.geometry=this.elia.cover
     const d=p.target?-1:(p.lateral??1)
     const light=paper.has(key)
     const sheet=earlyRelease(id)
@@ -572,7 +632,9 @@ export class Keepsakes extends Group{
         this.tumble(t,deck,quiet)
         return
       }
-      if(p.letter){
+      if(id==='V036'){
+        this.wax.draw(t,deck,item,d,quiet,actor.height)
+      }else if(p.letter){
         // Air catches the flap after her fingers release. Preserve the final
         // horizontal bearing and come to rest a folded edge above the floor.
         // Rest on both edges of the folded GLB, keeping its centre arched.
@@ -594,38 +656,14 @@ export class Keepsakes extends Group{
         if(folded)item.rotateY(-.10542*ramp(k,.62,.96))
         item.position.y=max(deck+height,item.position.y-speed*air-2.52*air*air)
       }else{
-        const depth=max(0,this.origin.y)
-        const gravity=key==='cloth'?2.63:light?1.39:4.905
-        const flight=Math.sqrt(max(.00001,depth)/gravity)
-        const air=min(t,flight)
-        const settle=ramp(air,0,flight+.001)
-        const drift=light?.21*sin(air*4.28):.084
-        if(item.geometry instanceof Linen){
-          item.geometry.flex(.94*air/flight,quiet)
-          item.position.x+=d*(.28*air+.038*quiet*sin(10*air))
-          item.rotateX(.25*quiet*sin(15*air))
-          item.rotateY(.45*quiet*sin(10*air))
-        }else if(sheet){
-          // The leading edge tips out of the grip. Drift to the outside of
-          // the releasing arm instead of crossing the mouth on the way down.
-          item.position.x+=d*air*(.32+.14*quiet)
-          item.rotateX(.45*quiet*ramp(air,0,.24))
-        }else item.position.x-=settle*d*(.136+quiet*drift)
-        item.position.z+=.27*air
-        // The wrist knocks the sheet outwards once. Air drag dissipates
-        // the impulse. Neither hand can pull it back, even on a seek.
-        if(pages.has(key))item.position.addScaledVector(this.throwAxis,1-Math.exp(-6.6*air))
-        item.rotateZ(quiet*settle*(light?.45*sin(air*4.3):1.24*d))
-        // Settle flat in world space with the original bearing preserved.
-        const normal=this.cotton.copy(zAxis).applyQuaternion(item.quaternion)
-        this.handleQ.setFromUnitVectors(normal,yAxis).multiply(item.quaternion)
-        item.quaternion.slerp(this.handleQ,ramp(air,flight*.44,flight))
-        item.position.y=max(deck+this.clearance(item.geometry instanceof Linen),item.position.y-gravity*air*air)
+        this.airborne(key,t,d,deck,quiet,light,sheet)
       }
     }else{
       this.dropId=''
       this.seat(s,actor,p,key,d,u,dead,deck)
+      if(id==='V036')this.wax.draw(-1,deck,item,d,quiet,actor.height)
     }
+    if(id==='V043')this.elia.draw(u,dead,s.reduced,deck)
     if(person.wardId===MOBILE){
       const socket=servicePose(s)
       this.trolley.visible=true
@@ -655,6 +693,10 @@ export class Keepsakes extends Group{
     }
   }
   dispose(){
+    this.elia.dispose()
+    this.wax.dispose()
+    this.packet.dispose()
+    this.ada.dispose()
     for(const mesh of this.models.values())mesh.dispose()
     this.steel.dispose()
     this.seal.geometry.dispose()

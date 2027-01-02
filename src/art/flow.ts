@@ -2,6 +2,8 @@ import {
   BufferAttribute,BufferGeometry,DynamicDrawUsage,Mesh,ShaderMaterial,Vector3
 } from 'three'
 
+import type {Rhythm} from './castPulse'
+
 const {sin,cos,min,max,sqrt,PI}=Math
 const stations=21,sides=7
 // Start, emission duration, time before breakup, yaw, elevation, throw, bore.
@@ -86,7 +88,7 @@ export class Flow extends Mesh<BufferGeometry,ShaderMaterial>{
     this.axis.copy(this.directions[index])
     return this.origin.copy(this.samples[index])
   }
-  draw(t:number,site:Vector3,yaw:number,side:number,force:number,fromMouth:boolean,deck:number,pitch=0,fan=1){
+  draw(t:number,site:Vector3,yaw:number,side:number,force:number,fromMouth:boolean,deck:number,pitch=0,fan=1,beat?:Rhythm){
     const l=this.clock.length
     if(this.cursor<0||this.clock[this.cursor%l]!==t)this.cursor++
     this.samples[this.cursor%l].copy(site)
@@ -95,8 +97,9 @@ export class Flow extends Mesh<BufferGeometry,ShaderMaterial>{
     this.directions[this.cursor%l].set(sin(yaw),pitch,cos(yaw))
     this.clock[this.cursor%l]=t
     let at=0
-    for(let i=0;i<pulses.length;i++){
-      const [start,duration,life,swivel,rise,speed,radius]=pulses[i]
+    const jets=beat?.jets??pulses
+    for(let i=0;i<jets.length;i++){
+      const [start,duration,life,swivel,rise,speed,radius]=jets[i]
       const age=t-start
       if(age<=.001||age>=duration+life)continue
       const first=max(0,age-duration),last=min(life,age)
@@ -105,25 +108,30 @@ export class Flow extends Mesh<BufferGeometry,ShaderMaterial>{
         const u=j/(stations-1),dt=first+(last-first)*u
         const elapsed=age-dt,phase=elapsed/duration
         const launch=this.locate(t-dt)
-        const a=side*(1+fan*(swivel+.097*sin(5*phase+i)))
+        const turn=beat&&i<3?beat.reach*phase*phase:0
+        const a=side*(1+turn+fan*(swivel+.097*sin(5*phase+i)))
         const sa=sin(a),ca=cos(a),length=Math.hypot(this.axis.x,this.axis.z)||1
         const s=(this.axis.x*ca+this.axis.z*sa)/length
         const c=(this.axis.z*ca-this.axis.x*sa)/length
         const vx=speed*force*(1-.41*phase)
-        const vy=force*(rise*fan+this.axis.y-.43*phase+.21*sin(7*phase+i))-(fromMouth?.47:0)
+        const surge=beat?Math.min(1.48,speed/(i<4?3.5:2.55)):1
+        const vy=force*surge*(rise*fan+this.axis.y-.43*phase+.21*sin(7*phase+i))-(fromMouth?.47:0)
         const slope=(vy-9.81*dt)/vx,ny=1/sqrt(1+slope*slope),nx=-slope*ny
         const x=launch.x+dt*vx*s,z=launch.z+dt*vx*c
         const y=max(deck+.004,launch.y+dt*(vy-4.905*dt))
         const cap=saturate(phase*14)*saturate((1-phase)*9)
         const ripple=.84+.16*sin(phase*27+i)+.09*sin(phase*59+i)
-        const r=radius*k*ripple*sqrt(cap)*(1-dt/life)**.61
+        const breakUp=dt/life
+        const neck=1-.71*breakUp*breakUp*(.5+.5*sin(37*phase+i*9))
+        const r=radius*k*ripple*neck*sqrt(cap)*max(0,1-breakUp)**.61
+        const sheet=1+fan*(i===0?.85:i===1?.37:.16)*sin(PI*u)*(.81+.19*sin(15*phase))
+        const root=sqrt(sheet),narrow=r/root,wide=r*sheet
         for(const [w,h] of cross){
           // A high-pressure impact opens into a thin ragged fan. As pressure
           // falls, surface tension draws the remaining streams into threads.
-          const sheet=1+fan*(i===0?.85:i===1?.37:.16)*sin(PI*u)*(.81+.19*sin(15*phase))
-          const lateral=r*w/sqrt(sheet),vertical=r*h*sheet
+          const lateral=narrow*w,vertical=wide*h
           this.xyz.setXYZ(at,x+c*lateral+s*nx*vertical,y+ny*vertical,z-s*lateral+c*nx*vertical)
-          this.normals.setXYZ(at++,c*w+s*nx*h,ny*h,-s*w+c*nx*h)
+          this.normals.setXYZ(at++,c*w*sheet+s*nx*h/root,ny*h/root,-s*w*sheet+c*nx*h/root)
         }
       }
     }

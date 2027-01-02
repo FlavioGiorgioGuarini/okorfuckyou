@@ -117,7 +117,7 @@ const shared=`
   uniform vec4 form,expression,effort,features;
   uniform float letterGrip;
   uniform vec4 cutSite;
-  uniform float stainAge;
+  uniform float stainAge,surge;
   uniform vec3 lamp;
   uniform vec4 silhouette;
   uniform float focus,reveal,flip,identity,deck,grille,gauntlet,portrait;
@@ -660,7 +660,7 @@ const fragment=`
       // staggered rivulets. Bind coordinates keep them on the moving coat.
       float time=stainAge,force=cutSite.w;
       vec2 uv=rest.xy-cutSite.xy;
-      float wetness=clamp(1.16-time*.43,.21,1.);
+      float wetness=clamp(1.06-time*.53+.31*surge,.21,1.);
       float fibre=noise(rest.xy*94.+identity),n=noise(uv*34.-identity);
       float capillary=noise(uv*177.+n);
       float draw=clamp(time*8.,0.,1.);
@@ -717,13 +717,19 @@ const fragment=`
       float bias=.33*sin(identity*2.9)*(1.-throat);
       float crossCut=uv.y+bias*uv.x+.019*grainShift+.008*(capillary-.5);
       float slash=abs(crossCut)+(.28-.13*throat+.12*mouth)*abs(uv.x);
-      float depth=(.015+.009*press+.003*throat-.006*mouth)*draw;
+      float depth=(.015+.009*press+.003*throat-.006*mouth)*draw*(1.+.32*surge);
       float deep=1.-smoothstep(.36*depth,depth+.003,slash);
       float lip=(1.-smoothstep(.0,.0055,abs(slash-depth)))*draw;
       float spec=pow(max(0.,dot(normalize(V+L),N)),15.);
-      float glint=lip*max(0.,sign(crossCut))*(.21+.79*fibre);
+      // The swollen lower lip takes a narrow highlight. As the seam
+      // opens, darken the opposite bevel and keep the thread rough.
+      float slope=sign(crossCut)*lip;
+      float glint=max(0.,slope)*(.21+.79*fibre);
+      float seep=(1.-smoothstep(.0,.072,slash))*(.48+.52*n)*surge;
+      vec3 bent=normalize(N+vec3(bias,-1.,0.)*slope*.61);
+      spec=mix(spec,pow(max(0.,dot(normalize(V+L),bent)),37.),lip);
       float fresh=clamp(.059+fibre*.122+.26*lampGlow+lit*.22+.102*rim,.03,.59);
-      fresh*=.94-.32*poolMask+.23*drip+.15*capillary;
+      fresh*=.94-.32*poolMask+.23*drip+.15*capillary+.61*seep+.23*min(0.,slope);
       vec3 clot=vec3(fresh,.002,.006)*(.37+.63*wetness)*(1.-deep*.89);
       clot+=vec3(.27*spec+.052*rim+.037*smoothstep(.72,.94,capillary))*(1.-deep)*wetness;
       clot+=vec3(.31,.14,.12)*glint*wetness;
@@ -750,7 +756,7 @@ export function robe(id:number){
   const [, ,shirt,trousers,hair]=wardrobe[id]
   return new ShaderMaterial({
     vertexShader:vertex,fragmentShader:fragment,side:DoubleSide,transparent:true,forceSinglePass:true,
-    uniforms:{letterGrip:{value:0},stainAge:{value:-1},cutSite:{value:new Vector4()},portrait:{value:0},albedo:{value:new Vector3(shirt,trousers,hair)},focus:{value:0},flip:{value:1},reveal:{value:1},identity:{value:id*.773},
+    uniforms:{letterGrip:{value:0},stainAge:{value:-1},surge:{value:0},cutSite:{value:new Vector4()},portrait:{value:0},albedo:{value:new Vector3(shirt,trousers,hair)},focus:{value:0},flip:{value:1},reveal:{value:1},identity:{value:id*.773},
       gauntlet:{value:id===1?1:id===4?2:id===11?3:id===6?4:0},
       form:{value:new Vector4(...portraits[id])},expression:{value:new Vector4()},effort:{value:new Vector4()},features:{value:new Vector4(0,0,0,0)},
       silhouette:{value:new Vector4(role[id][2],Number(longCoat(id)),0,0)},

@@ -1,6 +1,7 @@
 import {CylinderGeometry,Mesh,MeshStandardMaterial,Vector3} from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {people,memoryOf} from '../story'
+import {rhythm,contraction} from './castPulse'
 import {part,signature,type Token} from './castScore'
 import {reactionTiming} from '../reactions'
 import type {WorldState} from '../world'
@@ -324,6 +325,15 @@ function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:b
     const impact=span(u,fatigue+.12,fatigue+.28,fatigue+.301,fatigue+.53)*motion
     const pull=side*(seed>.52?1:-1)
     const strain=(.55+.45*cos((u-.17)*(nerve?52:airway?19:13)))*resist
+    // The effort starts before the second outflow. The head tips back
+    // on intake and comes forward as the shoulders give, never after rest.
+    const beats=rhythm(id)
+    const gasp=contraction(beats,u)*motion*(1-slack)
+    const yieldHead=contraction(beats,u-.083)*motion*(1-slack)
+    // Lea, Mina, Vera and Matilde have a constrained neck, suture,
+    // needle or grip. Their own rig controls the physical recoil.
+    const guided=id==='V001'||id==='V050'||id==='V057'||id==='V092'
+    const resistance=locked||guided?0:free
     p.exhausted=slack
     p.look+=pull*((fast?.4:.18)*hit-.29*impact+.17*strain)
     p.tilt=(p.tilt??0)+pull*((fast?.54:.16)*hit+.077*strain+.31*slack)
@@ -342,6 +352,9 @@ function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:b
         p.sleeveL=id==='V057'&&motion===1?ramp(u,.57,.8):p.sleeveR
       }
     }
+    p.dip+=resistance*(airway||loss==='burn'?.215:.122)*(yieldHead-gasp)
+    p.tilt!+=resistance*pull*(.047*gasp-.018*yieldHead)
+    p.lean!+=resistance*(.051*yieldHead-.029*gasp)
     const hang=loss==='hang'
     p.dip=mix(p.dip,hang?-.43:prone?.21:.51+.14*offset,slack)
     p.look=mix(p.look,pull*(.14+.27*seed),slack)
@@ -351,8 +364,8 @@ function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:b
       p.spare=mix((p.spare??.34)+(airway?.49:.27)*claw-.17*strain,prone?.27:.025,slack)
       p.extend=mix((p.extend??0)+(airway?-.16:.18)*claw*free,0,slack)
     }
-    p.flinch=(p.flinch??0)+(.29*hit+.23*strain)*(1-slack)
-    p.breath=((p.breath??1)+.51*claw+.27*strain)*(1-slack)
+    p.flinch=(p.flinch??0)+(.29*hit+.23*strain+.117*gasp*resistance)*(1-slack)
+    p.breath=((p.breath??1)+.51*claw+.27*strain+.63*gasp*resistance)*(1-slack)
     if(!prone){
       // Respect the last guided contact before the torso can turn away.
       const pinned=id==='V001'?.47:id==='V057'?.93:id==='V050'?.24:id==='V092'?.27:0
@@ -431,6 +444,15 @@ function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:b
     const release=releaseDelay(p,key,earlyRelease(id),paper.has(key))
     const hold=result&&dead?1-ramp(u,release,release+.29):1
     p.extend=ext+hold*Math.max(0,.53-.56*ext)
+  }
+  if(id==='V043'&&result&&!dead){
+    // Withdraw from the press, then lift the impression to eye level.
+    // Hold through the reverse angle before returning the book to the chest.
+    const offer=span(u,.12,.49,1.43,2.1)
+    const turn=span(u,.48,.89,1.08,1.72)
+    p.gesture=mix(p.gesture??0,.772+.154*turn-.22*(p.flinch??0),offer)
+    p.extend=mix(p.extend??0,.316+.126*turn,offer)
+    p.dip=mix(p.dip,.19-.154*turn,offer)
   }
   return p
 }

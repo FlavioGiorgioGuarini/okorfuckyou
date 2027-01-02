@@ -10,6 +10,7 @@ import {ramp,measures} from './castMotion'
 import {reactionTiming} from '../reactions'
 import {ventilator,Ventilation} from './castBreather'
 import {Turnstile} from './turnstile'
+import {BrunoPress} from './brunoPress'
 
 const up=new Vector3(0,1,0)
 const v=(x=0,y=0,z=0)=>new Vector3(x,y,z)
@@ -122,6 +123,7 @@ export class WardSupports extends Group {
   private readonly cable=line()
   private readonly yoke=line()
   private readonly rack=[fixture(3,true),fixture(3,false),fixture(11,true),fixture(11,false)]
+  private readonly press=new BrunoPress(this.rack[3])
   private readonly hose=new Ventilation()
   private readonly turnstile=new Turnstile()
   constructor(){
@@ -130,6 +132,7 @@ export class WardSupports extends Group {
     // Black braid against the blown-out end of the lift shaft.
     this.cable.material.color.setHex(0x282828)
     this.cable.material.roughness=.87
+    this.rack[3].add(this.press)
     this.add(this.cable,this.yoke,...this.rack,this.hose,this.turnstile)
   }
   draw(s:WorldState,p:Pose,actor:Player,deck:number){
@@ -161,6 +164,10 @@ export class WardSupports extends Group {
     tray.quaternion.copy(actor.frame.quaternion)
     const size=measures(s.stage)
     tray.scale.set(size[0]*size[1],size[0],size[0])
+    if(id===11){
+      const dead=s.phase==='result'&&s.torn.includes(s.stage)
+      this.press.draw(dead?(s.shotAge??s.progress*3.5)-reactionTiming(s.stage,true):-1,s.reduced)
+    }
     if(['V022','V023'].includes(people[s.stage].id))this.hose.draw(actor,s,base.position,p.flinch??0)
   }
 }
