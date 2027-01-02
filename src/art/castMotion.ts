@@ -101,7 +101,7 @@ export type Pose={
   recline?:number
   aerial?:number
   quiet?:number
-  letter?:{offer:number,open:number,limp:number,beat:number}
+  letter?:{offer:number,open:number,limp:number,beat:number,appeal:number,grasp:number}
   exhausted?:number
   roll?:number
   torsion?:number
@@ -328,7 +328,11 @@ export class Player {
         // Keep the falling forearm outside the knee as the pelvis drops.
         goal.x+=.195*limp
         goal.lerp(this.letterWrist,1-limp)
+        goal.z+=.152*paper.appeal
+        goal.y+=.067*paper.appeal
+        goal.x-=.042*paper.appeal
         hand.slerp(this.letterTurn.clone().multiply(holdPaper),1-limp)
+        hand.multiply(rot(.33*paper.appeal,-.41*paper.appeal,.16*paper.grasp))
         pole[0]=.89-.51*limp
         pole[1]=-.624
         pole[2]=-.241
@@ -349,8 +353,9 @@ export class Player {
       if(weightless>0)hand.multiply(rot(.38*weightless,-d*.11*weightless,.21*d*weightless))
       this.set('wrist'+n,hand)
       this.morph[i]=mix(.14+.27*run+.24*rise+.15*weight+.083*check*quiet,d===1?1:.063,grab)
-      if(paper&&d===1)this.morph[i]=.041
+      if(paper&&d===1)this.morph[i]=.041+.68*paper.grasp
       this.morph[i]*=1-.86*weightless
+      if(paper)this.morph[i]+=(d===1?.146:.093)*weightless
       this.morph[2+i]=flex
       if(grab>0){
         this.handle.copy(palm).applyQuaternion(hand)

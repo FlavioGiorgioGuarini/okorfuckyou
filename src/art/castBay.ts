@@ -1,7 +1,7 @@
 import {CylinderGeometry,Mesh,MeshStandardMaterial,Vector3} from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {people,memoryOf} from '../story'
-import {part,signature} from './castScore'
+import {part,signature,type Token} from './castScore'
 import {reactionTiming} from '../reactions'
 import type {WorldState} from '../world'
 import {servicePose} from './places'
@@ -197,9 +197,18 @@ const yielding:Record<Wound,readonly [number,number,number,number,number,number]
   echo:   [ .19,.14,.23,-.27, .16, .29]
 }
 // These witnesses let go before the reflex lifts the hand to the face.
-export function earlyRelease(id:string){return id==='V095'||id==='V098'||id==='V084'||id==='V045'}
+const firstReflex=new Set(['V020','V028','V030','V033','V045','V047','V049','V084','V095','V096','V098'])
+export function earlyRelease(id:string){return firstReflex.has(id)}
+export const paper=new Set<Token>(['letter','mail','card','notice','tag','portrait','cloth','film','ticket','sheet','negative','map'])
+export const pages=new Set<Token>(['letter','mail','recipes','book','chart','register','notice','score','map','tile','tag',
+  'portrait','card','foil','ticket','badge','film','negative','sheet'])
+
+export function releaseDelay(p:Pose,key:Token,early:boolean,light:boolean){
+  return early?.056:p.letter?.134:p.recline!==undefined?.074:key==='mask'?.04:light?.19:.075
+}
+
 function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:boolean,side:number){
-  const [,age,build,,wait,rescue,loss]=part(id)
+  const [,age,build,key,wait,rescue,loss]=part(id)
   const past=memoryOf(id)
   const seed=signature(id,17),offset=signature(id,18)
   const period=2.45+1.9*seed
@@ -323,6 +332,9 @@ function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:b
       p.lean!+=(-.13*hit+.12*impact+.05*strain)*free
       p.shift!+=pull*(.27*hit-.24*impact+.15*strain)*free
       if(!locked&&loss!=='hang')p.collapse=Math.min(.57,p.collapse!+.091*slack+.028*impact)
+      // On the narrow stance the right knee used to pass above the hip.
+      // Absorb the last part of the drop without snapping at a hard limit.
+      if(id==='V028'&&p.collapse!>.24)p.collapse=.24+.09*Math.tanh((p.collapse!-.24)/.09)
     }
     const hang=loss==='hang'
     p.dip=mix(p.dip,hang?-.43:prone?.21:.51+.14*offset,slack)
@@ -374,12 +386,18 @@ function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:b
     const recoil=dead?ramp(u,-.064,.049):0
     const offer=1-(dead?.24*recoil:.91*ramp(u,.04,.89))
     const beat=sin(p.t*3.67)*motion*(1-recoil)
-    p.letter={offer,beat,open:dead?ramp(u,.019,.202):0,limp:dead?ramp(u,.38,.77):0}
+    // When the letter has already slipped, the empty hand reaches after
+    // the recipient. The fingers close too late and the elbow gives way.
+    const appeal=dead?span(u,.387,.512,.552,.753)*motion:0
+    const grasp=dead?span(u,.442,.565,.64,.87)*motion:0
+    p.letter={offer,beat,appeal,grasp,open:dead?ramp(u,.019,.202):0,limp:dead?ramp(u,.38,.77):0}
     p.spare=.23+(dead?.61*span(u,-.13,.052,.245,.66):.21*ramp(u,.12,.87))
     p.gesture=.22
     p.dip=mix(p.dip,.11+.16*(1-offer),dead?1-ramp(u,.1,.4):.59)
     if(dead){
       const stiff=ramp(u,.31,.52)
+      p.look=mix(p.look,-.071,appeal*.82)
+      p.dip-=.096*appeal
       p.collapse!*=stiff
       p.lean!*=.13+.87*stiff
     }
@@ -390,10 +408,23 @@ function interpret(p:Pose,id:string,motion:number,u:number,result:boolean,dead:b
     if(earlyRelease(id)){
       const hold=span(u,-.41,-.135,.059,.243)
       const offer=id==='V095'?.61:id==='V045'?.53:.576
-      p.gesture=mix(p.gesture??0,offer-.22*(p.flinch??0),hold)
+      // The burned patient's combined reflex can exceed twice the reachable
+      // arm lift. Blend toward its physical limit before easing the grip,
+      // otherwise the elbow reaches full extension in a single frame.
+      const flinch=.22*(p.flinch??0)
+      const lift=p.gesture??0
+      p.gesture=mix(id==='V028'?Math.min(lift,1-flinch):lift,offer-flinch,hold)
       p.extend=mix(p.extend??0,.48,hold)
     }
     p.breath!*=1-stop
+  }
+  // Evaluate the extended arm as part of the authored pose. The exact
+  // same rig is used on a seek, on a replay and when detaching the prop.
+  if(!p.letter&&!prone&&pages.has(key)){
+    const ext=p.extend??0
+    const release=releaseDelay(p,key,earlyRelease(id),paper.has(key))
+    const hold=result&&dead?1-ramp(u,release,release+.29):1
+    p.extend=ext+hold*Math.max(0,.53-.56*ext)
   }
   return p
 }

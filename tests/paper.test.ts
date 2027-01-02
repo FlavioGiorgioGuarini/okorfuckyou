@@ -18,7 +18,8 @@ test('Fascicoli e biglietti · la mano lascia cadere la pagina prima della reazi
   await cast.ready
   let gap=Infinity,shots=0
   try{
-    for(const id of ['V045','V084','V095','V098']){
+    const ids=['V020','V028','V030','V033','V045','V047','V049','V084','V095','V096','V098']
+    for(const id of ids){
       const slots=draw(0,0n)
       const idx=catalogue.findIndex(person=>person.id===id)
       const stage=slots.findIndex(key=>wardOf(Number(key.slice(1))-1)===wardOf(idx))
@@ -44,6 +45,6 @@ test('Fascicoli e biglietti · la mano lascia cadere la pagina prima della reazi
       }
     }
     t.diagnostic(JSON.stringify({gap,shots}))
-    assert.equal(shots,196)
+    assert.equal(shots,ids.length*49)
   }finally{cast.release();activate(draw(0,0n))}
 })

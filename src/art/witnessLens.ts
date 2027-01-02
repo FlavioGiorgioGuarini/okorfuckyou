@@ -69,7 +69,10 @@ export function witnessLens(s:WorldState,camera:PerspectiveCamera,actor?:Player)
   // wards move across the forearm instead of drifting behind the fist.
   const chest=dead&&torso.has(person.id)&&angle!==11&&angle!==3
   const sideStep=chest&&(angle===8||angle===6||angle===5)
-  const turn=sideStep?-.46+.22*t:dead?-.19*t:.21*t
+  // Stay inside the overhead service rail throughout the recoil, including
+  // the brief upward kick when the watch slips from the palm.
+  const inside=person.id==='V062'||person.id==='V060'
+  const turn=inside?.32-.12*t:sideStep?-.46+.22*t:dead?-.19*t:.21*t
   camera.position.set(aim.x-d*(offset+turn),aim.y+height+(dead?.3*t:-.12*t),aim.z+reach+(dead?.25:-.23)*t)
   camera.lookAt(aim)
   camera.rotateZ(d*(dead?.058:-.019)*t)

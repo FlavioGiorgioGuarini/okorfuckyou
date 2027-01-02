@@ -169,8 +169,22 @@ export class Machinery extends Ink{
     if(fall<1||this.echo)this.key(x,this.echo?.42:.62-(this.level+.62)*fall*fall,.29-.89*fall,arc+.88*fall)
     if(this.dead){
       const drop=clamp((t-.69)/.53)
-      if(drop>0&&drop<1)this.disc([-.24,.56-(this.level+.56)*drop*drop,.28-.89*drop],.051,.105,WET,6)
-      this.drip(-.24,.47,.26,.27*hold(t,.5,.82),WET)
+      // Grow a bead at the end of the run and stretch the neck as it
+      // breaks away. Seen edge-on in the reverse angle of the turnstile.
+      const wet=hold(t,.5,.69)
+      if(wet>0){
+        const x=-.24,y=.47-.27*wet,z=.26
+        this.tube([x,.47,z],[x,y,z],.007,WET,.004,7)
+        if(drop<1){
+          const tip=y-(this.level+y)*drop*drop
+          const depth=z-.32*drop
+          const r=.012*wet
+          const length=(2+3.1*drop)*r
+          this.tube([x,tip,depth],[x,tip-length,depth],.001,-.68,r,9)
+          this.tube([x,tip-length,depth],[x,tip-length-.6*r,depth],r,-.87,.85*r,9)
+          this.tube([x,tip-length-.6*r,depth],[x,tip-length-r,depth],.85*r,-.51,.001,9)
+        }
+      }
     }
   }
   private filter(){

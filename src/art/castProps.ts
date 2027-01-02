@@ -9,16 +9,15 @@ import {reactionTiming} from '../reactions'
 import {servicePose} from './places'
 import {part,signature,type Token} from './castScore'
 import {ramp,span,type Player,type Pose} from './castMotion'
-import {wardPose,earlyRelease} from './castBay'
+import {wardPose,earlyRelease,paper,pages,releaseDelay} from './castBay'
 import {gripDepth} from './castWrists'
+import {Linen} from './castLinen'
 import {SiroMask} from './siroMask'
 
 const {PI,sin,cos,min,max}=Math
 const black=.023,tin=.34,white=.75,bone=.53
 const xAxis=new Vector3(1,0,0),yAxis=new Vector3(0,1,0),zAxis=new Vector3(0,0,1)
-const rigidFace=new Set<Token>(['letter','mail','recipes','book','chart','register','notice','score','map','tile','tag',
-  'portrait','card','foil','ticket','badge','tape','camera','film','negative','sheet','cloth','keysIvory','buckle','brace','band'])
-const paper=new Set<Token>(['letter','mail','card','notice','tag','portrait','cloth','film','ticket','sheet','negative','map'])
+const rigidFace=new Set<Token>([...pages,'tape','camera','cloth','keysIvory','buckle','brace','band'])
 type Shape=Token|'trolley'|'wheelset'
 
 /** One indexed buffer per keepsake. All dimensions in metres. Only the
@@ -198,9 +197,10 @@ function form(key:Shape){
       }
       break
     }
+    case 'cloth':return new Linen()
     case 'tile':case 'tag':case 'portrait':case 'card':case 'foil':case 'shard':case 'wedge':
-    case 'ticket':case 'badge':case 'cloth':case 'sheet':{
-      if(key==='cloth'||key==='sheet'||key==='foil'){
+    case 'ticket':case 'badge':case 'sheet':{
+      if(key==='sheet'||key==='foil'){
         for(let j=-4;j<=4;j++)box(j*.021,0,.012*sin(j*1.4),.024,.18+.09*cos(j*.6),.019,.41+.22*cos(j*1.2),.098)
       }else if(key==='shard'||key==='wedge'){
         add(new CylinderGeometry(.02,.076,.12,4),bone)
@@ -302,6 +302,9 @@ export class Keepsakes extends Group{
   private readonly palm=new Vector3()
   private readonly cotton=new Vector3()
   private readonly handleQ=new Quaternion()
+  private readonly secondary=new Vector3()
+  private readonly armQ=new Quaternion()
+  private readonly throwAxis=new Vector3()
   private dropId=''
   private dropTake?:number
   private dropReduced=false
@@ -361,7 +364,7 @@ export class Keepsakes extends Group{
     return this.palm.set(-d*.034,-.107,.023).applyQuaternion(joint.q).add(joint.p)
       .multiply(f.scale).applyQuaternion(f.quaternion).add(f.position)
   }
-  private support(actor:Player,d:number,thickness:number){
+  private support(actor:Player,d:number,thickness:number,both:boolean){
     const wrist=actor.joints[d>0?'wristL':'wristR'],f=actor.frame,item=this.held
     const axis=this.cotton.copy(zAxis).applyQuaternion(item.quaternion)
       .applyQuaternion(this.handleQ.copy(f.quaternion).invert()).multiply(f.scale)
@@ -370,6 +373,31 @@ export class Keepsakes extends Group{
     item.translateZ(delta+thickness+.003)
     item.translateX(.032*d)
     item.translateY(.023)
+    if(!both)return
+    // Measure the other hand in the same frame as the paper. Its fingers
+    // can lead the wrist by several centimetres during the defensive reflex.
+    const other=actor.joints[d>0?'wristR':'wristL']
+    const centre=this.secondary.copy(other.p).multiply(f.scale).applyQuaternion(f.quaternion)
+      .add(f.position).sub(item.position).applyQuaternion(this.handleQ.copy(item.quaternion).invert())
+    const {min:lo,max:hi}=item.geometry.boundingBox!
+    // Direction of the nearest edge in metres, including the sheet stretch.
+    const x=centre.x,y=centre.y
+    const edge=this.palm.set(max(lo.x*item.scale.x,min(x,hi.x*item.scale.x))-x,
+      max(lo.y*item.scale.y,min(y,hi.y*item.scale.y))-y,0)
+    const radius=edge.length()
+    if(radius>.235*actor.height)return
+    const inv=this.armQ.copy(other.q).invert()
+    axis.copy(zAxis).applyQuaternion(item.quaternion).applyQuaternion(this.handleQ.copy(f.quaternion).invert())
+      .multiply(f.scale).applyQuaternion(inv)
+    const lift=centre.z+gripDepth(actor.body,-d,axis)+thickness+.003
+    if(lift<=0)return
+    if(!radius){item.translateZ(lift);return}
+    // Do not move the page for a hand merely crossing its infinite plane.
+    // Ease the edge contact outside the physical extent, never inside it.
+    edge.multiplyScalar(1/radius).applyQuaternion(item.quaternion).applyQuaternion(this.handleQ)
+      .multiply(f.scale).applyQuaternion(inv)
+    const gap=radius-gripDepth(actor.body,-d,edge)
+    item.translateZ(lift*(1-ramp(gap,.004,.05)))
   }
   private show(key:Token,opacity:number){
     this.visible=opacity>.01
@@ -409,6 +437,7 @@ export class Keepsakes extends Group{
     const seed=signature(id,19)
     const rocking=.09*quiet*sin((2.08+seed)*p.t+seed*3.1)
     const pitch=rescue==='fold'?.62:rescue==='polish'?.34:.17
+    if(item.geometry instanceof Linen)item.geometry.flex(0,quiet)
     item.position.copy(this.locate(actor,d))
     item.rotation.set(-.14+rocking-.37*left,actor.frame.rotation.y-.22*d,.11*d+rocking+pitch*left)
     if(key==='watch'||key==='coin'||key==='wheel'||key==='fan'){
@@ -432,7 +461,8 @@ export class Keepsakes extends Group{
       item.rotateZ(.184*loosen)
       item.translateX(.025*actor.height-.16)
       item.translateY(.018*actor.height)
-    }else if(rigidFace.has(key))this.support(actor,d,key==='letter'?.011:-item.geometry.boundingBox!.min.z)
+    }else if(rigidFace.has(key))this.support(actor,d,key==='letter'?.011:-item.geometry.boundingBox!.min.z,
+      pages.has(key)&&p.recline===undefined)
     if(id==='V018'){
       const flower=actor.joints.head,f=actor.frame
       const saving=dead?0:ramp(u,.11,.73)
@@ -457,6 +487,13 @@ export class Keepsakes extends Group{
         this.origin.copy(item.position)
         this.origin.y-=deck
         this.rotationAtRelease.copy(item.quaternion)
+        if(pages.has(key)){
+          const loss=part(id)[6]
+          const crush=loss==='flatten'||loss==='slam'||loss==='drop'
+          this.throwAxis.copy(zAxis).applyQuaternion(item.quaternion)
+          this.throwAxis.y=0
+          this.throwAxis.setLength(crush?.374:.245)
+        }
         this.sizeAtRelease.copy(item.scale)
         this.dropId=id
         this.dropTake=s.introId
@@ -515,7 +552,7 @@ export class Keepsakes extends Group{
     const d=p.target?-1:(p.lateral??1)
     const light=paper.has(key)
     const sheet=earlyRelease(id)
-    const release=sheet?.056:p.letter?.134:p.recline!==undefined?.074:key==='mask'?.04:light?.19:.075
+    const release=releaseDelay(p,key,sheet,light)
     if(dead&&u>=release){
       const t=u-release
       this.detach(s,actor,p,key,d,release,t,deck)
@@ -558,24 +595,32 @@ export class Keepsakes extends Group{
         item.position.y=max(deck+height,item.position.y-speed*air-2.52*air*air)
       }else{
         const depth=max(0,this.origin.y)
-        const gravity=light?1.39:4.905
+        const gravity=key==='cloth'?2.63:light?1.39:4.905
         const flight=Math.sqrt(max(.00001,depth)/gravity)
         const air=min(t,flight)
         const settle=ramp(air,0,flight+.001)
         const drift=light?.21*sin(air*4.28):.084
-        if(sheet){
+        if(item.geometry instanceof Linen){
+          item.geometry.flex(.94*air/flight,quiet)
+          item.position.x+=d*(.28*air+.038*quiet*sin(10*air))
+          item.rotateX(.25*quiet*sin(15*air))
+          item.rotateY(.45*quiet*sin(10*air))
+        }else if(sheet){
           // The leading edge tips out of the grip. Drift to the outside of
           // the releasing arm instead of crossing the mouth on the way down.
           item.position.x+=d*air*(.32+.14*quiet)
           item.rotateX(.45*quiet*ramp(air,0,.24))
         }else item.position.x-=settle*d*(.136+quiet*drift)
         item.position.z+=.27*air
+        // The wrist knocks the sheet outwards once. Air drag dissipates
+        // the impulse. Neither hand can pull it back, even on a seek.
+        if(pages.has(key))item.position.addScaledVector(this.throwAxis,1-Math.exp(-6.6*air))
         item.rotateZ(quiet*settle*(light?.45*sin(air*4.3):1.24*d))
         // Settle flat in world space with the original bearing preserved.
         const normal=this.cotton.copy(zAxis).applyQuaternion(item.quaternion)
         this.handleQ.setFromUnitVectors(normal,yAxis).multiply(item.quaternion)
         item.quaternion.slerp(this.handleQ,ramp(air,flight*.44,flight))
-        item.position.y=max(deck+this.clearance(),item.position.y-gravity*air*air)
+        item.position.y=max(deck+this.clearance(item.geometry instanceof Linen),item.position.y-gravity*air*air)
       }
     }else{
       this.dropId=''

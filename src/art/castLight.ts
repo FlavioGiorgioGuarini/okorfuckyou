@@ -669,7 +669,9 @@ const fragment=`
       // The jaw, collar and weave draw the flow down. Leave the eye line
       // clear through the gasp, with isolated spray on the cheekbones.
       float mouth=step(1.59,cutSite.y);
-      float taper=mix(.92,.62,mouth);
+      float throat=step(1.48,cutSite.y)*(1.-mouth);
+      float press=step(.97,force)*(1.-throat);
+      float taper=mix(.92+.17*press+.13*throat,.62,mouth);
       float by=max(0.,-uv.y);
       float run=uv.y+.21*by+.051*bloom;
       float grainShift=n-.5;
@@ -681,21 +683,28 @@ const fragment=`
       float poolMask=1.-smoothstep(radius*.78,radius+.009,shape);
       // Follow the weave at different scales. Break up the long trails as
       // the fabric drinks them in. A faster rivulet gathers a heavier tip.
+      // Split the flow along the folds. Stagger the channels so that a
+      // trail can bulge without painting parallel stripes down the coat.
       float col=uv.x+.006*grainShift+skew*by+.019*(noise(uv*16.+identity)-.5)
-        +.013*(noise(uv*vec2(23.,7.)-identity)-.5);
-      float width=.018,slot=floor(col/width);
+        +.013*(noise(uv*vec2(23.,7.)-identity)-.5)
+        +.009*sin(18.*by+identity+uv.x*66.)*smoothstep(.06,.32,by);
+      float width=.02+.004*press,slot=floor(col/width);
       float roll=hash(vec2(identity,slot));
       float barrel=abs(fract(col/width)-.26-.48*roll);
-      float extent=(.173+.49*roll)*smoothstep(.0,.46+.32*(1.-roll),time);
+      float extent=(.173+.49*roll+.13*throat)*smoothstep(.0,.46+.32*(1.-roll),time);
       float head=1.-smoothstep(.0,.017,abs(by-extent));
-      float channel=.058+.22*roll+.13*grainShift+.093*head+.072*(capillary-.5);
+      float channel=.062+.242*roll+.25*grainShift+.11*head+.11*(capillary-.5);
+      channel=clamp(channel,.022,.395);
       float drip=(1.-smoothstep(channel*.32,channel+.038,barrel))*smoothstep(.24,.58,roll)*
         (.79+.21*capillary)*
         (1.-smoothstep(.72,1.0,abs(uv.x)/(.014+.077*draw)))*
         smoothstep(.0,.017,by)*(1.-smoothstep(extent,extent+.012,by))*draw;
-      vec2 cell=uv*63.;
+      // Irregular satellite droplets. Keep each offset stable in bind
+      // space through the recoil and the change of camera.
+      vec2 cell=uv*59.+grainShift*.29;
       float scatter=hash(floor(cell)+identity);
-      float spit=1.-smoothstep(.013,.072+.206*scatter,length(fract(cell)-.5));
+      vec2 bead=fract(cell)-.5+.39*(vec2(hash(floor(cell)+.734),hash(floor(cell)-3.291))-.5);
+      float spit=1.-smoothstep(.013,.064+.209*scatter,length(bead*vec2(1.12,.84)));
       spit*=step(.706,scatter)*(1.-smoothstep(.096,.31,d))*smoothstep(.0,.1,time);
       float cover=max(poolMask,max(drip,spit));
       cover*=smoothstep(-.037,.044,rest.z)*(1.-smoothstep(.11,.21,uv.y));
@@ -703,13 +712,22 @@ const fragment=`
       cover=mix(cover,.34*spit,brow);
       cover*=1.-min(1.,eye+lid+brows);
       cover*=1.-.7*smoothstep(.15,.193,abs(rest.x))*(1.-smoothstep(1.19,1.44,rest.y));
-      float slash=abs(uv.y+.19*uv.x+.016*(n-.5))+.21*abs(uv.x);
-      float deep=1.-smoothstep(.006,.019,slash);
+      // A ragged crushed opening, a narrower transverse break, or
+      // pooled blood at the lips. The torn edge darkens as the pulse fades.
+      float bias=.33*sin(identity*2.9)*(1.-throat);
+      float crossCut=uv.y+bias*uv.x+.019*grainShift+.008*(capillary-.5);
+      float slash=abs(crossCut)+(.28-.13*throat+.12*mouth)*abs(uv.x);
+      float depth=(.015+.009*press+.003*throat-.006*mouth)*draw;
+      float deep=1.-smoothstep(.36*depth,depth+.003,slash);
+      float lip=(1.-smoothstep(.0,.0055,abs(slash-depth)))*draw;
       float spec=pow(max(0.,dot(normalize(V+L),N)),15.);
+      float glint=lip*max(0.,sign(crossCut))*(.21+.79*fibre);
       float fresh=clamp(.059+fibre*.122+.26*lampGlow+lit*.22+.102*rim,.03,.59);
       fresh*=.94-.32*poolMask+.23*drip+.15*capillary;
       vec3 clot=vec3(fresh,.002,.006)*(.37+.63*wetness)*(1.-deep*.89);
-      clot+=vec3(.27*spec+.052*rim+.037*smoothstep(.72,.94,capillary))*wetness;
+      clot+=vec3(.27*spec+.052*rim+.037*smoothstep(.72,.94,capillary))*(1.-deep)*wetness;
+      clot+=vec3(.31,.14,.12)*glint*wetness;
+      clot+=vec3(.124,.041,.035)*head*drip*wetness;
       surface=mix(surface,clot,clamp(1.37*cover,0.,1.));
     }
     // The hand behind the envelope is exposed as the fingers open.

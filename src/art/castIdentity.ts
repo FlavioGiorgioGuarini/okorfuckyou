@@ -68,11 +68,18 @@ export class Pattern{
         b=this.joints.cervical
         k=v*v*(3-2*v)*.88
       }
-      if(bone===torso||bone==='skirt'||bone==='mail'){
+      if(bone===torso||bone==='skirt'||bone==='mail'||bone==='gown'){
         a=this.joints.pelvis
         b=this.joints.ribcage
         k=clip((y-1.009)/.226)
-        if((bone==='skirt'||bone==='mail')&&y<.943){
+        if(bone==='gown'&&y<1){
+          // Both white coats split down the front. Lift each flap with
+          // its own femur, including its inside edge. Ease the flank into
+          // the fixed seat to keep the back seam closed during a stride.
+          const wrap=clip((z+.14)/.225)
+          b=this.joints[x<0?'thighR':'thighL']
+          k=clip((1-y)/.18)*wrap*wrap*(3-2*wrap)
+        }else if((bone==='skirt'||bone==='mail')&&y<.943){
           // Spread the hem across both moving thighs. Keep the centre
           // pleat on the pelvis so a stride never swaps the side weights.
           b=this.joints[x<0?'thighR':'thighL']
@@ -648,7 +655,7 @@ function outer(g:Pattern,id:number){
     const cone=.192+role[id][2]*.008
     const apron=id===3||id===13
     const open=apron?.121:id===8?.012:cut?.064:.043
-    g.grid(32,22,mat,draped?'skirt':torso,(u,v)=>{
+    g.grid(32,22,mat,id===3||id===8?'gown':draped?'skirt':torso,(u,v)=>{
       const row=Math.round(v*22)
       if(row>=13)return facing(id,u,row-13,32)
       const y=lerp(.944-length,yoke[0][0],row/13)
@@ -663,7 +670,10 @@ function outer(g:Pattern,id:number){
       const rx=cone+ease-.026*belt+pleat
       const rz=.142+ease-.026*belt+pleat+.007*lip-.005*binding
       const gather=draped?.031*hem*max(0,z):0
-      return [[rx*x,y+.009*sin(7*a)*hem,rz*z+gather],.93+19*pleat-.09*z+.17*lip-.23*binding]
+      const height=y+.009*sin(7*a)*hem
+      // The tied coat needs extra room over the edge of the undershirt.
+      const flare=id===3?bell((height-.962)/.097):0
+      return [[rx*x*(1+.125*flare),height,rz*z*(z>0?1+.105*flare:1)+gather],.93+19*pleat-.09*z+.17*lip-.23*binding]
     })
   }
   if([0,1,2,4,5,6,9,10,11,14].includes(id)){
