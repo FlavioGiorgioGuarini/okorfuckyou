@@ -57,10 +57,13 @@ async function pageFor(opts={}){
  page.setDefaultTimeout(15000)
  return page
 }
+// A Windows CI VM using software rendering can take over a minute to
+// compile the scene. Keep hardware timing and all in-game deadlines intact.
+const startupTimeout=process.platform==='win32'&&args.length>0&&process.env.GITHUB_ACTIONS==='true'?90000:60000
 const load=async page=>{
  const t=performance.now()
  await page.goto(url)
- await page.waitForFunction(()=>document.querySelector('#enter:enabled')||document.querySelector('#retry:not([hidden])'),null,{timeout:60000}).catch(cause=>{
+ await page.waitForFunction(()=>document.querySelector('#enter:enabled')||document.querySelector('#retry:not([hidden])'),null,{timeout:startupTimeout}).catch(cause=>{
    console.error('Preparazione',errors.slice(0,4))
    throw cause
  })
