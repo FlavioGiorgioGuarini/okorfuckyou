@@ -26,7 +26,7 @@ export function installVirtualCamera({fixtures,fps=24}) {
         await img.decode()
         images[name] = img
       }
-      window.pose = (name,paired) => {
+      const paint = (name,paired) => {
         ctx.fillStyle = '#aaa'
         ctx.fillRect(0,0,640,480)
         if (!name) return
@@ -44,9 +44,25 @@ export function installVirtualCamera({fixtures,fps=24}) {
           ctx.restore()
         }
       }
+      // Test input only. Drawing the original 4000×3000 JPEG on every OK
+      // can stall the main thread for 60 ms before the camera emits a frame.
+      // Compose each pose at camera resolution once, before calibration.
+      const prepared = new Map()
+      for(const token of [...Object.keys(images),'conflict','']){
+        for(const paired of [true,false]){
+          paint(token,paired)
+          prepared.set(token+paired,await createImageBitmap(canvas))
+        }
+      }
+      window.pose=(name,paired=true)=>ctx.drawImage(prepared.get(name+paired),0,0)
       window.pose('two',true)
       const timer=setInterval(()=>{
-        if(!stream.active){clearInterval(timer);return}
+        if(!stream.active){
+          clearInterval(timer)
+          for(const image of prepared.values())image.close()
+          prepared.clear()
+          return
+        }
         ctx.fillRect(0,0,1,1)
       },Math.floor(1000/fps))
       return stream

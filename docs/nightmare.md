@@ -10,6 +10,12 @@ Ogni domanda può avere entrambi gli esiti. Il gesto affermativo vale per la fra
 
 La produzione è modulare. [La scheda di ciascun interprete](../src/art/castScore.ts) lega l’identità a corporatura, costume, oggetto e gesti di attesa, sopravvivenza e morte. [Le pose](../src/art/castBay.ts) e [le reazioni](../src/reactions.ts) combinano animazioni, ritmi, respiri e sguardi con lo storico della persona. Più interpreti condividono scheletri, geometrie e movimenti di base. Le duecento conseguenze del catalogo sono testi distinti. Le scene corrispondenti sono variazioni in tempo reale su queste basi condivise.
 
+## Il profilo di Matilde · 2.0.8
+
+La telecamera si sposta verso la parete per tenere il volto di Matilde lontano dalla proiezione delle maglie. La creatura rimane dietro di lei, con la busta e la mano davanti. Il taglio sulla lettera conserva il tempo del distacco. Una [prova di proiezione](../tests/last-letter.test.ts) confronta il profilo e le maglie nei due esiti, alle nove posizioni possibili e in tre formati di schermo.
+
+La webcam virtuale di `campaign-qa` prepara le pose a 640 × 480 prima della calibrazione. In questo modo il ridimensionamento delle foto ad alta risoluzione non entra nel tempo misurato al cambio di gesto. L’ingresso della webcam fisica nel gioco rimane invariato.
+
 ## Il momento del distacco · 2.0.7
 
 Quattro scene hanno due esiti ciascuna. Quando Samira [risale dal vano](../src/art/samiraShaft.ts) si vedono gli appoggi successivi sulla scala. Se muore, la spinta dell’acqua finisce sul torace e l’impronta sulla parete resta sopra la spalla che cede.

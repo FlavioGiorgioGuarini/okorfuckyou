@@ -34,6 +34,10 @@ const bearings=[
   [1.32,.19,1.76,1.74,.19,1.47] // inboard sightline past the sliding drawers
 ] as const
 
+// Shoot outward from the actor's shoulder toward the creature. The usual
+// tunnel axis projects the lower shackle across the courier's ears.
+const courier=[-.9,-.10,2.13,1.81,.035] as const
+
 const deathEntry:Record<string,number>={
   V001:-.162,V002:-.37,V003:-.39,V004:-.32,V005:-.17,V006:-.36,
   V007:-.33,V022:-.47,V050:-.36,V057:-.32,V078:-.29,V092:-.34
@@ -70,7 +74,7 @@ export function witnessLens(s:WorldState,camera:PerspectiveCamera,actor?:Player)
   const angle=ward===3&&person.id==='V024'?5:ward===11&&person.id!=='V078'?15:
     ward===3&&person.id==='V028'?14:ward
   // Look just past Bruno's raised forearm as the drawer retracts.
-  const [offset,height,reach,focal,seat]=angle===11&&dead
+  const [offset,height,reach,focal,seat]=person.id==='V092'?courier:angle===11&&dead
     ?[-1.19,1.51,0.91,2.22,-0.23]
     :bearings[angle]
   aim.set(0,.086,.061)
