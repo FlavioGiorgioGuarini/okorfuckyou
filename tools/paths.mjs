@@ -254,9 +254,20 @@ export async function paths({pageFor,phase,shot,load},wins=['Neutral','Genocide'
    if(software)await report()
    assert.deepEqual(await captureState(),[0,'ended','ended','ended'])
    assert.equal((await memory()).runs,String(wins.length))
+   // The document load event precedes the fresh WebGL context, worker and
+   // shader warm-up. Wait for the same admission gate as on the first visit.
+   const reboot=performance.now()
    await page.reload()
    assert.equal((await memory()).runs,String(wins.length))
+   await page.waitForFunction(()=>document.querySelector('#admission[hidden]')&&
+     document.querySelector('#enter:enabled')||document.querySelector('#retry:not([hidden])'),null,{timeout:60000})
+   assert.equal(await page.isVisible('#retry'),false,await page.textContent('#instruction'))
+   assert.equal(await page.isVisible('#admission'),false)
+   assert.equal(await page.isEnabled('#enter'),true)
+   assert.equal((await memory()).runs,String(wins.length))
+   console.log('Riavvio pronto dopo',Math.round(performance.now()-reboot),'ms')
    await page.click('#forget')
+   assert.equal(await page.textContent('#forget'),'Confermi?')
    assert.equal((await memory()).runs,String(wins.length))
    await page.click('#forget')
    await page.waitForFunction(()=>!localStorage.getItem('okorfuckyou.corse.v2'))
